@@ -16,7 +16,13 @@
     "baseSha": "1111111111111111111111111111111111111111",
     "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
     "labels": ["payments"],
-    "linkedIssues": [{ "number": 98, "title": "Checkout fails on transient card errors", "url": "https://github.com/acme/shop/issues/98" }]
+    "linkedIssues": [
+      {
+        "number": 98,
+        "title": "Checkout fails on transient card errors",
+        "url": "https://github.com/acme/shop/issues/98"
+      }
+    ]
   },
   "round": { "number": 1 },
   "files": [
@@ -83,7 +89,11 @@
       "title": "Rename OrderDTO → OrderRecord",
       "summary": "Mechanical rename of the order type.",
       "order": 0,
-      "triage": { "level": "verified-harmless", "proof": "rename-only", "reason": "Syntax tree identical apart from the identifier." },
+      "triage": {
+        "level": "verified-harmless",
+        "proof": "rename-only",
+        "reason": "Syntax tree identical apart from the identifier."
+      },
       "hunkIds": ["h-rename-1"],
       "contentHash": "sha256:rename"
     },
@@ -100,7 +110,12 @@
           "name": "retryCharge",
           "signature": "retryCharge(job: ChargeJob): Promise<ChargeResult | undefined>",
           "change": "added",
-          "anchor": { "path": "src/payments/retry-worker.ts", "startLine": 1, "endLine": 6, "hunkId": "h-retry-worker-1" }
+          "anchor": {
+            "path": "src/payments/retry-worker.ts",
+            "startLine": 1,
+            "endLine": 6,
+            "hunkId": "h-retry-worker-1"
+          }
         }
       ],
       "dependsOn": ["g-rename"],
@@ -114,7 +129,12 @@
       "delivered": "A retry worker plus an unrelated rename of the order type.",
       "scopeNotes": ["The OrderDTO rename is not mentioned in #98."],
       "visuals": [
-        { "kind": "screenshot", "id": "v-checkout", "url": "https://github.com/user-attachments/assets/checkout-pending.png", "alt": "Checkout with pending payment" },
+        {
+          "kind": "screenshot",
+          "id": "v-checkout",
+          "url": "https://github.com/user-attachments/assets/checkout-pending.png",
+          "alt": "Checkout with pending payment"
+        },
         {
           "kind": "diagram",
           "id": "v-flow",
@@ -161,7 +181,9 @@
         { "id": "provider-dedupes", "label": "Yes, the provider deduplicates" },
         { "id": "needs-key", "label": "No, add an idempotency key" }
       ],
-      "anchors": [{ "path": "src/payments/retry-worker.ts", "startLine": 2, "endLine": 4, "hunkId": "h-retry-worker-1" }],
+      "anchors": [
+        { "path": "src/payments/retry-worker.ts", "startLine": 2, "endLine": 4, "hunkId": "h-retry-worker-1" }
+      ],
       "priority": 95
     },
     {
@@ -181,6 +203,13 @@
     }
   ],
   "evidence": [
-    { "id": "e-ci", "kind": "ci-check", "title": "CI / test", "status": "pass", "url": "https://github.com/acme/shop/actions/runs/1", "groupIds": ["g-retry"] }
+    {
+      "id": "e-ci",
+      "kind": "ci-check",
+      "title": "CI / test",
+      "status": "pass",
+      "url": "https://github.com/acme/shop/actions/runs/1",
+      "groupIds": ["g-retry"]
+    }
   ]
 }

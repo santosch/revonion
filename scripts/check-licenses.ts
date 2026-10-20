@@ -22,22 +22,25 @@ const ALLOWED = new Set([
 const DEV_ONLY_ALLOWED = new Set(["MPL-2.0"]);
 
 // Exceptions need a reason. Format: "package-name": "why it's fine".
-const EXCEPTIONS = {};
+const EXCEPTIONS: Record<string, string> = {};
 
-function listLicenses(prodOnly) {
+/** Output of `pnpm licenses list --json`: packages grouped by license. */
+type LicenseList = Record<string, { name: string; versions: string[] }[]>;
+
+function listLicenses(prodOnly: boolean): LicenseList {
   const args = ["licenses", "list", "--json", ...(prodOnly ? ["--prod"] : [])];
   const output = execFileSync("pnpm", args, { encoding: "utf8" }).trim();
-  return output ? JSON.parse(output) : {};
+  return output ? (JSON.parse(output) as LicenseList) : {};
 }
 
 /** Accepts SPDX expressions like "(MIT OR Apache-2.0)" if any alternative is allowed. */
-function isAllowed(license, allowed) {
+function isAllowed(license: string, allowed: Set<string>): boolean {
   const alternatives = license.replace(/[()]/g, "").split(/\s+OR\s+/);
   return alternatives.some((alt) => alt.split(/\s+AND\s+/).every((part) => allowed.has(part.trim())));
 }
 
-function findViolations(byLicense, allowed) {
-  const violations = [];
+function findViolations(byLicense: LicenseList, allowed: Set<string>): string[] {
+  const violations: string[] = [];
   for (const [license, packages] of Object.entries(byLicense)) {
     if (isAllowed(license, allowed)) continue;
     for (const pkg of packages) {

@@ -74,9 +74,7 @@ describe("parseAnswers", () => {
       pr: { owner: "acme", repo: "shop", number: 123 },
       round: 1,
       headSha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
-      answers: [
-        { questionId: "q-risk-idempotency", optionId: "needs-key", answeredAt: "2026-10-21T10:00:00.000Z" },
-      ],
+      answers: [{ questionId: "q-risk-idempotency", optionId: "needs-key", answeredAt: "2026-10-21T10:00:00.000Z" }],
       groupVisits: [{ groupId: "g-rename", state: "skimmed", at: "2026-10-21T10:01:00.000Z" }],
     });
     expect(result.ok).toBe(true);

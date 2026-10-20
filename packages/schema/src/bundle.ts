@@ -14,9 +14,7 @@ export const PullRequest = PrRef.extend({
   baseSha: z.string().min(7),
   headSha: z.string().min(7),
   labels: z.array(z.string()).default([]),
-  linkedIssues: z
-    .array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.url() }))
-    .default([]),
+  linkedIssues: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.url() })).default([]),
 });
 export type PullRequest = z.infer<typeof PullRequest>;
 
@@ -249,13 +247,7 @@ export const FeedbackCheck = z.object({
     /** Code the comment was about, as it was then. */
     before: CodeSnippet.optional(),
   }),
-  verdict: z.enum([
-    "addressed",
-    "partially-addressed",
-    "not-addressed",
-    "addressed-differently",
-    "unclear",
-  ]),
+  verdict: z.enum(["addressed", "partially-addressed", "not-addressed", "addressed-differently", "unclear"]),
   explanation: Markdown,
   /** Where the code it was about is now. */
   anchors: z.array(Anchor).default([]),
@@ -286,7 +278,7 @@ export const ArchitectureLayer = z.object({
         from: z.string().optional(),
         to: z.string().optional(),
         license: z.string().optional(),
-      }),
+      })
     )
     .default([]),
 });

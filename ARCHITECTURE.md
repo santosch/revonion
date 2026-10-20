@@ -164,4 +164,8 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 ## 9. Tech stack
 
-TypeScript (strict), pnpm workspaces, Node ≥ 22, zod v4, Vitest, React 19, Vite, Tailwind v4.
+TypeScript 5.9 (strict), pnpm workspaces, Node ≥ 22.18, zod v4, Vitest, React 19, Vite, Tailwind v4.
+
+- **Lint/format:** oxlint (type-aware via tsgolint) and oxfmt, with the rule set taken over from weltmaschine (claubsidian) so both projects read the same.
+- **Why not TypeScript 7 yet:** the React lint plugins (`@eslint-react/*`, `@typescript-eslint/*`) use TypeScript's JS API, which TS 7 no longer provides. Revisit when they support it.
+- Repo scripts are TypeScript run directly by Node (type stripping), type-checked by the root `tsconfig.json`.

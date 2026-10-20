@@ -10,9 +10,7 @@ export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string
 
 function parseWith<T>(schema: z.ZodType<T>, data: unknown): ParseResult<T> {
   const result = schema.safeParse(data);
-  return result.success
-    ? { ok: true, value: result.data }
-    : { ok: false, error: z.prettifyError(result.error) };
+  return result.success ? { ok: true, value: result.data } : { ok: false, error: z.prettifyError(result.error) };
 }
 
 /**
