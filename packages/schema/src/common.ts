@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+/** Bumped on every breaking change to the bundle or answers format. */
+export const SCHEMA_VERSION = 1;
+
+/** Stable identifier, e.g. "group-invoice-export" or a content hash. */
+export const Id = z.string().min(1);
+
+export const Markdown = z.string().describe("GitHub-flavored Markdown");
+
+export const LayerId = z.enum(["big-picture", "architecture", "details"]);
+export type LayerId = z.infer<typeof LayerId>;
+
+export const PrRef = z.object({
+  owner: z.string().min(1),
+  repo: z.string().min(1),
+  number: z.number().int().positive(),
+});
+export type PrRef = z.infer<typeof PrRef>;
+
+/**
+ * Code embedded in the bundle. The viewer never has the repository, so any
+ * code the reviewer is asked to look at must travel inside the bundle.
+ */
+export const CodeSnippet = z.object({
+  path: z.string().min(1),
+  /** 1-based line number of the first line of `code`. */
+  startLine: z.number().int().positive(),
+  code: z.string(),
+  language: z.string().optional(),
+  /** Which version of the file the snippet comes from. */
+  ref: z.enum(["base", "head"]).default("head"),
+});
+export type CodeSnippet = z.infer<typeof CodeSnippet>;
+
+/** Points at a range of lines; every claim in a bundle should have one. */
+export const Anchor = z.object({
+  path: z.string().min(1),
+  side: z.enum(["old", "new"]).default("new"),
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive(),
+  /** Set when the range lies inside a diff hunk. */
+  hunkId: Id.optional(),
+  /** Set when the range lies outside the diff (e.g. code the change relies on). */
+  snippet: CodeSnippet.optional(),
+});
+export type Anchor = z.infer<typeof Anchor>;

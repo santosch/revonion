@@ -1,0 +1,324 @@
+import { z } from "zod";
+import { Anchor, CodeSnippet, Id, LayerId, Markdown, PrRef, SCHEMA_VERSION } from "./common.js";
+
+// ─── Pull request ────────────────────────────────────────────────────────────
+
+export const PullRequest = PrRef.extend({
+  url: z.url(),
+  title: z.string(),
+  body: Markdown,
+  author: z.string(),
+  isDraft: z.boolean(),
+  baseRef: z.string(),
+  headRef: z.string(),
+  baseSha: z.string().min(7),
+  headSha: z.string().min(7),
+  labels: z.array(z.string()).default([]),
+  linkedIssues: z
+    .array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.url() }))
+    .default([]),
+});
+export type PullRequest = z.infer<typeof PullRequest>;
+
+// ─── Code ────────────────────────────────────────────────────────────────────
+
+export const HunkRole = z.enum(["code", "test", "config", "docs", "generated", "lockfile"]);
+export type HunkRole = z.infer<typeof HunkRole>;
+
+export const Hunk = z.object({
+  id: Id,
+  oldStart: z.number().int().nonnegative(),
+  oldLines: z.number().int().nonnegative(),
+  newStart: z.number().int().nonnegative(),
+  newLines: z.number().int().nonnegative(),
+  /** The hunk body in unified diff format (lines prefixed with " ", "+" or "-"). */
+  patch: z.string(),
+  role: HunkRole.default("code"),
+});
+export type Hunk = z.infer<typeof Hunk>;
+
+export const FileChange = z.object({
+  path: z.string().min(1),
+  previousPath: z.string().optional(),
+  status: z.enum(["added", "modified", "deleted", "renamed", "copied"]),
+  language: z.string().optional(),
+  binary: z.boolean().default(false),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  hunks: z.array(Hunk),
+});
+export type FileChange = z.infer<typeof FileChange>;
+
+/** Files the engine could not analyse. Listed so nothing disappears silently. */
+export const OmittedFile = z.object({
+  path: z.string().min(1),
+  reason: z.enum(["binary", "too-large", "excluded-by-config", "unsupported"]),
+  detail: z.string().optional(),
+});
+export type OmittedFile = z.infer<typeof OmittedFile>;
+
+// ─── Groups ──────────────────────────────────────────────────────────────────
+
+/** Deterministic proofs that a group is harmless. Never decided by an LLM alone. */
+export const HarmlessProof = z.enum([
+  "rename-only",
+  "formatting-only",
+  "lockfile-only",
+  "generated-only",
+  "docs-only",
+  "deletion-of-unused",
+]);
+export type HarmlessProof = z.infer<typeof HarmlessProof>;
+
+export const Triage = z.discriminatedUnion("level", [
+  z.object({
+    level: z.literal("verified-harmless"),
+    proof: HarmlessProof,
+    reason: z.string(),
+  }),
+  z.object({
+    level: z.literal("routine"),
+    reason: z.string(),
+  }),
+  z.object({
+    level: z.literal("needs-you"),
+    reason: z.string(),
+  }),
+]);
+export type Triage = z.infer<typeof Triage>;
+
+/** One entry of a group's layer-2 outline: the shape of the code, bodies collapsed. */
+export const OutlineEntry = z.object({
+  kind: z.enum([
+    "module",
+    "class",
+    "interface",
+    "type",
+    "function",
+    "method",
+    "component",
+    "route",
+    "table",
+    "config",
+    "other",
+  ]),
+  name: z.string(),
+  /** e.g. "enqueue(job: Job): Promise<Result>" */
+  signature: z.string().optional(),
+  change: z.enum(["added", "modified", "removed"]),
+  anchor: Anchor,
+});
+export type OutlineEntry = z.infer<typeof OutlineEntry>;
+
+export const Group = z.object({
+  id: Id,
+  title: z.string(),
+  /** What this slice of the change does and why, in plain words. */
+  summary: Markdown,
+  /** Position in the suggested reading order (0 = first). */
+  order: z.number().int().nonnegative(),
+  triage: Triage,
+  /** Every hunk belongs to exactly one group. */
+  hunkIds: z.array(Id),
+  outline: z.array(OutlineEntry).default([]),
+  /** Groups this one builds on; used for ordering and diagram edges. */
+  dependsOn: z.array(Id).default([]),
+  /** Hash of the group's hunks + analysed context; the cache key across rounds. */
+  contentHash: z.string(),
+  /** Relation to the previous round; absent in round 1. */
+  sinceLastRound: z.enum(["new", "changed", "unchanged"]).optional(),
+});
+export type Group = z.infer<typeof Group>;
+
+// ─── Layer 1 visuals ─────────────────────────────────────────────────────────
+
+export const Visual = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("screenshot"),
+    id: Id,
+    url: z.url(),
+    alt: z.string().default(""),
+    caption: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("diagram"),
+    id: Id,
+    diagramType: z.enum(["flow", "sequence", "component", "data-model"]),
+    title: z.string(),
+    /** Mermaid source. */
+    mermaid: z.string(),
+    /** Maps Mermaid node ids to group ids, so clicking a node opens the group. */
+    nodeGroups: z.record(z.string(), Id).default({}),
+  }),
+]);
+export type Visual = z.infer<typeof Visual>;
+
+// ─── Evidence ────────────────────────────────────────────────────────────────
+
+export const Evidence = z.object({
+  id: Id,
+  kind: z.enum(["ci-check", "test-run", "screenshot", "ai-review", "manual-test", "other"]),
+  title: z.string(),
+  status: z.enum(["pass", "fail", "pending", "neutral"]),
+  summary: Markdown.optional(),
+  url: z.url().optional(),
+  groupIds: z.array(Id).default([]),
+});
+export type Evidence = z.infer<typeof Evidence>;
+
+// ─── Questions ───────────────────────────────────────────────────────────────
+
+export const QuestionOption = z.object({
+  id: Id,
+  label: z.string(),
+  description: z.string().optional(),
+  /** Choosing this option ends the review at this layer (onion: stop and give feedback). */
+  stopsReview: z.boolean().default(false),
+});
+export type QuestionOption = z.infer<typeof QuestionOption>;
+
+const QuestionBase = z.object({
+  /** Stable across rounds while the anchored code is unchanged. */
+  id: Id,
+  layer: LayerId,
+  groupId: Id.optional(),
+  /** Short label for lists, e.g. "Retry without idempotency key". */
+  title: z.string(),
+  /** Neutral explanation of the facts. Must not lead towards an answer. */
+  context: Markdown,
+  /** The actual question. */
+  question: z.string(),
+  options: z.array(QuestionOption).min(1),
+  anchors: z.array(Anchor).default([]),
+  /** Higher = asked earlier. Used to rank and to cut at the per-layer budget. */
+  priority: z.number().int().min(0).max(100),
+  /** The previous round's answer, when the question returns because its code changed. */
+  previousAnswer: z
+    .object({ round: z.number().int().positive(), optionId: Id.optional(), comment: z.string().optional() })
+    .optional(),
+});
+
+export const Question = z.discriminatedUnion("kind", [
+  QuestionBase.extend({ kind: z.literal("scope") }),
+  QuestionBase.extend({
+    kind: z.literal("risk"),
+    category: z.enum([
+      "security",
+      "auth",
+      "money",
+      "data-loss",
+      "migration",
+      "concurrency",
+      "performance",
+      "ci",
+      "external-api",
+      "other",
+    ]),
+  }),
+  QuestionBase.extend({
+    kind: z.literal("pattern"),
+    /** Existing code showing the established way, if there is one. */
+    existing: z.array(CodeSnippet).default([]),
+  }),
+  QuestionBase.extend({
+    kind: z.literal("atypical"),
+    /** How the repo usually does it. */
+    typical: z.array(CodeSnippet).min(1),
+  }),
+  QuestionBase.extend({
+    kind: z.literal("evidence"),
+    evidenceIds: z.array(Id).default([]),
+  }),
+  QuestionBase.extend({
+    kind: z.literal("feedback"),
+    feedbackCheckId: Id,
+  }),
+]);
+export type Question = z.infer<typeof Question>;
+export type QuestionKind = Question["kind"];
+
+// ─── Feedback checks (round ≥ 2) ─────────────────────────────────────────────
+
+export const FeedbackCheck = z.object({
+  id: Id,
+  thread: z.object({
+    url: z.url(),
+    author: z.string(),
+    body: Markdown,
+    createdAt: z.iso.datetime(),
+    /** Code the comment was about, as it was then. */
+    before: CodeSnippet.optional(),
+  }),
+  verdict: z.enum([
+    "addressed",
+    "partially-addressed",
+    "not-addressed",
+    "addressed-differently",
+    "unclear",
+  ]),
+  explanation: Markdown,
+  /** Where the code it was about is now. */
+  anchors: z.array(Anchor).default([]),
+});
+export type FeedbackCheck = z.infer<typeof FeedbackCheck>;
+
+// ─── Layers ──────────────────────────────────────────────────────────────────
+
+export const BigPictureLayer = z.object({
+  explanation: Markdown,
+  /** What the PR says it is for (from description, linked issues). */
+  statedIntent: Markdown,
+  /** What the code actually does, in the same terms. */
+  delivered: Markdown,
+  /** Mismatches between stated intent and delivered change. */
+  scopeNotes: z.array(z.string()).default([]),
+  visuals: z.array(Visual).default([]),
+});
+
+export const ArchitectureLayer = z.object({
+  explanation: Markdown,
+  dependencyChanges: z
+    .array(
+      z.object({
+        name: z.string(),
+        ecosystem: z.string(),
+        change: z.enum(["added", "removed", "upgraded", "downgraded"]),
+        from: z.string().optional(),
+        to: z.string().optional(),
+        license: z.string().optional(),
+      }),
+    )
+    .default([]),
+});
+
+export const DetailsLayer = z.object({
+  explanation: Markdown,
+  /** What automated checks would not catch in this change ("read the evidence"). */
+  blindSpots: z.array(z.string()).default([]),
+});
+
+// ─── Bundle ──────────────────────────────────────────────────────────────────
+
+export const ReviewBundle = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  generatedAt: z.iso.datetime(),
+  generator: z.object({ name: z.string(), version: z.string(), model: z.string().optional() }),
+  pr: PullRequest,
+  round: z.object({
+    number: z.number().int().positive(),
+    previous: z.object({ number: z.number().int().positive(), headSha: z.string() }).optional(),
+  }),
+  files: z.array(FileChange),
+  omitted: z.array(OmittedFile).default([]),
+  groups: z.array(Group),
+  layers: z.object({
+    bigPicture: BigPictureLayer,
+    architecture: ArchitectureLayer,
+    details: DetailsLayer,
+  }),
+  questions: z.array(Question),
+  evidence: z.array(Evidence).default([]),
+  feedbackChecks: z.array(FeedbackCheck).default([]),
+});
+export type ReviewBundle = z.infer<typeof ReviewBundle>;
+export type ReviewBundleInput = z.input<typeof ReviewBundle>;

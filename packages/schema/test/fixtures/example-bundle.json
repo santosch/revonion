@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-21T09:30:00.000Z",
+  "generator": { "name": "onion-review", "version": "0.0.0", "model": "claude-opus-5-5" },
+  "pr": {
+    "owner": "acme",
+    "repo": "shop",
+    "number": 123,
+    "url": "https://github.com/acme/shop/pull/123",
+    "title": "Retry failed payments in the background",
+    "body": "Failed card charges are now retried by a background worker instead of failing the checkout.\n\nAlso renames `OrderDTO` to `OrderRecord`.\n\n![Checkout with pending payment](https://github.com/user-attachments/assets/checkout-pending.png)",
+    "author": "a-colleague",
+    "isDraft": false,
+    "baseRef": "main",
+    "headRef": "feat/payment-retry",
+    "baseSha": "1111111111111111111111111111111111111111",
+    "headSha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "labels": ["payments"],
+    "linkedIssues": [{ "number": 98, "title": "Checkout fails on transient card errors", "url": "https://github.com/acme/shop/issues/98" }]
+  },
+  "round": { "number": 1 },
+  "files": [
+    {
+      "path": "src/payments/retry-worker.ts",
+      "status": "added",
+      "language": "typescript",
+      "additions": 6,
+      "deletions": 0,
+      "hunks": [
+        {
+          "id": "h-retry-worker-1",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 1,
+          "newLines": 6,
+          "patch": "+export async function retryCharge(job: ChargeJob) {\n+  for (let attempt = 1; attempt <= 5; attempt++) {\n+    const result = await charge(job.orderId, job.amount);\n+    if (result.ok) return result;\n+  }\n+}",
+          "role": "code"
+        }
+      ]
+    },
+    {
+      "path": "src/payments/retry-worker.test.ts",
+      "status": "added",
+      "language": "typescript",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": [
+        {
+          "id": "h-retry-worker-test-1",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 1,
+          "newLines": 3,
+          "patch": "+vi.mock(\"./client\");\n+it(\"retries\", async () => {\n+  expect(await retryCharge(job)).toBeDefined();\n+});",
+          "role": "test"
+        }
+      ]
+    },
+    {
+      "path": "src/orders/order-record.ts",
+      "previousPath": "src/orders/order-dto.ts",
+      "status": "renamed",
+      "language": "typescript",
+      "additions": 1,
+      "deletions": 1,
+      "hunks": [
+        {
+          "id": "h-rename-1",
+          "oldStart": 1,
+          "oldLines": 1,
+          "newStart": 1,
+          "newLines": 1,
+          "patch": "-export interface OrderDTO {\n+export interface OrderRecord {",
+          "role": "code"
+        }
+      ]
+    }
+  ],
+  "omitted": [{ "path": "public/receipt-logo.png", "reason": "binary" }],
+  "groups": [
+    {
+      "id": "g-rename",
+      "title": "Rename OrderDTO → OrderRecord",
+      "summary": "Mechanical rename of the order type.",
+      "order": 0,
+      "triage": { "level": "verified-harmless", "proof": "rename-only", "reason": "Syntax tree identical apart from the identifier." },
+      "hunkIds": ["h-rename-1"],
+      "contentHash": "sha256:rename"
+    },
+    {
+      "id": "g-retry",
+      "title": "Payment retry worker",
+      "summary": "Retries a failed `charge()` up to five times in the background.",
+      "order": 1,
+      "triage": { "level": "needs-you", "reason": "Moves money; retries without idempotency key." },
+      "hunkIds": ["h-retry-worker-1", "h-retry-worker-test-1"],
+      "outline": [
+        {
+          "kind": "function",
+          "name": "retryCharge",
+          "signature": "retryCharge(job: ChargeJob): Promise<ChargeResult | undefined>",
+          "change": "added",
+          "anchor": { "path": "src/payments/retry-worker.ts", "startLine": 1, "endLine": 6, "hunkId": "h-retry-worker-1" }
+        }
+      ],
+      "dependsOn": ["g-rename"],
+      "contentHash": "sha256:retry"
+    }
+  ],
+  "layers": {
+    "bigPicture": {
+      "explanation": "Checkout used to fail when a card charge failed transiently. Now a background worker retries the charge.",
+      "statedIntent": "Retry failed card charges instead of failing checkout (#98).",
+      "delivered": "A retry worker plus an unrelated rename of the order type.",
+      "scopeNotes": ["The OrderDTO rename is not mentioned in #98."],
+      "visuals": [
+        { "kind": "screenshot", "id": "v-checkout", "url": "https://github.com/user-attachments/assets/checkout-pending.png", "alt": "Checkout with pending payment" },
+        {
+          "kind": "diagram",
+          "id": "v-flow",
+          "diagramType": "sequence",
+          "title": "Charge with retry",
+          "mermaid": "sequenceDiagram\n  Checkout->>Worker: enqueue(job)\n  Worker->>Provider: charge()\n  Provider-->>Worker: error\n  Worker->>Provider: charge() (retry)",
+          "nodeGroups": { "Worker": "g-retry" }
+        }
+      ]
+    },
+    "architecture": {
+      "explanation": "Introduces the first background worker in the payments module.",
+      "dependencyChanges": []
+    },
+    "details": {
+      "explanation": "The retry loop is the only code that needs close reading.",
+      "blindSpots": ["Tests mock the payment client, so double charges cannot show up in CI."]
+    }
+  },
+  "questions": [
+    {
+      "id": "q-scope-rename",
+      "kind": "scope",
+      "layer": "big-picture",
+      "title": "Unrelated rename in this PR",
+      "context": "The PR renames `OrderDTO` across 31 files. Issue #98 does not mention it.",
+      "question": "Should the rename stay in this PR?",
+      "options": [
+        { "id": "keep", "label": "Keep it here" },
+        { "id": "split", "label": "Split into its own PR" }
+      ],
+      "priority": 40
+    },
+    {
+      "id": "q-risk-idempotency",
+      "kind": "risk",
+      "category": "money",
+      "layer": "details",
+      "groupId": "g-retry",
+      "title": "Retry without idempotency key",
+      "context": "`charge()` is called up to 5 times without an idempotency key. If a call times out but succeeded at the provider, the customer could be charged twice.",
+      "question": "Is `charge()` idempotent on the provider side?",
+      "options": [
+        { "id": "provider-dedupes", "label": "Yes, the provider deduplicates" },
+        { "id": "needs-key", "label": "No, add an idempotency key" }
+      ],
+      "anchors": [{ "path": "src/payments/retry-worker.ts", "startLine": 2, "endLine": 4, "hunkId": "h-retry-worker-1" }],
+      "priority": 95
+    },
+    {
+      "id": "q-evidence-mock",
+      "kind": "evidence",
+      "layer": "details",
+      "groupId": "g-retry",
+      "title": "Test mocks the payment client",
+      "context": "The only test mocks `./client` and checks the result is defined.",
+      "question": "Is this enough evidence for the retry behaviour?",
+      "options": [
+        { "id": "enough", "label": "Enough" },
+        { "id": "more", "label": "Needs a test for timeout-then-success" }
+      ],
+      "evidenceIds": ["e-ci"],
+      "priority": 70
+    }
+  ],
+  "evidence": [
+    { "id": "e-ci", "kind": "ci-check", "title": "CI / test", "status": "pass", "url": "https://github.com/acme/shop/actions/runs/1", "groupIds": ["g-retry"] }
+  ]
+}

@@ -1,0 +1,167 @@
+# onion-review — Architecture
+
+> Turn a wall of code into a short, ordered list of decisions only a human can make — each with just enough context to make it.
+
+## 1. What problem we solve
+
+Large pull requests, increasingly written by AI agents, are walls of code. Reading them top to bottom is passive, exhausting and ineffective. At the same time, most of the line-by-line reading can (and should) be done by machines.
+
+onion-review combines two ideas:
+
+1. **The review onion** ([trstringer.com/code-review-onion](https://trstringer.com/code-review-onion/)): review from the outside in — **big picture → architecture → details** — and stop at a layer if it fails, instead of polishing code that needs to be rethought.
+2. **Humans only where humans are needed** ([Solving code review at Anthropic](https://claude.dev/blog/solving-code-review-at-anthropic/)): a person decides *whether to build it*, reviews *risky code*, judges *architecture that sets a pattern*, *reads the evidence*, and *owns the outcome*. Everything else goes to machines.
+
+onion-review is **not** another AI bug finder. It makes sure a human **understands** the change and **makes the decisions** that are theirs to make.
+
+## 2. The review experience
+
+### Layers × groups
+
+- **Groups** are the unit of navigation. A group is a semantic slice of the change that cuts across files ("Add invoice export" = endpoint + service + migration + its tests). Tests sit with the code they test. Groups are ordered so the story makes sense (usually by dependency: data model → logic → API → UI), not alphabetically.
+- **Layers** are zoom levels over the same groups:
+
+| | 1 · Big picture | 2 · Architecture | 3 · Details |
+|---|---|---|---|
+| You see | PR screenshots, generated flow/sequence/component diagrams — **each group is a node** | The *shape* of each group: new types, signatures, module boundaries, dependency changes; bodies collapsed | Full diffs, expanded where questions are |
+| Questions about | Should we build it? Is the scope right? | Patterns that will be copied, atypical structure | Risky code, evidence, atypical details |
+
+Within each layer: **explain the layer → ask that layer's questions → move on.** A failed layer can be marked *stopped*, which ends the review with feedback.
+
+### Triage per group
+
+| Level | Meaning | Who decided |
+|---|---|---|
+| 🟢 `verified-harmless` | Mechanically proven harmless: pure rename, formatting only, lockfile only, generated code, … | A deterministic check — never the LLM alone |
+| 🟡 `routine` | Follows existing patterns, no risky paths. Skimmable. | AI judgment, labelled as such |
+| 🔴 `needs-you` | Has questions attached | AI |
+
+Every group must be visited, even if just with one click on *skimmed*. Nothing disappears silently; files the engine could not analyse are listed explicitly with a reason.
+
+### Question kinds
+
+| Kind | Origin | Example |
+|---|---|---|
+| `scope` | "Should we build it?" | "The PR also changes the export format. Was that intended?" |
+| `risk` | Risky code | "`charge()` is retried 5× without an idempotency key. Is it idempotent on the provider side?" |
+| `pattern` | Architecture that will be copied | "This introduces a second way of doing DB access. Keep it or use the existing repository layer?" |
+| `atypical` | Differs from how this repo usually does it | "Every other route validates with zod; this one hand-parses. Intended?" |
+| `evidence` | Reading the evidence | "The tests mock `PaymentClient` entirely. Is that enough evidence for this change?" |
+| `feedback` | Was earlier feedback addressed? (round ≥ 2) | "Your comment asked for X; the agent did Y instead. Accept?" |
+
+Rules for questions:
+- **Budget.** A hard cap per layer, ranked by priority. Noise is the enemy.
+- **Concrete options**, not "Is this fine? [yes]". Free-text comment is always possible.
+- **Neutral framing.** Present the facts and both sides; don't lead towards "looks fine".
+- **Anchored.** Every claim points to file and line (and embeds the code) so it can be checked in one click.
+
+### Answers go somewhere
+
+- Colleague's PR → GitHub review comments.
+- Own agent's PR → also GitHub comments (the agent reads them), plus `answers.json` for direct feedback.
+- Pattern decisions ("keep this pattern" / "never do this") → candidates for `CLAUDE.md` / `REVIEW.md`, so the same question doesn't come back.
+
+## 3. Assumptions
+
+- **Always GitHub.** Every review is for a GitHub PR (if in doubt, a draft PR). Title, description, screenshots, linked issues, commits, CI checks and existing review threads come from GitHub.
+- **Always run inside the checked-out repo.** The engine can scan the whole repository (needed to know what "typical" looks like). Before generating, the engine verifies that local `HEAD` equals the PR's head SHA and that the working tree is clean; otherwise it refuses (or warns with `--force`).
+- **The viewer never needs the repo.** Bundles are self-contained.
+
+## 4. Package layout
+
+```
+                    ┌────────────────────────┐
+  repo + PR ──────▶ │  @onion-review/engine  │  needs checkout + AI + GitHub
+                    └───────────┬────────────┘
+                                ▼
+                    ┌────────────────────────┐
+                    │  review bundle (JSON)  │  ◀── @onion-review/schema (versioned contract)
+                    └───────────┬────────────┘
+           ┌────────────────────┼──────────────────────┐
+           ▼                    ▼                      ▼
+     CLI --json          static HTML file        @onion-review/ui (React)
+   (CI, agents, jq)    (CI artifact, 1 click)          │
+                                              ┌────────┴─────────┐
+                                              ▼                  ▼
+                                   @onion-review/app      weltmaschine plugin
+                                   (standalone)            (and other hosts)
+```
+
+| Package | Responsibility | Needs repo? |
+|---|---|---|
+| `@onion-review/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
+| `@onion-review/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
+| `onion-review` (cli) | `generate`, `html`, `post`, `serve`; JSON on stdout for integrations | yes |
+| `@onion-review/ui` | React components: `bundle + answerStore → review experience` | no |
+| `@onion-review/app` | Standalone app: list PRs, kick off generation, review, post comments | engine side yes, viewer no |
+
+### Design rules
+
+1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
+2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs. The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
+3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
+4. **The CLI is the primary integration surface.** Hosts like weltmaschine call the CLI and read JSON, rather than importing the engine. This decouples TypeScript configs, dependency trees and failures.
+
+### UI package must embed cleanly
+
+- React 19 as a **peer dependency**.
+- Tailwind **v4**, shipped as **precompiled, prefixed CSS without global preflight**. Never style `html`, `body` or `*`.
+- Theme via CSS variables so hosts can map their tokens (light/dark).
+- Its own scroll container (hosts may set `body { overflow: hidden }`).
+- Ships compiled JS + `.d.ts`; consumers don't compile our source.
+
+## 5. Review rounds, caching and feedback checks
+
+A review is a **session of rounds** tied to commits:
+
+```
+PR #123
+ ├─ round 1 @ a1b2c3   bundle + answers + posted comments
+ ├─ round 2 @ d4e5f6   bundle + diff since round 1 + feedback checks
+ └─ round 3 @ …
+```
+
+- **Content-addressed cache.** Each group's analysis is keyed by a hash of its hunks plus the context the analysis used. Unchanged groups reuse explanation, triage and questions without new AI calls. Only changed or new groups are re-analysed. Layer 1 is regenerated only when the PR description or a group's purpose changed.
+- **Feedback checks.** For every review thread from earlier rounds (yours *and* colleagues', read from GitHub), round N+1 shows the comment, the code it was about, what changed there since (round-to-round diff), and a verdict — `addressed`, `partially-addressed`, `not-addressed`, `addressed-differently`, `unclear` — with evidence. The human accepts or rejects. `addressed-differently` is the important one.
+- **Answers carry forward.** Questions whose anchored code didn't change are not asked again. If the code changed, the question returns with the previous answer shown.
+- **New, unrequested code** added since the last round surfaces as new groups.
+- **Convergence.** Round counter visible; after round 3 the UI suggests rethinking the approach (cf. Anthropic's three-round cap).
+
+### State
+
+- Local state dir, default `.onion-review/` in the repo (gitignored), configurable via `--state-dir` (hosts like weltmaschine keep it in their own data dir, since their checkouts are shared).
+- Contents: bundles per round, analysis cache, draft answers.
+- GitHub review threads are the shared truth across people and machines.
+
+## 6. Integrations
+
+### GitHub
+
+Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local). Posting answers creates one GitHub review with inline comments.
+
+### CI
+
+`onion-review generate --pr $PR --html out/review.html`, triggered on demand (label or `/onion-review` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
+
+### weltmaschine (claubsidian)
+
+Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no routes, no React).
+
+- **Step A — plugin only:** an `onion-review` plugin adds an action to GitHub PR cards, runs the CLI in a configured checkout (`--state-dir` pointing into the plugin's data dir), stores round status in its kv store (badges like "round 2 · 3 open questions") and opens the standalone app via `openUrl`.
+- **Step B — embedded:** weltmaschine gains a `/reviews/:id` page that renders `@onion-review/ui` directly, plus a route serving bundles/answers. Requires a generic "plugins contribute routes/pages" extension in weltmaschine core/web.
+
+## 7. AI
+
+- Claude is the default provider. Model calls go through a thin internal interface; additional providers only when needed.
+- Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
+- **Open decision:** the Claude Agent SDK (convenient repo exploration) is distributed under Anthropic's Commercial Terms, not an OSS license. Alternative: our own small tool loop on the MIT-licensed `@anthropic-ai/sdk`. Decide when building the engine.
+
+## 8. Licensing
+
+- onion-review is MIT licensed.
+- Shipped dependencies must be permissive (MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, …).
+- Build/test tooling that never ships may additionally be MPL-2.0 (e.g. `lightningcss`, used unmodified by Vite and Tailwind).
+- `pnpm check:licenses` enforces both allowlists and runs in CI. Exceptions need a written reason in `scripts/check-licenses.mjs`.
+
+## 9. Tech stack
+
+TypeScript (strict), pnpm workspaces, Node ≥ 22, zod v4, Vitest, React 19, Vite, Tailwind v4.
