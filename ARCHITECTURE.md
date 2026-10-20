@@ -105,9 +105,27 @@ Rules for questions:
 
 - React 19 as a **peer dependency**.
 - Tailwind **v4**, shipped as **precompiled, prefixed CSS without global preflight**. Never style `html`, `body` or `*`.
-- Theme via CSS variables so hosts can map their tokens (light/dark).
+- Light and dark theme. The default follows the OS (`prefers-color-scheme`); hosts can force one with the `theme` prop.
+- Theme via CSS variables (`--orv-*` on `.or-root`) so hosts can map their own tokens.
 - Its own scroll container (hosts may set `body { overflow: hidden }`).
-- Ships compiled JS + `.d.ts`; consumers don't compile our source.
+- Ships compiled JS + `.d.ts` + `style.css`; consumers don't compile our source. Inside this monorepo, packages also export a `source` condition, so the app and tests use the sources directly (no build step, HMR across packages).
+
+Usage in a host:
+
+```tsx
+import { OnionReview, localStorageAnswerStore, answersStorageKey } from "@onion-review/ui";
+import "@onion-review/ui/style.css";
+
+<OnionReview bundle={bundle} answerStore={localStorageAnswerStore(answersStorageKey(bundle))} />
+```
+
+### Diagrams
+
+Layer-1 diagrams are **structured data** in the bundle (flow diagrams: nodes and edges; sequence diagrams: participants and messages), each node optionally linked to a group, and each marked new/changed/untouched. The UI draws them itself (SVG, layout by `@dagrejs/dagre`, MIT). We tried Mermaid first and dropped it: it ships `elkjs` (EPL-2.0 without the GPL secondary-license notice, so not AGPL-compatible), adds several MB to the single-file HTML, and makes linking nodes to groups awkward.
+
+### Screenshots
+
+Screenshots come from the PR description. Images in private repos only load for viewers signed in to GitHub; the UI then shows a link instead. The engine may later embed them into the bundle (data URLs) so static HTML works everywhere.
 
 ## 5. Review rounds, caching and feedback checks
 

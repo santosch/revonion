@@ -9,7 +9,15 @@ Large PRs feel like a wall of code. onion-review turns them into a short, ordere
 - **Only what needs a human:** onion-review points you at risky code, patterns that others will copy, atypical code and the evidence, and asks you what you think.
 - **Rounds:** regenerate after changes, reuse what didn't change, and check whether feedback was actually addressed.
 
-> Status: early design. See [ARCHITECTURE.md](./ARCHITECTURE.md).
+> Status: the review UI and a standalone viewer app work, demonstrated with a hand-written demo review. The engine that generates reviews from real PRs is next. See [ARCHITECTURE.md](./ARCHITECTURE.md).
+
+## Try it
+
+```sh
+pnpm install
+pnpm --filter @onion-review/app dev
+# open http://127.0.0.1:4410/?demo
+```
 
 ## Packages
 
@@ -18,8 +26,8 @@ Large PRs feel like a wall of code. onion-review turns them into a short, ordere
 | [`@onion-review/schema`](./packages/schema) | review bundle + answers contract |
 | `@onion-review/engine` | planned |
 | `onion-review` (CLI) | planned |
-| `@onion-review/ui` | planned |
-| `@onion-review/app` | planned |
+| [`@onion-review/ui`](./packages/ui) | React review UI: layers, groups, questions, summary |
+| [`@onion-review/app`](./packages/app) | standalone viewer: open a bundle (or the demo), answers kept in the browser |
 
 ## Development
 

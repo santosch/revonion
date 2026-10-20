@@ -8,6 +8,15 @@ export const Id = z.string().min(1);
 
 export const Markdown = z.string().describe("GitHub-flavored Markdown");
 
+/**
+ * Bundles can come from anywhere (a URL, a CI artifact), and links in them end up in `href`s.
+ * Only web links are allowed, so a bundle can't smuggle in `javascript:` URLs.
+ */
+export const WebUrl = z.url({ protocol: /^https?$/ });
+
+/** Images may also be embedded as data URLs, so static HTML works without network access. */
+export const ImageUrl = z.union([WebUrl, z.string().regex(/^data:image\/[a-z0-9.+-]+[;,]/i)]);
+
 export const LayerId = z.enum(["big-picture", "architecture", "details"]);
 export type LayerId = z.infer<typeof LayerId>;
 

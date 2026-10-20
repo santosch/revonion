@@ -1,0 +1,239 @@
+/*
+ * onion-review UI styles.
+ *
+ * Embeddable by design: every utility is prefixed (`or:`), there is no global preflight, and
+ * nothing styles html, body or `*` outside `.or-root`. Hosts theme the UI by overriding the
+ * `--orv-*` variables on `.or-root`.
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme) prefix(or);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+
+@theme inline {
+  --color-canvas: var(--orv-canvas);
+  --color-surface: var(--orv-surface);
+  --color-sunken: var(--orv-sunken);
+  --color-line: var(--orv-line);
+  --color-fg: var(--orv-fg);
+  --color-muted: var(--orv-muted);
+  --color-subtle: var(--orv-subtle);
+  --color-accent: var(--orv-accent);
+  --color-accent-soft: var(--orv-accent-soft);
+  --color-on-accent: var(--orv-on-accent);
+  --color-harmless: var(--orv-harmless);
+  --color-harmless-soft: var(--orv-harmless-soft);
+  --color-routine: var(--orv-routine);
+  --color-routine-soft: var(--orv-routine-soft);
+  --color-needs: var(--orv-needs);
+  --color-needs-soft: var(--orv-needs-soft);
+  --color-add: var(--orv-add);
+  --color-add-soft: var(--orv-add-soft);
+  --color-del: var(--orv-del);
+  --color-del-soft: var(--orv-del-soft);
+  --color-mark: var(--orv-mark);
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* ─── Theme tokens ─────────────────────────────────────────────────────────── */
+
+.or-root {
+  --orv-canvas: #f6f5f2;
+  --orv-surface: #ffffff;
+  --orv-sunken: #efeee9;
+  --orv-line: #e2e0d9;
+  --orv-fg: #1d1c1a;
+  --orv-muted: #5c5a54;
+  --orv-subtle: #8d8a82;
+  --orv-accent: #6d28d9;
+  --orv-accent-soft: #efe9fd;
+  --orv-on-accent: #ffffff;
+  --orv-harmless: #15803d;
+  --orv-harmless-soft: #e3f6e8;
+  --orv-routine: #a16207;
+  --orv-routine-soft: #fbf1d9;
+  --orv-needs: #be123c;
+  --orv-needs-soft: #fde8ec;
+  --orv-add: #1a7f37;
+  --orv-add-soft: #e6f7ea;
+  --orv-del: #c62828;
+  --orv-del-soft: #fdecec;
+  --orv-mark: #fff3bf;
+  color-scheme: light;
+}
+
+.or-root[data-theme="dark"] {
+  --orv-canvas: #111113;
+  --orv-surface: #19191c;
+  --orv-sunken: #0c0c0e;
+  --orv-line: #2b2b30;
+  --orv-fg: #ececef;
+  --orv-muted: #a3a3ab;
+  --orv-subtle: #74747c;
+  --orv-accent: #a78bfa;
+  --orv-accent-soft: #261a47;
+  --orv-on-accent: #120a26;
+  --orv-harmless: #4ade80;
+  --orv-harmless-soft: #0f2a19;
+  --orv-routine: #f5c04a;
+  --orv-routine-soft: #30250b;
+  --orv-needs: #fb7185;
+  --orv-needs-soft: #3a0f19;
+  --orv-add: #56d364;
+  --orv-add-soft: #10261a;
+  --orv-del: #f47067;
+  --orv-del-soft: #2e1414;
+  --orv-mark: #3b3410;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .or-root[data-theme="system"] {
+    --orv-canvas: #111113;
+    --orv-surface: #19191c;
+    --orv-sunken: #0c0c0e;
+    --orv-line: #2b2b30;
+    --orv-fg: #ececef;
+    --orv-muted: #a3a3ab;
+    --orv-subtle: #74747c;
+    --orv-accent: #a78bfa;
+    --orv-accent-soft: #261a47;
+    --orv-on-accent: #120a26;
+    --orv-harmless: #4ade80;
+    --orv-harmless-soft: #0f2a19;
+    --orv-routine: #f5c04a;
+    --orv-routine-soft: #30250b;
+    --orv-needs: #fb7185;
+    --orv-needs-soft: #3a0f19;
+    --orv-add: #56d364;
+    --orv-add-soft: #10261a;
+    --orv-del: #f47067;
+    --orv-del-soft: #2e1414;
+    --orv-mark: #3b3410;
+    color-scheme: dark;
+  }
+}
+
+/* ─── Scoped base (instead of Tailwind's global preflight) ─────────────────── */
+
+@layer base {
+  .or-root,
+  .or-root *,
+  .or-root *::before,
+  .or-root *::after {
+    box-sizing: border-box;
+    border: 0 solid;
+    margin: 0;
+    padding: 0;
+  }
+  .or-root {
+    background: var(--orv-canvas);
+    color: var(--orv-fg);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .or-root button,
+  .or-root input,
+  .or-root textarea {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+  }
+  .or-root button {
+    cursor: pointer;
+  }
+  .or-root button:disabled {
+    cursor: default;
+  }
+  .or-root a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  .or-root img,
+  .or-root svg {
+    display: block;
+    max-width: 100%;
+  }
+  .or-root :focus-visible {
+    outline: 2px solid var(--orv-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ─── Components that are easier as plain CSS ──────────────────────────────── */
+
+@layer components {
+  /* Syntax highlighting: Shiki emits both theme colours as variables per token. */
+  .or-root .or-tok {
+    color: var(--shiki-light);
+  }
+  .or-root[data-theme="dark"] .or-tok {
+    color: var(--shiki-dark);
+  }
+  @media (prefers-color-scheme: dark) {
+    .or-root[data-theme="system"] .or-tok {
+      color: var(--shiki-dark);
+    }
+  }
+
+  /* Rendered Markdown from the bundle. */
+  .or-root .or-prose > * + * {
+    margin-top: 0.6em;
+  }
+  .or-root .or-prose h1,
+  .or-root .or-prose h2,
+  .or-root .or-prose h3 {
+    font-weight: 600;
+    font-size: 1em;
+  }
+  .or-root .or-prose ul {
+    list-style: disc;
+    padding-left: 1.25em;
+  }
+  .or-root .or-prose ol {
+    list-style: decimal;
+    padding-left: 1.25em;
+  }
+  .or-root .or-prose a {
+    color: var(--orv-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .or-root .or-prose code {
+    font-family: var(--or-font-mono, monospace);
+    font-size: 0.9em;
+    background: var(--orv-sunken);
+    border-radius: 4px;
+    padding: 0.1em 0.3em;
+  }
+  .or-root .or-prose pre {
+    background: var(--orv-sunken);
+    border-radius: 6px;
+    padding: 0.75em;
+    overflow-x: auto;
+  }
+  .or-root .or-prose pre code {
+    background: none;
+    padding: 0;
+  }
+  .or-root .or-prose blockquote {
+    border-left: 3px solid var(--orv-line);
+    padding-left: 0.75em;
+    color: var(--orv-muted);
+  }
+  .or-root .or-prose img {
+    border-radius: 6px;
+    border: 1px solid var(--orv-line);
+  }
+  .or-root .or-prose table {
+    border-collapse: collapse;
+  }
+  .or-root .or-prose th,
+  .or-root .or-prose td {
+    border: 1px solid var(--orv-line);
+    padding: 0.25em 0.5em;
+    text-align: left;
+  }
+}

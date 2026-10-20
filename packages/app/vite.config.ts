@@ -1,0 +1,11 @@
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defaultClientConditions, defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  // Use the workspace packages' sources directly: no build step, and HMR across packages.
+  resolve: { conditions: ["source", ...defaultClientConditions] },
+  server: { port: 4410 },
+  preview: { port: 4410 },
+});

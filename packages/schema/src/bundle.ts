@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { Anchor, CodeSnippet, Id, LayerId, Markdown, PrRef, SCHEMA_VERSION } from "./common.js";
+import { Anchor, CodeSnippet, Id, ImageUrl, LayerId, Markdown, PrRef, SCHEMA_VERSION, WebUrl } from "./common.js";
 
 // ─── Pull request ────────────────────────────────────────────────────────────
 
 export const PullRequest = PrRef.extend({
-  url: z.url(),
+  url: WebUrl,
   title: z.string(),
   body: Markdown,
   author: z.string(),
@@ -14,7 +14,7 @@ export const PullRequest = PrRef.extend({
   baseSha: z.string().min(7),
   headSha: z.string().min(7),
   labels: z.array(z.string()).default([]),
-  linkedIssues: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: z.url() })).default([]),
+  linkedIssues: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: WebUrl })).default([]),
 });
 export type PullRequest = z.infer<typeof PullRequest>;
 
@@ -130,23 +130,62 @@ export type Group = z.infer<typeof Group>;
 
 // ─── Layer 1 visuals ─────────────────────────────────────────────────────────
 
+// Diagrams are structured data rather than Mermaid source: the UI draws them itself, so nodes
+// link to groups natively, they follow the theme, and no copyleft layout engine is shipped.
+
+/** A box in a flow diagram or a participant in a sequence diagram. */
+export const DiagramNode = z.object({
+  id: Id,
+  label: z.string(),
+  /** Clicking the node opens this group. */
+  groupId: Id.optional(),
+  shape: z.enum(["box", "store", "actor", "external"]).default("box"),
+  /** Whether this node is new, changed or untouched by the PR. */
+  change: z.enum(["added", "modified", "unchanged"]).default("unchanged"),
+});
+export type DiagramNode = z.infer<typeof DiagramNode>;
+
 export const Visual = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("screenshot"),
     id: Id,
-    url: z.url(),
+    url: ImageUrl,
     alt: z.string().default(""),
     caption: z.string().optional(),
   }),
   z.object({
-    kind: z.literal("diagram"),
+    kind: z.literal("flow-diagram"),
     id: Id,
-    diagramType: z.enum(["flow", "sequence", "component", "data-model"]),
     title: z.string(),
-    /** Mermaid source. */
-    mermaid: z.string(),
-    /** Maps Mermaid node ids to group ids, so clicking a node opens the group. */
-    nodeGroups: z.record(z.string(), Id).default({}),
+    caption: z.string().optional(),
+    direction: z.enum(["LR", "TB"]).default("LR"),
+    nodes: z.array(DiagramNode).min(1),
+    edges: z
+      .array(
+        z.object({
+          from: Id,
+          to: Id,
+          label: z.string().optional(),
+          change: z.enum(["added", "removed", "unchanged"]).default("unchanged"),
+        })
+      )
+      .default([]),
+  }),
+  z.object({
+    kind: z.literal("sequence-diagram"),
+    id: Id,
+    title: z.string(),
+    caption: z.string().optional(),
+    participants: z.array(DiagramNode).min(2),
+    messages: z.array(
+      z.object({
+        from: Id,
+        to: Id,
+        label: z.string(),
+        style: z.enum(["call", "return", "async"]).default("call"),
+        change: z.enum(["added", "removed", "unchanged"]).default("unchanged"),
+      })
+    ),
   }),
 ]);
 export type Visual = z.infer<typeof Visual>;
@@ -159,7 +198,7 @@ export const Evidence = z.object({
   title: z.string(),
   status: z.enum(["pass", "fail", "pending", "neutral"]),
   summary: Markdown.optional(),
-  url: z.url().optional(),
+  url: WebUrl.optional(),
   groupIds: z.array(Id).default([]),
 });
 export type Evidence = z.infer<typeof Evidence>;
@@ -240,7 +279,7 @@ export type QuestionKind = Question["kind"];
 export const FeedbackCheck = z.object({
   id: Id,
   thread: z.object({
-    url: z.url(),
+    url: WebUrl,
     author: z.string(),
     body: Markdown,
     createdAt: z.iso.datetime(),

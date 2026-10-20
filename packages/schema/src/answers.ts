@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, LayerId, PrRef, SCHEMA_VERSION } from "./common.js";
+import { Id, LayerId, PrRef, SCHEMA_VERSION, WebUrl } from "./common.js";
 
 /** A human's answer to one question. Kept separate from the read-only bundle. */
 export const Answer = z.object({
@@ -8,7 +8,7 @@ export const Answer = z.object({
   comment: z.string().optional(),
   answeredAt: z.iso.datetime(),
   /** Set once the answer went out as a GitHub review comment. */
-  postedUrl: z.url().optional(),
+  postedUrl: WebUrl.optional(),
 });
 export type Answer = z.infer<typeof Answer>;
 

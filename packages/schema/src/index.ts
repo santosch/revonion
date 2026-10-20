@@ -69,10 +69,18 @@ export function findReferenceProblems(bundle: ReviewBundle): string[] {
   }
 
   for (const visual of bundle.layers.bigPicture.visuals) {
-    if (visual.kind !== "diagram") continue;
-    for (const [node, groupId] of Object.entries(visual.nodeGroups)) {
-      if (!groupIds.has(groupId)) {
-        problems.push(`diagram ${visual.id}: node ${node} points to unknown group ${groupId}`);
+    if (visual.kind === "screenshot") continue;
+    const nodes = visual.kind === "flow-diagram" ? visual.nodes : visual.participants;
+    const links = visual.kind === "flow-diagram" ? visual.edges : visual.messages;
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    for (const node of nodes) {
+      if (node.groupId && !groupIds.has(node.groupId)) {
+        problems.push(`diagram ${visual.id}: node ${node.id} points to unknown group ${node.groupId}`);
+      }
+    }
+    for (const link of links) {
+      for (const end of [link.from, link.to]) {
+        if (!nodeIds.has(end)) problems.push(`diagram ${visual.id}: link to unknown node ${end}`);
       }
     }
   }
