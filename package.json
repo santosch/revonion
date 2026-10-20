@@ -2,7 +2,7 @@
   "name": "onion-review-monorepo",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.19.0",
   "engines": {
     "node": ">=22.18"

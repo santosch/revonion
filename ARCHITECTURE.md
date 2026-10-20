@@ -153,14 +153,15 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 - Claude is the default provider. Model calls go through a thin internal interface; additional providers only when needed.
 - Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
-- **Open decision:** the Claude Agent SDK (convenient repo exploration) is distributed under Anthropic's Commercial Terms, not an OSS license. Alternative: our own small tool loop on the MIT-licensed `@anthropic-ai/sdk`. Decide when building the engine.
+- **Open decision, leaning towards our own loop:** the Claude Agent SDK (convenient repo exploration) is distributed under Anthropic's Commercial Terms, not an OSS license, which sits badly with an AGPL project. Preferred: our own small tool loop on the MIT-licensed `@anthropic-ai/sdk`. Decide when building the engine.
 
 ## 8. Licensing
 
-- onion-review is MIT licensed.
-- Shipped dependencies must be permissive (MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, …).
+- onion-review is licensed under **AGPL-3.0-only**. Anyone may use, change and share it. Whoever builds it into a product or runs it as a service for others must publish that product's source under the AGPL too. This keeps onion-review out of closed products; it does not forbid commercial use as such.
+- No contributor agreement for now. Note: as long as all code is ours, we can grant exceptions or commercial licenses; outside contributions without a CLA would end that.
+- Shipped dependencies must be AGPL-compatible. We keep them permissive (MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, …).
 - Build/test tooling that never ships may additionally be MPL-2.0 (e.g. `lightningcss`, used unmodified by Vite and Tailwind).
-- `pnpm check:licenses` enforces both allowlists and runs in CI. Exceptions need a written reason in `scripts/check-licenses.mjs`.
+- `pnpm check:licenses` enforces both allowlists and runs in CI. Exceptions need a written reason in `scripts/check-licenses.ts`.
 
 ## 9. Tech stack
 

@@ -26,9 +26,9 @@ Large PRs feel like a wall of code. onion-review turns them into a short, ordere
 ```sh
 pnpm install
 pnpm build
-pnpm check   # typecheck, tests, license check
+pnpm check   # typecheck, lint, format, tests, license check
 ```
 
 ## License
 
-[MIT](./LICENSE)
+[AGPL-3.0](./LICENSE): free to use, change and share. If you build onion-review into a product or run it as a service for others, that product's source must be published under the AGPL too.

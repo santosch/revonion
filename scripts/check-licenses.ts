@@ -1,5 +1,6 @@
 // Fails when any installed dependency has a license outside the allowlist.
-// onion-review is MIT licensed; dependencies must be permissive.
+// onion-review is AGPL-3.0 licensed. Shipped dependencies stay permissive, so the license of
+// onion-review itself remains our choice (e.g. a commercial license next to the AGPL).
 import { execFileSync } from "node:child_process";
 
 const ALLOWED = new Set([
