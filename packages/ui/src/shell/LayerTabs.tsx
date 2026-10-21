@@ -15,8 +15,8 @@ export function LayerTabs() {
   const id = useId();
   const tab = (active: boolean) =>
     cx(
-      "or:relative or:flex or:h-12 or:items-center or:gap-2 or:px-3 or:text-[13px] or:whitespace-nowrap or:transition-colors",
-      active ? "or:font-medium or:text-fg" : "or:text-muted or:hover:text-fg"
+      "or:relative or:flex or:h-12 or:items-center or:gap-2 or:px-3 or:text-[13px] or:font-medium or:whitespace-nowrap or:transition-colors",
+      active ? "or:text-fg" : "or:text-muted or:hover:text-fg"
     );
   return (
     <LayoutGroup id={id}>
