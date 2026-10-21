@@ -7,7 +7,9 @@ import { useEffect, useState, type RefObject } from "react";
 export function useFitsInWidth(
   container: RefObject<HTMLElement | null>,
   probe: RefObject<HTMLElement | null>,
-  columns: number
+  columns: number,
+  /** Horizontal padding inside the container, in pixels. */
+  inset = 0
 ): boolean {
   const [fits, setFits] = useState(true);
   useEffect(() => {
@@ -15,10 +17,10 @@ export function useFitsInWidth(
     const sample = probe.current;
     if (!element || !sample || typeof ResizeObserver === "undefined") return;
     // The probe holds ten characters in the code font.
-    const measure = () => setFits(columns * (sample.getBoundingClientRect().width / 10) <= element.clientWidth);
+    const measure = () => setFits(columns * (sample.getBoundingClientRect().width / 10) <= element.clientWidth - inset);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [container, probe, columns]);
+  }, [container, probe, columns, inset]);
   return fits;
 }

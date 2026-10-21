@@ -80,6 +80,7 @@ function NavItem({
   label,
   extra,
   meta,
+  divider = false,
   children,
 }: {
   /** "current" is the page you're on; "parent" is the current page when its decisions are listed below it. */
@@ -90,10 +91,12 @@ function NavItem({
   extra?: ReactNode;
   /** A second, smaller line under the label. */
   meta?: ReactNode;
+  /** A hairline above the entry, between groups. */
+  divider?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <li>
+    <li className={cx(divider && "or:mt-1 or:border-t or:border-line or:pt-1")}>
       <button
         type="button"
         onClick={onClick}
@@ -179,11 +182,16 @@ export function PathNav() {
       aria-label="Pages of this layer"
       className="or:hidden or:w-64 or:shrink-0 or:overflow-y-auto or:border-r or:border-line or:px-3 or:py-5 or:lg:block"
     >
-      <p className="or:px-2.5 or:pb-2 or:text-xs or:font-medium or:text-subtle">
-        {layer ? `Layer ${LAYER_INFO[layer].number} · ${LAYER_INFO[layer].title}` : "Summary"}
-      </p>
+      <header className="or:space-y-0.5 or:px-2.5 or:pb-4">
+        <p className="or:text-[11px] or:font-medium or:tracking-wide or:text-accent or:uppercase">
+          {layer ? `Layer ${LAYER_INFO[layer].number} of 3` : "The review"}
+        </p>
+        <h2 className="or:text-base or:font-semibold or:tracking-tight">
+          {layer ? LAYER_INFO[layer].title : "Summary"}
+        </h2>
+      </header>
       <ol className="or:space-y-0.5">
-        {steps.map(({ s, index }) => {
+        {steps.map(({ s, index }, i) => {
           const isCurrent = index === position.index;
           return (
             <NavItem
@@ -194,6 +202,7 @@ export function PathNav() {
               label={!layer && s.kind === "intro" ? LAYER_INFO[s.layer].title : stepLabel(model, s)}
               extra={isCurrent && expanded ? undefined : <OpenCount step={s} />}
               meta={s.kind === "group" ? <GroupMeta step={s} /> : undefined}
+              divider={s.kind === "group" && steps[i - 1]?.s.kind === "group"}
             >
               {isCurrent && expanded && <DecisionItems />}
             </NavItem>

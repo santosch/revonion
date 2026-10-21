@@ -5,6 +5,7 @@ import type { DiffMode } from "../model/preferences";
 import { CodeBlock } from "./CodeBlock";
 import { DiffView } from "./DiffView";
 import { cx } from "../util";
+import { PAGE_INSET } from "../primitives/layout";
 
 const STATUS: Partial<Record<FileChange["status"], string>> = {
   added: "new file",
@@ -30,7 +31,7 @@ export function FileDiff({ file, hunks, mode }: { file: FileChange; hunks: Hunk[
       }
     >
       {hunks.length === 0 && (
-        <p className="or:px-3 or:py-2.5 or:text-xs or:text-muted">
+        <p className={cx("or:py-2.5 or:text-xs or:text-muted", PAGE_INSET)}>
           {file.binary
             ? "Binary file, not shown."
             : file.status === "renamed" && file.additions + file.deletions === 0
@@ -43,7 +44,8 @@ export function FileDiff({ file, hunks, mode }: { file: FileChange; hunks: Hunk[
           {(i > 0 || hunk.newStart > 1) && (
             <p
               className={cx(
-                "or:border-b or:border-line or:bg-sunken/60 or:px-3 or:py-1 or:text-[11px] or:text-subtle",
+                "or:border-b or:border-line or:bg-sunken/60 or:py-1 or:text-[11px] or:text-subtle",
+                PAGE_INSET,
                 i > 0 && "or:border-t"
               )}
             >

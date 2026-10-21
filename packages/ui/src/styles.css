@@ -68,6 +68,15 @@
   --orv-del-soft: light-dark(#f8eae5, #2b1a16);
   --orv-mark: light-dark(#fbf0cc, #3a3219);
 }
+/* The page's side padding, shared by pages and by code that runs to the page's edges. */
+.or-root {
+  --or-page-inset: 1.5rem;
+}
+@media (width >= 64rem) {
+  .or-root {
+    --or-page-inset: 2.5rem;
+  }
+}
 .or-root[data-theme="light"] {
   color-scheme: light;
 }

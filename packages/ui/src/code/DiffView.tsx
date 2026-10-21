@@ -5,6 +5,7 @@ import type { Language } from "../model/language";
 import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
 import { useFitsInWidth } from "./useFitsInWidth";
+import { PAGE_INSET } from "../primitives/layout";
 
 // Code is laid out as one grid per block: every row shares the same columns, so the two halves of
 // a side-by-side diff stay aligned. Code columns are at least as wide as the longest line, so
@@ -80,21 +81,28 @@ function CodeCell({ line, tokens }: { line: CodeLine; tokens: Token[] | undefine
 function Grid({ columns, children }: { columns: string; children: ReactNode }) {
   return (
     <div className="or:overflow-x-auto">
-      <div className="or:grid or:w-max or:min-w-full or:py-1" style={{ gridTemplateColumns: columns }}>
+      <div className="or:grid or:w-max or:min-w-full or:py-1.5" style={{ gridTemplateColumns: columns }}>
         {children}
       </div>
     </div>
   );
 }
 
-const codeColumn = (lines: CodeLine[]) => `minmax(${codeWidth(lines) + CODE_PADDING}ch, 1fr)`;
+// The outer columns also hold the page's side padding, so row colours run to the edges while the
+// line numbers and code still line up with the page's text.
+const FIRST_NUMBER = `calc(${NUMBER}ch + var(--or-page-inset))`;
+
+const codeColumn = (lines: CodeLine[], last = false) =>
+  last
+    ? `minmax(calc(${codeWidth(lines) + CODE_PADDING}ch + var(--or-page-inset)), 1fr)`
+    : `minmax(${codeWidth(lines) + CODE_PADDING}ch, 1fr)`;
 
 /** The width side by side needs: two halves of number, sign and the longest line. */
 const splitWidth = (lines: CodeLine[]) => 2 * (NUMBER + SIGN_WIDTH + codeWidth(lines) + CODE_PADDING);
 
 function UnifiedRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | null }) {
   return (
-    <Grid columns={`${NUMBER}ch ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(lines)}`}>
+    <Grid columns={`${FIRST_NUMBER} ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(lines, true)}`}>
       {lines.map((line, i) => (
         <Fragment key={lineKey(line)}>
           <NumberCell line={line} value={line.oldNo} first />
@@ -119,9 +127,10 @@ function EmptyHalf({ divider }: { divider: boolean }) {
 
 function SplitRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | null }) {
   // Both halves get the width of the longest line on either side, so they line up.
-  const code = codeColumn(lines);
   return (
-    <Grid columns={`${NUMBER}ch ${SIGN_WIDTH}ch ${code} ${NUMBER}ch ${SIGN_WIDTH}ch ${code}`}>
+    <Grid
+      columns={`${FIRST_NUMBER} ${SIGN_WIDTH}ch ${codeColumn(lines)} ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(lines, true)}`}
+    >
       {toSplitRows(lines).map((row) => {
         const left = row.left === undefined ? undefined : lines[row.left];
         const right = row.right === undefined ? undefined : lines[row.right];
@@ -154,7 +163,7 @@ function SplitRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | n
 
 function PlainRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | null }) {
   return (
-    <Grid columns={`${NUMBER}ch ${codeColumn(lines)}`}>
+    <Grid columns={`${FIRST_NUMBER} ${codeColumn(lines, true)}`}>
       {lines.map((line, i) => (
         <Fragment key={lineKey(line)}>
           <NumberCell line={line} value={line.newNo} first className="or:pr-[2ch]" />
@@ -208,7 +217,8 @@ export function DiffView({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
-  const fits = useFitsInWidth(container, probe, splitWidth(lines));
+  // The code sits inside the page inset (at most 40px on each side).
+  const fits = useFitsInWidth(container, probe, splitWidth(lines), 80);
   const wanted = mode === "split" && !isOneSided(lines);
   const shown: CodeViewMode = mode === "split" && !(wanted && fits) ? "unified" : mode;
   return (
@@ -217,7 +227,7 @@ export function DiffView({
         0000000000
       </span>
       {wanted && !fits && (
-        <p className="or:border-b or:border-line or:px-3 or:py-1 or:font-sans or:text-[11px] or:text-subtle">
+        <p className={cx("or:border-b or:border-line or:py-1 or:font-sans or:text-[11px] or:text-subtle", PAGE_INSET)}>
           Lines too long for side by side here, so this part is shown unified.
         </p>
       )}
