@@ -9,7 +9,7 @@ Large PRs feel like a wall of code. onion-review turns them into a short, ordere
 - **Only what needs a human:** onion-review points you at risky code, patterns that others will copy, atypical code and the evidence, and asks you what you think.
 - **Rounds:** regenerate after changes, reuse what didn't change, and check whether feedback was actually addressed.
 
-> Status: the review UI and a standalone viewer app work, demonstrated with a hand-written demo review. The engine that generates reviews from real PRs is next. See [ARCHITECTURE.md](./ARCHITECTURE.md).
+> Status: the review UI, a standalone viewer app, a single-file HTML viewer and the engine + CLI work. Without AI analysis yet: real PRs are sorted and checked deterministically, but not explained and no questions are asked. The AI analyzer is next. See [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Try it
 
@@ -26,13 +26,23 @@ pnpm build && pnpm --filter @onion-review/viewer demo
 # open packages/viewer/dist/demo.html
 ```
 
+## Review a PR
+
+Inside the checked-out repository, on the PR's branch (GitHub CLI signed in, or `GITHUB_TOKEN` set):
+
+```sh
+pnpm onion-review generate --html review.html   # from this repo, until it's published to npm
+```
+
+The bundle is saved under `.onion-review/` in the repository (it ignores itself in git). `--json` prints it on stdout for other tools.
+
 ## Packages
 
 | Package | Status |
 |---|---|
 | [`@onion-review/schema`](./packages/schema) | review bundle + answers contract |
-| `@onion-review/engine` | planned |
-| `onion-review` (CLI) | planned |
+| [`@onion-review/engine`](./packages/engine) | reads the PR and the checkout, proves what's harmless, assembles the bundle |
+| [`onion-review`](./packages/cli) | the CLI: `generate`, `html` |
 | [`@onion-review/ui`](./packages/ui) | React review UI: layers, groups, questions, summary |
 | [`@onion-review/viewer`](./packages/viewer) | the review as one self-contained HTML file (for CI artifacts, or to send around) |
 | [`@onion-review/app`](./packages/app) | standalone viewer: open a bundle (or the demo), answers kept in the browser |

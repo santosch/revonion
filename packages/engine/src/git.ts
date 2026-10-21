@@ -1,0 +1,85 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+export class GitError extends Error {
+  readonly args: string[];
+
+  constructor(message: string, args: string[]) {
+    super(message);
+    this.args = args;
+  }
+}
+
+/** A git repository on disk. All commands run without a shell. */
+export class Git {
+  readonly cwd: string;
+
+  constructor(cwd: string) {
+    this.cwd = cwd;
+  }
+
+  async run(args: string[]): Promise<string> {
+    try {
+      // Large diffs exceed the default buffer; 512 MB is far beyond any reviewable PR.
+      const { stdout } = await run("git", ["-c", "core.quotePath=false", ...args], {
+        cwd: this.cwd,
+        maxBuffer: 512 * 1024 * 1024,
+        encoding: "utf8",
+      });
+      return stdout;
+    } catch (error) {
+      const stderr = (error as { stderr?: string }).stderr?.trim();
+      throw new GitError(`git ${args.join(" ")} failed${stderr ? `: ${stderr}` : ""}`, args);
+    }
+  }
+
+  async root(): Promise<string> {
+    return (await this.run(["rev-parse", "--show-toplevel"])).trim();
+  }
+
+  async head(): Promise<string> {
+    return (await this.run(["rev-parse", "HEAD"])).trim();
+  }
+
+  async currentBranch(): Promise<string | null> {
+    const name = (await this.run(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+    return name === "HEAD" ? null : name;
+  }
+
+  async remoteUrl(remote = "origin"): Promise<string> {
+    return (await this.run(["remote", "get-url", remote])).trim();
+  }
+
+  async hasCommit(sha: string): Promise<boolean> {
+    try {
+      await this.run(["cat-file", "-e", `${sha}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async mergeBase(a: string, b: string): Promise<string> {
+    return (await this.run(["merge-base", a, b])).trim();
+  }
+
+  /** Uncommitted changes to tracked files (untracked files don't matter for a review). */
+  async dirtyFiles(): Promise<string[]> {
+    const out = await this.run(["status", "--porcelain=v1", "-z", "--untracked-files=no"]);
+    return out
+      .split("\0")
+      .filter(Boolean)
+      .map((entry) => entry.slice(3));
+  }
+
+  /** A file's content at a commit, or null if it doesn't exist there. */
+  async show(ref: string, path: string): Promise<string | null> {
+    try {
+      return await this.run(["show", `${ref}:${path}`]);
+    } catch {
+      return null;
+    }
+  }
+}

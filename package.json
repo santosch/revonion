@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
+    "onion-review": "node --conditions=source packages/cli/src/bin.ts",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "test": "vitest run",
     "lint": "oxlint --type-aware",

@@ -100,6 +100,10 @@ export function groupFiles(model: ReviewModel, group: Group): GroupFile[] {
     entry.hunks.push(ref.hunk);
     byPath.set(ref.file.path, entry);
   }
+  for (const path of group.paths) {
+    const file = model.bundle.files.find((f) => f.path === path);
+    if (file && !byPath.has(path)) byPath.set(path, { file, hunks: [] });
+  }
   const order = new Map(model.bundle.files.map((f, i) => [f.path, i]));
   for (const entry of byPath.values()) entry.hunks.sort((a, b) => a.newStart - b.newStart);
   return [...byPath.values()].sort((a, b) => (order.get(a.file.path) ?? 0) - (order.get(b.file.path) ?? 0));

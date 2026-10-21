@@ -168,13 +168,29 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 - **Step A — plugin only:** an `onion-review` plugin adds an action to GitHub PR cards, runs the CLI in a configured checkout (`--state-dir` pointing into the plugin's data dir), stores round status in its kv store (badges like "round 2 · 3 open questions") and opens the standalone app via `openUrl`.
 - **Step B — embedded:** weltmaschine gains a `/reviews/:id` page that renders `@onion-review/ui` directly, plus a route serving bundles/answers. Requires a generic "plugins contribute routes/pages" extension in weltmaschine core/web.
 
-## 7. AI
+## 7. Engine
+
+`generate()` runs in this order:
+
+1. Find the repository root and `owner/repo` from the `origin` remote; the PR from `--pr` or the open PR of the current branch.
+2. Read the PR from GitHub (behind the `GitHubSource` interface: Octokit in production, a fake in tests).
+3. Refuse unless local `HEAD` is the PR's head commit (`--force` overrides with a warning); warn about uncommitted changes.
+4. Diff from the merge base to the head, like GitHub. Exact paths come from `git diff -z --name-status`, counts and binary files from `--numstat -z`, hunks from the patch; the three must agree file by file.
+5. Prove what is harmless, conservatively:
+   - `rename-only`: moved with 100% similarity.
+   - `formatting-only`: `git diff -b` sees nothing (only the *amount* of whitespace changed), and never in whitespace-sensitive files (Python, YAML, Makefiles, Markdown, …). `-w` would be wrong: `"a b"` → `"ab"` is a real change.
+   - `lockfile-only`, `docs-only` (doc formats, not whole `docs/` folders), `generated-only` (unambiguous markers like `__generated__/`, `.min.js`, protobuf output).
+6. Dependency changes from every touched `package.json` (license from `node_modules` when installed); CI checks and commit statuses as evidence; screenshots from the PR description.
+7. The **analyzer** turns these facts into groups, explanations and questions. The `basicAnalyzer` (no AI) only sorts: proven-harmless files by proof, the rest by area (first two directories, tests next to their code), all marked `needs-you` because nothing was judged.
+8. Validate the bundle against the schema (an invalid bundle is a bug) and save it as the next round.
+
+## 8. AI
 
 - Claude is the default provider. Model calls go through a thin internal interface; additional providers only when needed.
 - Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
 - **Open decision, leaning towards our own loop:** the Claude Agent SDK (convenient repo exploration) is distributed under Anthropic's Commercial Terms, not an OSS license, which sits badly with an AGPL project. Preferred: our own small tool loop on the MIT-licensed `@anthropic-ai/sdk`. Decide when building the engine.
 
-## 8. Licensing
+## 9. Licensing
 
 - onion-review is licensed under **AGPL-3.0-only**. Anyone may use, change and share it. Whoever builds it into a product or runs it as a service for others must publish that product's source under the AGPL too. This keeps onion-review out of closed products; it does not forbid commercial use as such.
 - No contributor agreement for now. Note: as long as all code is ours, we can grant exceptions or commercial licenses; outside contributions without a CLA would end that.
@@ -182,7 +198,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 - Build/test tooling that never ships may additionally be MPL-2.0 (e.g. `lightningcss`, used unmodified by Vite and Tailwind).
 - `pnpm check:licenses` enforces both allowlists and runs in CI. Exceptions need a written reason in `scripts/check-licenses.ts`.
 
-## 9. Tech stack
+## 10. Tech stack
 
 TypeScript 5.9 (strict), pnpm workspaces, Node ≥ 22.18, zod v4, Vitest, React 19, Vite, Tailwind v4.
 

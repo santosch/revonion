@@ -1,0 +1,141 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { relative } from "node:path";
+import { parseArgs } from "node:util";
+import { generate, GenerateError, VERSION } from "@onion-review/engine";
+import { parseBundle, type ReviewBundle } from "@onion-review/schema";
+import { renderReviewHtml } from "@onion-review/viewer";
+
+export interface Io {
+  cwd: string;
+  stdout: (text: string) => void;
+  stderr: (text: string) => void;
+}
+
+const HELP = `onion-review ${VERSION}: review large pull requests from the outside in
+
+Usage:
+  onion-review generate [options]      Review the PR of the checked-out branch
+  onion-review html <bundle.json>      Turn a review bundle into a single HTML file
+
+generate options:
+  --pr <number>        The PR to review (default: the open PR of the current branch)
+  --json               Print the bundle as JSON on stdout (progress goes to stderr)
+  --html <file>        Also write the review as a single HTML file
+  --state-dir <dir>    Where rounds are kept (default: .onion-review/ in the repository)
+  --force              Review even if the checkout isn't at the PR's head commit
+
+html options:
+  --out <file>         Where to write the HTML (default: next to the bundle)
+
+Run inside the checked-out repository, on the PR's branch, with GITHUB_TOKEN set or
+the GitHub CLI signed in.
+`;
+
+/** A usage mistake: printed with a hint to --help, exit code 2. */
+class UsageError extends Error {}
+
+function parsePr(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const number = Number(value.replace(/^#/, ""));
+  if (!Number.isInteger(number) || number <= 0) throw new UsageError(`--pr must be a PR number, got "${value}"`);
+  return number;
+}
+
+function summary(bundle: ReviewBundle, path: string, cwd: string): string {
+  const harmless = bundle.groups.filter((g) => g.triage.level === "verified-harmless").length;
+  const { pr, round } = bundle;
+  return [
+    `Round ${round.number} of ${pr.owner}/${pr.repo}#${pr.number}: ${bundle.files.length} file(s), ${bundle.groups.length} group(s), ${harmless} proven harmless, ${bundle.questions.length} question(s)`,
+    `  saved  ${relative(cwd, path) || path}`,
+    `  view   onion-review html ${relative(cwd, path) || path}`,
+  ].join("\n");
+}
+
+async function runGenerate(args: string[], io: Io): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      "pr": { type: "string" },
+      "json": { type: "boolean", default: false },
+      "html": { type: "string" },
+      "state-dir": { type: "string" },
+      "force": { type: "boolean", default: false },
+    },
+    strict: true,
+  });
+  const pr = parsePr(values.pr);
+  const { bundle, path, warnings } = await generate({
+    cwd: io.cwd,
+    ...(pr !== undefined ? { pr } : {}),
+    ...(values["state-dir"] ? { stateDir: values["state-dir"] } : {}),
+    force: values.force,
+    onProgress: (message) => io.stderr(message),
+  });
+  for (const warning of warnings) io.stderr(`warning: ${warning}`);
+  if (values.html) {
+    await writeFile(values.html, await renderReviewHtml(bundle));
+    io.stderr(`  html   ${values.html}`);
+  }
+  io.stderr(summary(bundle, path, io.cwd));
+  if (values.json) io.stdout(JSON.stringify(bundle));
+  return 0;
+}
+
+async function runHtml(args: string[], io: Io): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args,
+    options: { out: { type: "string" } },
+    allowPositionals: true,
+    strict: true,
+  });
+  const [input] = positionals;
+  if (!input || positionals.length > 1) throw new UsageError("html needs exactly one bundle file");
+  let data: unknown;
+  try {
+    data = JSON.parse(await readFile(input, "utf8"));
+  } catch (error) {
+    throw new GenerateError(`Can't read ${input}: ${(error as Error).message}`);
+  }
+  const parsed = parseBundle(data);
+  if (!parsed.ok) throw new GenerateError(`${input} is not a valid review bundle:\n${parsed.error}`);
+  const out = values.out ?? input.replace(/\.json$/i, "") + ".html";
+  await writeFile(out, await renderReviewHtml(parsed.value));
+  io.stderr(`Wrote ${out}`);
+  return 0;
+}
+
+/** Runs the CLI and returns the exit code: 0 ok, 1 something to fix, 2 usage, 3 a bug. */
+export async function run(argv: string[], io: Io): Promise<number> {
+  const [command, ...args] = argv;
+  try {
+    switch (command) {
+      case "generate":
+        return await runGenerate(args, io);
+      case "html":
+        return await runHtml(args, io);
+      case "--version":
+      case "-v":
+        io.stdout(VERSION);
+        return 0;
+      case undefined:
+      case "help":
+      case "--help":
+      case "-h":
+        io.stdout(HELP);
+        return 0;
+      default:
+        throw new UsageError(`Unknown command "${command}"`);
+    }
+  } catch (error) {
+    if (error instanceof UsageError || (error as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) {
+      io.stderr(`${(error as Error).message}\nRun onion-review --help for usage.`);
+      return 2;
+    }
+    if (error instanceof GenerateError) {
+      io.stderr(error.message);
+      return 1;
+    }
+    io.stderr(`Unexpected error: ${(error as Error).stack ?? String(error)}`);
+    return 3;
+  }
+}

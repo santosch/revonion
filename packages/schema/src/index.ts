@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { ReviewAnswers } from "./answers.js";
-import { ReviewBundle } from "./bundle.js";
+import { ReviewAnswers } from "./answers.ts";
+import { ReviewBundle } from "./bundle.ts";
 
-export * from "./common.js";
-export * from "./bundle.js";
-export * from "./answers.js";
+export * from "./common.ts";
+export * from "./bundle.ts";
+export * from "./answers.ts";
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -32,6 +32,7 @@ export function findReferenceProblems(bundle: ReviewBundle): string[] {
   const problems: string[] = [];
   const hunkIds = new Set(bundle.files.flatMap((f) => f.hunks.map((h) => h.id)));
   const groupIds = new Set(bundle.groups.map((g) => g.id));
+  const filePaths = new Set(bundle.files.map((f) => f.path));
   const evidenceIds = new Set(bundle.evidence.map((e) => e.id));
   const feedbackIds = new Set(bundle.feedbackChecks.map((c) => c.id));
 
@@ -42,6 +43,9 @@ export function findReferenceProblems(bundle: ReviewBundle): string[] {
       const other = owner.get(hunkId);
       if (other) problems.push(`hunk ${hunkId} is in groups ${other} and ${group.id}`);
       owner.set(hunkId, group.id);
+    }
+    for (const path of group.paths) {
+      if (!filePaths.has(path)) problems.push(`group ${group.id}: unknown file ${path}`);
     }
     for (const dep of group.dependsOn) {
       if (!groupIds.has(dep)) problems.push(`group ${group.id}: depends on unknown group ${dep}`);

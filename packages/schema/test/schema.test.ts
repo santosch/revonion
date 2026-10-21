@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bundleJsonSchema, parseAnswers, parseBundle } from "../src/index.js";
+import { bundleJsonSchema, parseAnswers, parseBundle } from "../src/index.ts";
 
 const example = (): Record<string, any> =>
   JSON.parse(readFileSync(new URL("./fixtures/example-bundle.json", import.meta.url), "utf8"));

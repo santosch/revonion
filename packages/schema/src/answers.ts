@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, LayerId, PrRef, SCHEMA_VERSION, WebUrl } from "./common.js";
+import { Id, LayerId, PrRef, SCHEMA_VERSION, WebUrl } from "./common.ts";
 
 /** A human's answer to one question. Kept separate from the read-only bundle. */
 export const Answer = z.object({

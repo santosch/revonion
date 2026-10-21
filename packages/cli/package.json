@@ -1,0 +1,35 @@
+{
+  "name": "onion-review",
+  "version": "0.0.0",
+  "description": "Review large, AI-written pull requests from the outside in",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "onion-review": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/cli.ts",
+      "types": "./dist/cli.d.ts",
+      "default": "./dist/cli.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@onion-review/engine": "workspace:*",
+    "@onion-review/schema": "workspace:*",
+    "@onion-review/viewer": "workspace:*"
+  },
+  "devDependencies": {
+    "@onion-review/ui": "workspace:*"
+  }
+}

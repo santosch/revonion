@@ -108,6 +108,15 @@ export function FileDiff({ file, hunks }: { file: FileChange; hunks: Hunk[] }) {
   return (
     <div className="or:overflow-hidden or:rounded-md or:border or:border-line or:bg-surface">
       <FileHeader file={file} />
+      {hunks.length === 0 && (
+        <p className="or:px-3 or:py-2 or:text-xs or:text-muted">
+          {file.binary
+            ? "Binary file, not shown."
+            : file.status === "renamed" && file.additions + file.deletions === 0
+              ? "Moved without content changes."
+              : "Not shown here; see “Not analysed”."}
+        </p>
+      )}
       {hunks.map((hunk, i) => (
         <div key={hunk.id} className={cx(i > 0 && "or:border-t or:border-dashed or:border-line")}>
           <CodeView lines={parsePatch(hunk)} lang={lang} />

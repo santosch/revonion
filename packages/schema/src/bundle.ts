@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Anchor, CodeSnippet, Id, ImageUrl, LayerId, Markdown, PrRef, SCHEMA_VERSION, WebUrl } from "./common.js";
+import { Anchor, CodeSnippet, Id, ImageUrl, LayerId, Markdown, PrRef, SCHEMA_VERSION, WebUrl } from "./common.ts";
 
 // ─── Pull request ────────────────────────────────────────────────────────────
 
@@ -118,6 +118,8 @@ export const Group = z.object({
   triage: Triage,
   /** Every hunk belongs to exactly one group. */
   hunkIds: z.array(Id),
+  /** Files in this group that have no hunks: pure renames, binary or too-large files. */
+  paths: z.array(z.string()).default([]),
   outline: z.array(OutlineEntry).default([]),
   /** Groups this one builds on; used for ordering and diagram edges. */
   dependsOn: z.array(Id).default([]),
