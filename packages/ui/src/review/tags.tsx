@@ -1,12 +1,7 @@
 import type { FeedbackCheck, Group, Question } from "@onion-review/schema";
 import { Dot, Tag, type Tone } from "../primitives/Tag";
 import { KIND_ICON } from "./kind-icons";
-
-const TRIAGE: Record<Group["triage"]["level"], { tone: Tone; label: string }> = {
-  "verified-harmless": { tone: "harmless", label: "Harmless · proven" },
-  "routine": { tone: "routine", label: "Routine" },
-  "needs-you": { tone: "needs", label: "Needs you" },
-};
+import { TRIAGE } from "./triage";
 
 export function TriageTag({ triage }: { triage: Group["triage"] }) {
   const { tone, label } = TRIAGE[triage.level];

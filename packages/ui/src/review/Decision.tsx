@@ -35,7 +35,11 @@ function Background({ question }: { question: Question }) {
     }
     case "evidence": {
       const evidence = question.evidenceIds.flatMap((id) => model.evidenceById.get(id) ?? []);
-      return evidence.length > 0 ? <EvidenceList evidence={evidence} /> : null;
+      return evidence.length > 0 ? (
+        <div className="or:max-w-3xl">
+          <EvidenceList evidence={evidence} />
+        </div>
+      ) : null;
     }
     case "feedback": {
       const check = model.feedbackById.get(question.feedbackCheckId);
@@ -47,10 +51,10 @@ function Background({ question }: { question: Question }) {
 }
 
 /**
- * One decision for the reviewer: the facts, the code, the question, the answer. The only surface
- * on its page; code blocks inside are objects of their own.
+ * One decision for the reviewer: the facts, the code, the question, the answer. Not a card: text
+ * keeps a readable measure, code takes the full width, and a hairline sets off the question.
  */
-export function DecisionCard({ question }: { question: Question }) {
+export function Decision({ question }: { question: Question }) {
   const { answers, answer } = useReview();
   const current = findAnswer(answers, question.id);
   const previousOption = question.options.find((o) => o.id === question.previousAnswer?.optionId);
@@ -58,34 +62,28 @@ export function DecisionCard({ question }: { question: Question }) {
   const anchors = question.kind === "feedback" ? [] : question.anchors;
 
   return (
-    <article
-      data-current-decision
-      aria-label={question.title}
-      className="or:rounded-xl or:border or:border-line or:bg-surface"
-    >
-      <div className="or:space-y-5 or:p-6">
-        <div className="or:space-y-2">
-          <KindTag question={question} />
-          <h2 className="or:text-lg or:leading-snug or:font-semibold">{question.title}</h2>
-        </div>
-        <Markdown className="or:text-[14.5px] or:leading-relaxed">{question.context}</Markdown>
-        {anchors.map((anchor) => (
-          <AnchorExcerpt key={anchorKey(anchor)} anchor={anchor} />
-        ))}
-        <Background question={question} />
-        {question.previousAnswer && (
-          <p className="or:flex or:gap-2 or:text-[13px] or:text-muted">
-            <History className="or:mt-0.5 or:size-4 or:shrink-0" aria-hidden />
-            <span>
-              In round {question.previousAnswer.round} you answered{" "}
-              <span className="or:text-fg">{previousOption ? `“${previousOption.label}”` : "this"}</span>
-              {question.previousAnswer.comment && <> and wrote “{question.previousAnswer.comment}”</>}. The code changed
-              since, so it's back.
-            </span>
-          </p>
-        )}
+    <article data-current-decision aria-label={question.title} className="or:space-y-6">
+      <div className="or:max-w-3xl or:space-y-3">
+        <KindTag question={question} />
+        <h2 className="or:text-xl or:leading-snug or:font-semibold or:tracking-tight">{question.title}</h2>
+        <Markdown className="or:text-[15px] or:leading-relaxed">{question.context}</Markdown>
       </div>
-      <div className="or:space-y-3 or:border-t or:border-line or:p-6">
+      {anchors.map((anchor) => (
+        <AnchorExcerpt key={anchorKey(anchor)} anchor={anchor} />
+      ))}
+      <Background question={question} />
+      {question.previousAnswer && (
+        <p className="or:flex or:max-w-3xl or:gap-2 or:text-[13px] or:text-muted">
+          <History className="or:mt-0.5 or:size-4 or:shrink-0" aria-hidden />
+          <span>
+            In round {question.previousAnswer.round} you answered{" "}
+            <span className="or:text-fg">{previousOption ? `“${previousOption.label}”` : "this"}</span>
+            {question.previousAnswer.comment && <> and wrote “{question.previousAnswer.comment}”</>}. The code changed
+            since, so it's back.
+          </span>
+        </p>
+      )}
+      <div className="or:max-w-3xl or:space-y-3 or:border-t or:border-line or:pt-6">
         <p className="or:font-medium">{question.question}</p>
         <OptionList
           question={question}
@@ -101,7 +99,7 @@ export function DecisionCard({ question }: { question: Question }) {
             value={current?.comment ?? ""}
             onChange={(event) => answer(question.id, { comment: event.target.value })}
             placeholder="Optional. Leave it empty when there's nothing to add."
-            className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line or:bg-canvas or:px-3 or:py-2 or:text-sm or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
+            className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
           />
         </label>
       </div>

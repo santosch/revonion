@@ -50,7 +50,7 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
 export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
   return (
     <div className="or:space-y-4">
-      <blockquote className="or:space-y-1 or:border-l-2 or:border-line-strong or:pl-4">
+      <blockquote className="or:max-w-3xl or:space-y-1 or:border-l-2 or:border-line-strong or:pl-4">
         <p className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
           <span className="or:font-medium or:text-fg">{check.thread.author}</span>
           <span>{new Date(check.thread.createdAt).toLocaleDateString()}</span>
@@ -71,7 +71,7 @@ export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
           <SnippetBlock snippet={check.thread.before} />
         </div>
       )}
-      <div className="or:flex or:items-start or:gap-3">
+      <div className="or:flex or:max-w-3xl or:items-start or:gap-3">
         <VerdictTag verdict={check.verdict} />
         <Markdown className="or:min-w-0 or:flex-1">{check.explanation}</Markdown>
       </div>

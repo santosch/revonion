@@ -18,7 +18,7 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
 
   // A new decision on the same page comes into view.
   useEffect(() => {
-    main.current?.querySelector("[data-current-decision]")?.scrollIntoView({ block: "nearest" });
+    main.current?.querySelector("[aria-label=Decisions]")?.scrollIntoView({ block: "start" });
   }, [position.card]);
 
   return (

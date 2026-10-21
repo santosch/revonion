@@ -97,3 +97,20 @@ export function linesInRange(lines: CodeLine[], anchor: Anchor): CodeLine[] {
     return no !== undefined && no >= anchor.startLine && no <= anchor.endLine;
   });
 }
+
+/** Tabs in code are shown four columns wide. */
+export const TAB_WIDTH = 4;
+
+/**
+ * How many monospace columns the longest line needs, tabs expanded. Code columns are at least this
+ * wide, so lines never wrap; the code block scrolls sideways instead when the screen is narrower.
+ */
+export function codeWidth(lines: CodeLine[]): number {
+  let widest = 0;
+  for (const line of lines) {
+    let width = 0;
+    for (const char of line.text) width += char === "\t" ? TAB_WIDTH - (width % TAB_WIDTH) : 1;
+    widest = Math.max(widest, width);
+  }
+  return widest;
+}

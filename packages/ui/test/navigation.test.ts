@@ -1,7 +1,7 @@
 import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
-import { toSplitRows, type CodeLine } from "../src/model/diff";
+import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
 import { buildPath, decisionsOn, stepForQuestion, stepKey } from "../src/model/path";
 import { buildModel } from "../src/model/review-model";
 import { resolveShortcut } from "../src/model/shortcuts";
@@ -73,6 +73,17 @@ describe("toSplitRows", () => {
       { left: 4, right: 4 },
       { right: 5 },
     ]);
+  });
+});
+
+describe("codeWidth", () => {
+  it("measures the longest line in monospace columns, with tabs expanded to the next stop", () => {
+    const lines: CodeLine[] = [
+      { kind: "ctx", text: "short" },
+      { kind: "add", text: "\tindented" }, // 4 + 8
+      { kind: "del", text: "ab\tc" }, // 2 → tab to 4, + 1
+    ];
+    expect(codeWidth(lines)).toBe(12);
   });
 });
 

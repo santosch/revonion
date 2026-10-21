@@ -18,7 +18,7 @@ export function GroupCode({ group, collapsed }: { group: Group; collapsed: boole
   const stats = groupStats(model, group);
   const summary = `${plural(files.length, "file")}, +${stats.additions} −${stats.deletions}`;
   return (
-    <section className="or:space-y-4">
+    <section className="or:space-y-4 or:border-t or:border-line or:pt-8">
       {collapsed ? (
         <button
           type="button"

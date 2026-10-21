@@ -7,16 +7,16 @@ The philosophy combines **Calm Technology** (technology that informs without dem
 ## Principles
 
 1. **One thing at a time.** Every page has one job: explain a layer, review a group, make a decision, check out of a layer. The next step is always obvious (one primary button, `→`). Decisions come as a deck, one card at a time.
-2. **Space, not boxes.** Hierarchy comes from size, weight and spacing; groups are separated by spacing first, then a hairline. A surface (border plus fill) only for things that are objects of their own: a decision card, a code block, a drop target, a dialog. Never a box in a box, except a code block inside a decision card, which is its own object.
+2. **Space, not boxes.** Hierarchy comes from size, weight and spacing; groups are separated by spacing first, then a hairline. A surface (border plus fill) only for things that are objects of their own: a code block, a drop target, a dialog. A decision is not a card: it is page content, its question set off by a hairline. Never a box in a box.
 3. **Quiet colour.** Warm paper neutrals, one calm accent (lagoon blue), and semantic colours that are muted and only carry meaning. "Needs you" is terracotta, not alarm red: it asks for attention, it doesn't raise one.
 4. **Progress you can feel.** Small, honest indicators: answered decisions get a check, layers get a check in their tab, the deck shows how many decisions are left. No percentages competing for attention, no red counters.
 5. **Keyboard first.** Everything works without the mouse: `→`/`←` (or `j`/`k`) move, `1`–`9` choose, `c` comments, `r`/`s` mark a group, `d` switches the diff view, `?` lists it all. Visible key hints (`<Kbd>`) teach the shortcuts in passing.
-6. **Room for code.** Text pages keep a readable measure (~70 characters); group pages are wide, because side-by-side diffs need the space. Long lines wrap rather than scroll sideways.
+6. **Room for code.** Text keeps a readable measure (~70 characters), code takes the full width of the page. Code lines never wrap: code columns are as wide as the longest line, and a block scrolls sideways only when the screen is too narrow. Side by side is used where both halves fit; a block whose lines are too long for that shows unified (with a note) rather than hiding a half off-screen, and new or deleted files always show in one column.
 
 ## Layout
 
 - One bar on top (48 px): the PR, the layer tabs, progress, diff view, help, host actions.
-- On wide screens, the pages of the current layer on the left (256 px). It's the map: where you are, what's seen and decided.
+- On wide screens, the pages of the current layer on the left (256 px). It's the map: where you are, what's seen and decided. Each group shows its triage as a coloured dot with its size (files, +/−) under the title, so the layer reads at a glance. The current group opens up to list its decisions, so you can see and jump between them.
 - The page in the middle, scrolling on its own.
 - One bar at the bottom (56 px): back, the page's action (e.g. "Reviewed, next"), next.
 - Sticky chrome stays below 20% of the height at 1280×800 (here: 104 px, 13%). Designs must work from 1280×800 up.

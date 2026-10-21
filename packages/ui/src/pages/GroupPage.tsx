@@ -24,16 +24,12 @@ export function GroupPage({ groupId, layer }: { groupId: string; layer: "archite
         <GroupHeader group={group} eyebrow={eyebrow} />
       </div>
       {layer === "architecture" && (
-        <section className="or:max-w-4xl or:space-y-3">
+        <section className="or:space-y-3">
           <SectionTitle>Its shape</SectionTitle>
           <GroupOutline group={group} />
         </section>
       )}
-      {decisions.length > 0 && (
-        <div className="or:max-w-5xl">
-          <DecisionDeck />
-        </div>
-      )}
+      {decisions.length > 0 && <DecisionDeck />}
       {layer === "details" && <GroupCode key={group.id} group={group} collapsed={decisions.length > 0} />}
     </Page>
   );
