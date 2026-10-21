@@ -55,3 +55,45 @@ export function anchorExcerpt(lines: CodeLine[], anchor: Anchor, context = 2): C
 export function lineKey(line: CodeLine): string {
   return `${line.kind}:${line.oldNo ?? ""}:${line.newNo ?? ""}`;
 }
+
+/** One row of a side-by-side diff: indexes into the unified lines, either side may be empty. */
+export interface SplitRow {
+  left?: number;
+  right?: number;
+}
+
+/**
+ * Pairs unified diff lines into side-by-side rows: context on both sides, each run of removed
+ * lines next to the added lines that follow it, leftovers alone on their side.
+ */
+export function toSplitRows(lines: CodeLine[]): SplitRow[] {
+  const rows: SplitRow[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (lines[i]!.kind === "ctx") {
+      rows.push({ left: i, right: i });
+      i++;
+      continue;
+    }
+    const removed: number[] = [];
+    const added: number[] = [];
+    while (i < lines.length && lines[i]!.kind === "del") removed.push(i++);
+    while (i < lines.length && lines[i]!.kind === "add") added.push(i++);
+    for (let k = 0; k < Math.max(removed.length, added.length); k++) {
+      rows.push({
+        ...(removed[k] !== undefined ? { left: removed[k] } : {}),
+        ...(added[k] !== undefined ? { right: added[k] } : {}),
+      });
+    }
+  }
+  return rows;
+}
+
+/** The lines inside an anchor's range, on the anchor's side of the diff. */
+export function linesInRange(lines: CodeLine[], anchor: Anchor): CodeLine[] {
+  return lines.filter((line) => {
+    if (anchor.side === "new" ? line.kind === "del" : line.kind === "add") return false;
+    const no = lineNo(line, anchor.side);
+    return no !== undefined && no >= anchor.startLine && no <= anchor.endLine;
+  });
+}

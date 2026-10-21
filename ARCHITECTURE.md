@@ -27,6 +27,8 @@ onion-review is **not** another AI bug finder. It makes sure a human **understan
 
 Within each layer: **explain the layer → ask that layer's questions → move on.** A failed layer can be marked *stopped*, which ends the review with feedback.
 
+The UI makes this a **path of pages**, one job per page, and **one decision at a time** (a deck you go through like cards, fully keyboard-driven): per layer an overview, then its groups (each on its own page, with its decisions on it), standalone decisions, and a checkpoint where you continue or stop; at the end the summary. Design rules and components: [docs/design.md](./docs/design.md).
+
 ### Triage per group
 
 | Level | Meaning | Who decided |
@@ -56,6 +58,8 @@ Rules for questions:
 
 ### Answers go somewhere
 
+- **Only what asks for something is sent.** Each option says whether it means "fine" (no comment at all) or "change" (becomes a comment). A comment of the reviewer's own is always kept.
+- Every comment is pinned to the code its question points at: file, lines, the quoted code and a link to the lines at the reviewed commit. As one Markdown comment, or as a GitHub review with inline comments on those lines (the shape of GitHub's "create a review" API).
 - Colleague's PR → GitHub review comments.
 - Own agent's PR → also GitHub comments (the agent reads them), plus `answers.json` for direct feedback.
 - Pattern decisions ("keep this pattern" / "never do this") → candidates for `CLAUDE.md` / `REVIEW.md`, so the same question doesn't come back.

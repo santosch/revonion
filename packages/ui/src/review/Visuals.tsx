@@ -1,0 +1,94 @@
+import type { Visual } from "@onion-review/schema";
+import { ExternalLink, ImageOff } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { DiagramLegend } from "../diagrams/DiagramLegend";
+import { FlowDiagram } from "../diagrams/FlowDiagram";
+import { SequenceDiagram } from "../diagrams/SequenceDiagram";
+import { useReview } from "../state/context";
+
+type Screenshot = Extract<Visual, { kind: "screenshot" }>;
+
+function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <figure className="or:space-y-2">
+      {failed ? (
+        // Images from private repositories only load for viewers signed in to GitHub.
+        <a
+          href={screenshot.url}
+          target="_blank"
+          rel="noreferrer"
+          className="or:flex or:h-40 or:flex-col or:items-center or:justify-center or:gap-2 or:rounded-lg or:border or:border-dashed or:border-line-strong or:text-muted or:hover:text-accent"
+        >
+          <ImageOff className="or:size-5" aria-hidden />
+          <span className="or:inline-flex or:items-center or:gap-1 or:text-xs">
+            Couldn't load the image. Open it on GitHub <ExternalLink className="or:size-3" aria-hidden />
+          </span>
+        </a>
+      ) : (
+        <a href={screenshot.url} target="_blank" rel="noreferrer">
+          <img
+            src={screenshot.url}
+            alt={screenshot.alt}
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="or:w-full or:rounded-lg or:shadow-[0_0_0_1px_var(--orv-line)]"
+          />
+        </a>
+      )}
+      {screenshot.caption && <figcaption className="or:text-[13px] or:text-muted">{screenshot.caption}</figcaption>}
+    </figure>
+  );
+}
+
+function DiagramFigure({
+  title,
+  caption,
+  children,
+}: {
+  title: string;
+  caption?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <figure className="or:space-y-4">
+      <figcaption className="or:space-y-0.5">
+        <span className="or:block or:font-medium">{title}</span>
+        {caption && <span className="or:block or:text-[13px] or:text-muted">{caption}</span>}
+      </figcaption>
+      {children}
+    </figure>
+  );
+}
+
+/** Screenshots from the PR and the diagrams of the change; diagram boxes open their groups. */
+export function Visuals({ visuals }: { visuals: Visual[] }) {
+  const { goToGroup } = useReview();
+  const openGroup = (groupId: string) => goToGroup(groupId, "architecture");
+  return (
+    <div className="or:space-y-12">
+      {visuals.map((visual) => {
+        switch (visual.kind) {
+          case "screenshot":
+            return <ScreenshotFigure key={visual.id} screenshot={visual} />;
+          case "flow-diagram":
+            return (
+              <DiagramFigure key={visual.id} title={visual.title} caption={visual.caption}>
+                <FlowDiagram diagram={visual} onOpenGroup={openGroup} />
+                <DiagramLegend nodes={visual.nodes} />
+              </DiagramFigure>
+            );
+          case "sequence-diagram":
+            return (
+              <DiagramFigure key={visual.id} title={visual.title} caption={visual.caption}>
+                <SequenceDiagram diagram={visual} onOpenGroup={openGroup} />
+                <DiagramLegend nodes={visual.participants} />
+              </DiagramFigure>
+            );
+          default:
+            return null;
+        }
+      })}
+    </div>
+  );
+}

@@ -217,6 +217,11 @@ export const QuestionOption = z.object({
   id: Id,
   label: z.string(),
   description: z.string().optional(),
+  /**
+   * What choosing this option means for the review output: "fine" needs no comment at all,
+   * "change" asks the author for something and becomes a review comment.
+   */
+  outcome: z.enum(["fine", "change"]).default("change"),
   /** Choosing this option ends the review at this layer (onion: stop and give feedback). */
   stopsReview: z.boolean().default(false),
 });

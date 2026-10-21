@@ -8,7 +8,7 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 
 - **Groups**: hunks sorted into meaningful slices across files, tests with their code, in an order that tells the story. Each group with a summary, an outline (layer 2), and triage `routine` or `needs-you` (never `verified-harmless`: only the engine proves that).
 - **Layers**: big-picture explanation, stated intent vs. delivered, scope notes, flow/sequence diagrams; architecture explanation; details explanation and blind spots.
-- **Questions**: scope, risk, pattern, atypical, evidence, feedback, each with neutral context, concrete options, and anchors into the code.
+- **Questions**: scope, risk, pattern, atypical, evidence, feedback, each with neutral context, concrete options, and anchors into the code. Each option says what it means for the output: `fine` (nothing to tell the author) or `change` (becomes a review comment).
 - **Feedback checks** (round ≥ 2): for each earlier review thread, whether and how it was addressed.
 
 ## Principles

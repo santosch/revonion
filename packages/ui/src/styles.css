@@ -1,5 +1,5 @@
 /*
- * onion-review UI styles.
+ * onion-review UI styles. Design: "Calm focus", see docs/design.md.
  *
  * Embeddable by design: every utility is prefixed (`or:`), there is no global preflight, and
  * nothing styles html, body or `*` outside `.or-root`. Hosts theme the UI by overriding the
@@ -16,6 +16,7 @@
   --color-surface: var(--orv-surface);
   --color-sunken: var(--orv-sunken);
   --color-line: var(--orv-line);
+  --color-line-strong: var(--orv-line-strong);
   --color-fg: var(--orv-fg);
   --color-muted: var(--orv-muted);
   --color-subtle: var(--orv-subtle);
@@ -38,81 +39,40 @@
 
 /* ─── Theme tokens ─────────────────────────────────────────────────────────── */
 
+/*
+ * Each token holds its light and dark value; `color-scheme` picks one. "system" follows the OS.
+ * Warm paper neutrals, one calm lagoon accent, muted semantic colours: nothing shouts.
+ */
 .or-root {
-  --orv-canvas: #f6f5f2;
-  --orv-surface: #ffffff;
-  --orv-sunken: #efeee9;
-  --orv-line: #e2e0d9;
-  --orv-fg: #1d1c1a;
-  --orv-muted: #5c5a54;
-  --orv-subtle: #8d8a82;
-  --orv-accent: #6d28d9;
-  --orv-accent-soft: #efe9fd;
-  --orv-on-accent: #ffffff;
-  --orv-harmless: #15803d;
-  --orv-harmless-soft: #e3f6e8;
-  --orv-routine: #a16207;
-  --orv-routine-soft: #fbf1d9;
-  --orv-needs: #be123c;
-  --orv-needs-soft: #fde8ec;
-  --orv-add: #1a7f37;
-  --orv-add-soft: #e6f7ea;
-  --orv-del: #c62828;
-  --orv-del-soft: #fdecec;
-  --orv-mark: #fff3bf;
+  color-scheme: light dark;
+  --orv-canvas: light-dark(#f7f6f2, #141517);
+  --orv-surface: light-dark(#ffffff, #1c1d20);
+  --orv-sunken: light-dark(#efede7, #101113);
+  --orv-line: light-dark(#e3dfd6, #2a2c30);
+  --orv-line-strong: light-dark(#cbc6bb, #3b3e43);
+  --orv-fg: light-dark(#25241f, #e8e6e1);
+  --orv-muted: light-dark(#66635b, #a9a69e);
+  --orv-subtle: light-dark(#98948a, #75726b);
+  --orv-accent: light-dark(#2f6f8f, #7bb9d6);
+  --orv-accent-soft: light-dark(#e2eef3, #1a2c35);
+  --orv-on-accent: light-dark(#ffffff, #0c1a20);
+  --orv-harmless: light-dark(#3d7a56, #84c29a);
+  --orv-harmless-soft: light-dark(#e4f0e7, #172a1f);
+  --orv-routine: light-dark(#94661c, #d9b46a);
+  --orv-routine-soft: light-dark(#f5edda, #2c2515);
+  --orv-needs: light-dark(#b0533b, #e5917a);
+  --orv-needs-soft: light-dark(#f7e6df, #33211b);
+  --orv-add: light-dark(#3d7a56, #84c29a);
+  --orv-add-soft: light-dark(#e8f2eb, #13231a);
+  --orv-del: light-dark(#b0533b, #e5917a);
+  --orv-del-soft: light-dark(#f8eae5, #2b1a16);
+  --orv-mark: light-dark(#fbf0cc, #3a3219);
+}
+.or-root[data-theme="light"] {
   color-scheme: light;
 }
-
 .or-root[data-theme="dark"] {
-  --orv-canvas: #111113;
-  --orv-surface: #19191c;
-  --orv-sunken: #0c0c0e;
-  --orv-line: #2b2b30;
-  --orv-fg: #ececef;
-  --orv-muted: #a3a3ab;
-  --orv-subtle: #74747c;
-  --orv-accent: #a78bfa;
-  --orv-accent-soft: #261a47;
-  --orv-on-accent: #120a26;
-  --orv-harmless: #4ade80;
-  --orv-harmless-soft: #0f2a19;
-  --orv-routine: #f5c04a;
-  --orv-routine-soft: #30250b;
-  --orv-needs: #fb7185;
-  --orv-needs-soft: #3a0f19;
-  --orv-add: #56d364;
-  --orv-add-soft: #10261a;
-  --orv-del: #f47067;
-  --orv-del-soft: #2e1414;
-  --orv-mark: #3b3410;
   color-scheme: dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  .or-root[data-theme="system"] {
-    --orv-canvas: #111113;
-    --orv-surface: #19191c;
-    --orv-sunken: #0c0c0e;
-    --orv-line: #2b2b30;
-    --orv-fg: #ececef;
-    --orv-muted: #a3a3ab;
-    --orv-subtle: #74747c;
-    --orv-accent: #a78bfa;
-    --orv-accent-soft: #261a47;
-    --orv-on-accent: #120a26;
-    --orv-harmless: #4ade80;
-    --orv-harmless-soft: #0f2a19;
-    --orv-routine: #f5c04a;
-    --orv-routine-soft: #30250b;
-    --orv-needs: #fb7185;
-    --orv-needs-soft: #3a0f19;
-    --orv-add: #56d364;
-    --orv-add-soft: #10261a;
-    --orv-del: #f47067;
-    --orv-del-soft: #2e1414;
-    --orv-mark: #3b3410;
-    color-scheme: dark;
-  }
 }
 
 /* ─── Scoped base (instead of Tailwind's global preflight) ─────────────────── */
@@ -142,7 +102,7 @@
       sans-serif
     );
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
   /* What a global preflight would do, so the UI looks the same with or without the host's reset. */
@@ -159,9 +119,7 @@
   .or-root :is(code, kbd, samp, pre) {
     font-family: var(--or-font-mono, ui-monospace, monospace);
   }
-  .or-root button,
-  .or-root input,
-  .or-root textarea {
+  .or-root :is(button, input, textarea) {
     font: inherit;
     color: inherit;
     background: transparent;
@@ -176,14 +134,14 @@
     color: inherit;
     text-decoration: inherit;
   }
-  .or-root img,
-  .or-root svg {
+  .or-root :is(img, svg) {
     display: block;
     max-width: 100%;
   }
   .or-root :focus-visible {
     outline: 2px solid var(--orv-accent);
     outline-offset: 2px;
+    border-radius: 4px;
   }
 }
 
@@ -192,26 +150,15 @@
 @layer components {
   /* Syntax highlighting: Shiki emits both theme colours as variables per token. */
   .or-root .or-tok {
-    color: var(--shiki-light);
-  }
-  .or-root[data-theme="dark"] .or-tok {
-    color: var(--shiki-dark);
-  }
-  @media (prefers-color-scheme: dark) {
-    .or-root[data-theme="system"] .or-tok {
-      color: var(--shiki-dark);
-    }
+    color: light-dark(var(--shiki-light), var(--shiki-dark));
   }
 
   /* Rendered Markdown from the bundle. */
   .or-root .or-prose > * + * {
-    margin-top: 0.6em;
+    margin-top: 0.65em;
   }
-  .or-root .or-prose h1,
-  .or-root .or-prose h2,
-  .or-root .or-prose h3 {
+  .or-root .or-prose :is(h1, h2, h3) {
     font-weight: 600;
-    font-size: 1em;
   }
   .or-root .or-prose ul {
     list-style: disc;
@@ -221,22 +168,25 @@
     list-style: decimal;
     padding-left: 1.25em;
   }
+  .or-root .or-prose li + li {
+    margin-top: 0.25em;
+  }
   .or-root .or-prose a {
     color: var(--orv-accent);
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration-color: color-mix(in oklab, var(--orv-accent) 40%, transparent);
+    text-underline-offset: 3px;
   }
   .or-root .or-prose code {
-    font-family: var(--or-font-mono, monospace);
-    font-size: 0.9em;
+    font-size: 0.88em;
     background: var(--orv-sunken);
     border-radius: 4px;
-    padding: 0.1em 0.3em;
+    padding: 0.1em 0.35em;
   }
   .or-root .or-prose pre {
     background: var(--orv-sunken);
     border-radius: 6px;
-    padding: 0.75em;
+    padding: 0.75em 1em;
     overflow-x: auto;
   }
   .or-root .or-prose pre code {
@@ -244,21 +194,16 @@
     padding: 0;
   }
   .or-root .or-prose blockquote {
-    border-left: 3px solid var(--orv-line);
-    padding-left: 0.75em;
+    border-left: 2px solid var(--orv-line-strong);
+    padding-left: 0.85em;
     color: var(--orv-muted);
   }
   .or-root .or-prose img {
     border-radius: 6px;
-    border: 1px solid var(--orv-line);
   }
-  .or-root .or-prose table {
-    border-collapse: collapse;
-  }
-  .or-root .or-prose th,
-  .or-root .or-prose td {
-    border: 1px solid var(--orv-line);
-    padding: 0.25em 0.5em;
+  .or-root .or-prose :is(th, td) {
+    border-bottom: 1px solid var(--orv-line);
+    padding: 0.3em 0.75em 0.3em 0;
     text-align: left;
   }
 }

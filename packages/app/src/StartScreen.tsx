@@ -1,19 +1,26 @@
 import { useRef, useState, type DragEvent } from "react";
 import { loadDemo, loadFile, loadUrl, type LoadResult } from "./load-bundle";
+import type { Theme } from "./theme";
+import { ThemeToggle } from "./ThemeToggle";
 
 interface Props {
-  loading: boolean;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
   error: string | null;
   onLoaded: (result: LoadResult) => void;
 }
 
 const LAYERS = [
-  ["1", "Big picture", "Why the PR exists and whether we should build it like this."],
-  ["2", "Architecture", "The shape of the change and the patterns others will copy."],
-  ["3", "Details", "Risky code, atypical code and the evidence, nothing else."],
+  ["Big picture", "Why the PR exists, and whether we should build it like this."],
+  ["Architecture", "The shape of the change, and the patterns others will copy."],
+  ["Details", "Risky code, atypical code and the evidence. Nothing else."],
 ] as const;
 
-export function StartScreen({ loading, error, onLoaded }: Props) {
+const button =
+  "inline-flex h-9 items-center rounded-md px-3.5 text-sm font-medium transition-colors disabled:opacity-40";
+
+/** Where a review starts: drop a bundle, pick one, load one from a URL, or try the demo. */
+export function StartScreen({ theme, onThemeChange, error, onLoaded }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,106 +41,118 @@ export function StartScreen({ loading, error, onLoaded }: Props) {
     if (file) run(loadFile(file));
   };
 
-  if (loading) {
-    return <div className="flex h-full items-center justify-center text-(--orv-muted)">Loading review…</div>;
-  }
-
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl space-y-8 px-4 py-12">
-        <header className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight">Review the PR, not the wall of code.</h1>
-          <p className="text-(--orv-muted)">
-            onion-review walks you through a pull request from the outside in, and only asks you what a human needs to
-            decide.
-          </p>
-          <ol className="grid gap-2 pt-2 sm:grid-cols-3">
-            {LAYERS.map(([number, title, text]) => (
-              <li key={number} className="rounded-lg border border-(--orv-line) bg-(--orv-surface) p-3 text-[13px]">
-                <span className="font-semibold text-(--orv-accent)">{number} · </span>
-                <span className="font-semibold">{title}</span>
-                <p className="mt-1 text-(--orv-muted)">{text}</p>
-              </li>
-            ))}
-          </ol>
-        </header>
+    <div data-theme={theme} className="or-root flex h-full flex-col">
+      <header className="flex h-12 shrink-0 items-center gap-2 px-6 text-sm">
+        <img src="/favicon.svg" alt="" className="size-5" />
+        <span className="font-semibold">onion-review</span>
+        <span className="ml-auto" />
+        <ThemeToggle theme={theme} onChange={onThemeChange} />
+      </header>
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-2xl space-y-12 px-6 pt-14 pb-20">
+          <section className="space-y-4">
+            <h1 className="text-[32px] leading-tight font-semibold tracking-tight">
+              Review the PR, not the wall of code.
+            </h1>
+            <p className="text-[15px] leading-relaxed text-(--orv-muted)">
+              onion-review walks you through a pull request from the outside in, one decision at a time, and only asks
+              what a human needs to decide.
+            </p>
+            <ol className="space-y-2 pt-2">
+              {LAYERS.map(([title, text], i) => (
+                <li key={title} className="flex gap-3">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--orv-accent-soft) text-xs font-semibold text-(--orv-accent)">
+                    {i + 1}
+                  </span>
+                  <p>
+                    <span className="font-medium">{title}.</span> <span className="text-(--orv-muted)">{text}</span>
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-        {error && (
-          <pre className="max-h-60 overflow-auto rounded-lg border border-(--orv-needs)/40 bg-(--orv-needs-soft) p-4 text-[12px] whitespace-pre-wrap text-(--orv-needs)">
-            {error}
-          </pre>
-        )}
+          {error && (
+            <pre className="max-h-60 overflow-auto rounded-lg bg-(--orv-needs-soft) p-4 text-[12px] whitespace-pre-wrap text-(--orv-needs)">
+              {error}
+            </pre>
+          )}
 
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-          className={`space-y-3 rounded-xl border-2 border-dashed p-8 text-center ${
-            dragging ? "border-(--orv-accent) bg-(--orv-accent-soft)" : "border-(--orv-line) bg-(--orv-surface)"
-          }`}
-        >
-          <p className="font-medium">Drop a review bundle here</p>
-          <p className="text-[13px] text-(--orv-muted)">
-            A <code className="font-mono">review.json</code> generated by the onion-review CLI.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => input.current?.click()}
-              className="rounded-md border border-(--orv-line) px-3 py-1.5 text-[13px] hover:bg-(--orv-sunken)"
+          <section className="space-y-6">
+            <div
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+              className={`space-y-4 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
+                dragging ? "border-(--orv-accent) bg-(--orv-accent-soft)" : "border-(--orv-line-strong)"
+              }`}
             >
-              Choose file…
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run(loadDemo())}
-              className="rounded-md bg-(--orv-accent) px-3 py-1.5 text-[13px] font-medium text-(--orv-on-accent) hover:opacity-90"
+              <p className="font-medium">Drop a review bundle here</p>
+              <p className="text-[13px] text-(--orv-muted)">
+                The <code className="font-mono">review.json</code> that{" "}
+                <code className="font-mono">onion-review generate</code> writes.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(loadDemo())}
+                  className={`${button} bg-(--orv-accent) text-(--orv-on-accent) hover:opacity-90`}
+                >
+                  Try the demo review
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => input.current?.click()}
+                  className={`${button} border border-(--orv-line-strong) hover:bg-(--orv-sunken)`}
+                >
+                  Choose a file…
+                </button>
+              </div>
+              <input
+                ref={input}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) run(loadFile(file));
+                  event.target.value = "";
+                }}
+              />
+            </div>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (url.trim()) run(loadUrl(url.trim()));
+              }}
+              className="flex gap-2"
             >
-              Open the demo review
-            </button>
-          </div>
-          <input
-            ref={input}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) run(loadFile(file));
-              event.target.value = "";
-            }}
-          />
+              <input
+                type="url"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="…or load a bundle from a URL"
+                aria-label="Bundle URL"
+                className="h-9 min-w-0 flex-1 rounded-md border border-(--orv-line-strong) bg-transparent px-3 text-sm placeholder:text-(--orv-subtle) focus:border-(--orv-accent) focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className={`${button} border border-(--orv-line-strong) hover:bg-(--orv-sunken)`}
+              >
+                Load
+              </button>
+            </form>
+          </section>
         </div>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (url.trim()) run(loadUrl(url.trim()));
-          }}
-          className="flex gap-2"
-        >
-          <input
-            type="url"
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="…or load a bundle from a URL"
-            aria-label="Bundle URL"
-            className="min-w-0 flex-1 rounded-md border border-(--orv-line) bg-(--orv-surface) px-3 py-1.5 text-[13px] focus:border-(--orv-accent) focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-md border border-(--orv-line) px-3 py-1.5 text-[13px] hover:bg-(--orv-sunken)"
-          >
-            Load
-          </button>
-        </form>
-      </div>
+      </main>
     </div>
   );
 }

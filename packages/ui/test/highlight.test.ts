@@ -59,6 +59,25 @@ describe("tokenizeDiff", () => {
     expect(colours(alone?.[2]).size).toBeGreaterThan(1);
   });
 
+  it("without file content, tokenizes each side of the hunk on its own", async () => {
+    // Old and new line mixed would put the new declaration inside the old one's braces.
+    const rename = {
+      id: "h-2",
+      oldStart: 1,
+      oldLines: 2,
+      newStart: 1,
+      newLines: 2,
+      patch: ["-export interface OrderDTO {", "+export interface OrderRecord {", "   id: number;"].join("\n"),
+      role: "code" as const,
+    };
+    const lines = parsePatch(rename);
+    const tokens = await tokenizeDiff({}, lines, "typescript");
+    const keyword = (line: Token[] | undefined) =>
+      line?.find((t) => t.content === "interface")?.style?.["--shiki-light"];
+    expect(keyword(tokens?.[1])).toBeDefined();
+    expect(keyword(tokens?.[1])).toBe(keyword(tokens?.[0]));
+  });
+
   it("falls back to the hunk alone when there is no file content", async () => {
     const lines = parsePatch(hunk);
     const tokens = await tokenizeDiff({}, lines, "typescript");

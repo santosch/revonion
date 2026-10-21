@@ -8,16 +8,27 @@ import { OnionReview } from "../src/OnionReview";
 // without a browser, and nothing reaches for window or document during render.
 
 describe("OnionReview", () => {
-  it("renders the big-picture layer of the demo bundle", () => {
+  it("renders the first page of the demo review with its shell", () => {
     const parsed = parseBundle(demoBundle);
     if (!parsed.ok) throw new Error(parsed.error);
     // React separates adjacent text parts with comment nodes; drop them to match plain text.
-    const html = renderToString(<OnionReview bundle={parsed.value} theme="dark" />).replaceAll("<!-- -->", "");
+    const html = renderToString(
+      <OnionReview bundle={parsed.value} theme="dark" actions={<button type="button">host action</button>} />
+    ).replaceAll("<!-- -->", "");
 
     expect(html).toContain('data-theme="dark"');
+    // top bar: the PR, the layers, the host's actions
     expect(html).toContain("Download invoices as PDF");
+    expect(html).toMatch(/aria-label="Layers"[\s\S]*Big picture[\s\S]*Architecture[\s\S]*Details[\s\S]*Summary/);
+    expect(html).toContain("host action");
+    // the map of layer 1: overview, its two decisions, the checkpoint
+    expect(html).toMatch(
+      /Overview[\s\S]*Pre-render every invoice in the background[\s\S]*Unrelated rename in this PR[\s\S]*Checkpoint/
+    );
+    // the page: layer 1's overview, with the diagrams
     expect(html).toContain("Layer 1 of 3");
-    expect(html).toContain("Pre-render every invoice in the background");
     expect(html).toContain("Where the pieces sit");
+    // the footer
+    expect(html).toContain("Next");
   });
 });

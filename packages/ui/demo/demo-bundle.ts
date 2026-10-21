@@ -538,7 +538,7 @@ export const demoBundle: ReviewBundleInput = {
         "#311 asks for a download button. Instead of rendering a PDF when it's requested, the PR adds a job that renders invoices ahead of time and stores them in S3.\n\n- **For it:** downloads are instant, rendering load is spread out.\n- **Against it:** more moving parts (job, storage, status columns), and invoices are rendered that nobody may ever download.",
       question: "Is background pre-rendering the approach we want?",
       options: [
-        { id: "keep", label: "Yes, pre-render in the background" },
+        { id: "keep", label: "Yes, pre-render in the background", outcome: "fine" },
         { id: "on-demand", label: "No, render on request instead" },
         {
           id: "decide-first",
@@ -559,7 +559,7 @@ export const demoBundle: ReviewBundleInput = {
         "The PR also renames `OrderDTO` to `OrderRecord`. It's mechanical and verified harmless, but it's not part of #311.",
       question: "Should the rename stay in this PR?",
       options: [
-        { id: "keep", label: "Keep it here" },
+        { id: "keep", label: "Keep it here", outcome: "fine" },
         { id: "split", label: "Move it to its own PR" },
       ],
       priority: 40,
@@ -574,7 +574,7 @@ export const demoBundle: ReviewBundleInput = {
         "Background work in this repo goes through the job queue in `src/jobs/queue.ts`: retries, one worker per job, visible in the admin. This PR starts a `setInterval` loop inside the web server process instead. Whichever pattern people see last is the one they copy.",
       question: "Which pattern should background work follow?",
       options: [
-        { id: "keep", label: "Keep setInterval for this job" },
+        { id: "keep", label: "Keep setInterval for this job", outcome: "fine" },
         { id: "queue", label: "Move it onto the existing job queue" },
         { id: "both", label: "Allow both, document when to use which" },
       ],
@@ -603,7 +603,7 @@ export const demoBundle: ReviewBundleInput = {
         "Invoice status and storage key are two columns on `orders`. Payments and shipments each have their own table linked by `order_id`.",
       question: "Keep invoice state on orders, or give invoices their own table?",
       options: [
-        { id: "columns", label: "Columns on orders are fine" },
+        { id: "columns", label: "Columns on orders are fine", outcome: "fine" },
         { id: "table", label: "Own invoices table, like payments" },
       ],
       anchors: [anchor("src/db/schema.ts", 20, 21, "h-schema")],
@@ -633,7 +633,7 @@ export const demoBundle: ReviewBundleInput = {
         "Every other `/orders` route is wrapped in `withAuth(...)`; the new one isn't, and `getInvoicePdf` doesn't check that the order belongs to the caller. Anyone who guesses an order id gets a signed link to that customer's invoice.\n\nThe new test calls the route **without signing in** and expects a redirect.",
       question: "Is this route meant to be public?",
       options: [
-        { id: "public", label: "Yes, invoices are public by id" },
+        { id: "public", label: "Yes, invoices are public by id", outcome: "fine" },
         { id: "auth", label: "No, add withAuth and an ownership check" },
       ],
       anchors: [
@@ -654,7 +654,7 @@ export const demoBundle: ReviewBundleInput = {
         "`invoice_status` defaults to `'pending'`, so the migration marks **all existing orders** as pending. The job then renders the whole order history at 50 orders per 30 s, i.e. 6,000 per hour. A backlog of a million orders keeps it busy for about a week, with an S3 upload each.",
       question: "Should historical orders get invoices rendered?",
       options: [
-        { id: "backfill", label: "Yes, backfill everything" },
+        { id: "backfill", label: "Yes, backfill everything", outcome: "fine" },
         { id: "new-only", label: "No, existing orders shouldn't be pending" },
         { id: "recent", label: "Only recent orders (say which in a comment)" },
       ],
@@ -675,7 +675,7 @@ export const demoBundle: ReviewBundleInput = {
         "The job starts in `server.ts`, so each web instance runs its own loop. With two or more instances, they pick up the same pending orders and render and upload the same invoice twice. The existing queue prevents this by running one worker per job.",
       question: "How many instances does this service run in production?",
       options: [
-        { id: "single", label: "One instance, fine for now" },
+        { id: "single", label: "One instance, fine for now", outcome: "fine" },
         { id: "multi", label: "Several, needs locking or the queue" },
       ],
       anchors: [
@@ -694,7 +694,7 @@ export const demoBundle: ReviewBundleInput = {
         "When rendering fails, the error goes to `console.error` and the order stays `pending`, so it's retried every 30 s indefinitely. Elsewhere in the repo, failures go through `logger` and mark the record as failed.",
       question: "How should a failed render be handled?",
       options: [
-        { id: "fine", label: "Retrying forever is fine" },
+        { id: "fine", label: "Retrying forever is fine", outcome: "fine" },
         { id: "fail", label: "Log with logger and mark as failed" },
       ],
       anchors: [anchor("src/invoices/render-job.ts", 19, 21, "h-job")],
@@ -722,7 +722,7 @@ export const demoBundle: ReviewBundleInput = {
         "`render-job.test.ts` mocks pdf-lib, storage and the database, then only asserts that `setInterval` was called. No test renders a PDF, uploads it or updates the status. CI is green, but it doesn't say much about this job.",
       question: "Is this enough evidence for the job?",
       options: [
-        { id: "enough", label: "Enough for now" },
+        { id: "enough", label: "Enough for now", outcome: "fine" },
         { id: "more", label: "Needs a test that runs one iteration end to end" },
       ],
       anchors: [anchor("src/invoices/render-job.test.ts", 9, 13, "h-job-test")],
@@ -739,7 +739,7 @@ export const demoBundle: ReviewBundleInput = {
         "In round 1 you asked to validate `id` with the shared `orderParams` schema. The agent added `Number.parseInt` and an `isNaN` check instead.",
       question: "Accept this as addressed?",
       options: [
-        { id: "accept", label: "Accept" },
+        { id: "accept", label: "Accept", outcome: "fine" },
         { id: "redo", label: "Not addressed, use orderParams" },
       ],
       anchors: [anchor("src/api/orders/invoice.ts", 6, 7, "h-api")],

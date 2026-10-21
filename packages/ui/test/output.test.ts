@@ -1,0 +1,106 @@
+import { parseBundle, type ReviewBundle } from "@onion-review/schema";
+import { describe, expect, it } from "vitest";
+import { demoBundle } from "../demo/demo-bundle";
+import { emptyAnswers, setAnswer, setLayerStatus } from "../src/model/answers";
+import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../src/model/output";
+import { buildModel } from "../src/model/review-model";
+
+function demo(): ReviewBundle {
+  const parsed = parseBundle(demoBundle);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.value;
+}
+
+const now = new Date("2026-10-22T10:00:00.000Z");
+
+describe("buildReviewDraft", () => {
+  it("leaves out answers that say everything is fine", () => {
+    const bundle = demo();
+    let answers = setAnswer(emptyAnswers(bundle), "q-risk-auth", { optionId: "auth" }, now); // change
+    answers = setAnswer(answers, "q-risk-instances", { optionId: "single" }, now); // fine
+    answers = setAnswer(answers, "q-feedback-id", { optionId: "accept" }, now); // fine
+    const draft = buildReviewDraft(buildModel(bundle), answers);
+    expect(draft.comments.map((c) => c.questionId)).toEqual(["q-risk-auth"]);
+    expect(draft.fineCount).toBe(2);
+  });
+
+  it("keeps the reviewer's own words, even next to a fine answer", () => {
+    const bundle = demo();
+    const answers = setAnswer(
+      emptyAnswers(bundle),
+      "q-risk-instances",
+      { optionId: "single", comment: "We scale out in Q1, revisit then." },
+      now
+    );
+    const [comment] = buildReviewDraft(buildModel(bundle), answers).comments;
+    expect(comment?.body).toBe("We scale out in Q1, revisit then.");
+  });
+
+  it("quotes the code each comment is about, with a link to the lines", () => {
+    const bundle = demo();
+    const answers = setAnswer(
+      emptyAnswers(bundle),
+      "q-risk-auth",
+      { optionId: "auth", comment: "Must not ship public." },
+      now
+    );
+    const [comment] = buildReviewDraft(buildModel(bundle), answers).comments;
+    expect(comment).toMatchObject({
+      title: "Invoice route isn't behind withAuth",
+      body: "No, add withAuth and an ownership check\n\nMust not ship public.",
+      quote: {
+        path: "src/api/router.ts",
+        startLine: 15,
+        endLine: 15,
+        code: 'router.get("/orders/:id/invoice.pdf", getInvoicePdf);',
+        language: "typescript",
+        url: `https://github.com/acme/shop/blob/${bundle.pr.headSha}/src/api/router.ts#L15`,
+      },
+    });
+  });
+});
+
+describe("draftToMarkdown", () => {
+  it("writes each point with its location, code and request", () => {
+    const bundle = demo();
+    const model = buildModel(bundle);
+    const answers = setAnswer(emptyAnswers(bundle), "q-risk-auth", { optionId: "auth" }, now);
+    const markdown = draftToMarkdown(model, buildReviewDraft(model, answers));
+    expect(markdown).toContain("## Review of #482 Download invoices as PDF (round 2)");
+    expect(markdown).toContain(
+      "**Invoice route isn't behind withAuth** · [`src/api/router.ts:15`](https://github.com/acme/shop/blob/"
+    );
+    expect(markdown).toContain('```typescript\nrouter.get("/orders/:id/invoice.pdf", getInvoicePdf);\n```');
+    expect(markdown).toContain("No, add withAuth and an ownership check");
+  });
+
+  it("says so when there is nothing to change, and when the review stopped", () => {
+    const bundle = demo();
+    const model = buildModel(bundle);
+    expect(draftToMarkdown(model, buildReviewDraft(model, emptyAnswers(bundle)))).toContain("nothing to change");
+    const stopped = setLayerStatus(emptyAnswers(bundle), "big-picture", "stopped", now, "Decide pre-rendering first.");
+    expect(draftToMarkdown(model, buildReviewDraft(model, stopped))).toContain(
+      "**Stopped at Big picture.** Decide pre-rendering first."
+    );
+  });
+});
+
+describe("draftToGitHubReview", () => {
+  it("puts quoted comments inline on their lines and the rest in the body", () => {
+    const bundle = demo();
+    const model = buildModel(bundle);
+    let answers = setAnswer(emptyAnswers(bundle), "q-risk-backfill", { optionId: "new-only" }, now);
+    answers = setAnswer(answers, "q-scope-rename", { optionId: "split" }, now);
+    const review = draftToGitHubReview(model, buildReviewDraft(model, answers));
+    expect(review.commit_id).toBe(bundle.pr.headSha);
+    expect(review.body).toContain("**Unrelated rename in this PR**\n\nMove it to its own PR");
+    expect(review.comments).toEqual([
+      {
+        path: "db/migrations/0042_invoice_status.sql",
+        line: 2,
+        side: "RIGHT",
+        body: "**Every existing order starts as pending**\n\nNo, existing orders shouldn't be pending",
+      },
+    ]);
+  });
+});

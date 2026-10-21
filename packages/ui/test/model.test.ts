@@ -13,7 +13,6 @@ import {
   visitGroup,
 } from "../src/model/answers";
 import { anchorExcerpt, parsePatch } from "../src/model/diff";
-import { answersToMarkdown } from "../src/model/markdown-export";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
 import { memoryAnswerStore } from "../src/model/stores";
 
@@ -130,24 +129,5 @@ describe("answers", () => {
     const answers = emptyAnswers(demo());
     await store.save(answers);
     expect(await store.load()).toBe(answers);
-  });
-});
-
-describe("answersToMarkdown", () => {
-  it("lists answers per layer with option, comment and location", () => {
-    const bundle = demo();
-    let answers = setAnswer(
-      emptyAnswers(bundle),
-      "q-risk-auth",
-      { optionId: "auth", comment: "Must not ship public." },
-      now
-    );
-    answers = setLayerStatus(answers, "big-picture", "done", now);
-    const markdown = answersToMarkdown(buildModel(bundle), answers);
-    expect(markdown).toContain("## onion-review · acme/shop#482 · round 2");
-    expect(markdown).toContain("### 1 · Big picture (✅ done)");
-    expect(markdown).toContain("- **Invoice route isn't behind withAuth** (`src/api/router.ts:15`)");
-    expect(markdown).toContain("  → No, add withAuth and an ownership check");
-    expect(markdown).toContain("  Must not ship public.");
   });
 });
