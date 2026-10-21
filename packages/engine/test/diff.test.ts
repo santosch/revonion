@@ -96,6 +96,17 @@ describe("collectDiff on a real repository", () => {
     expect(byPath["pnpm-lock.yaml"]!.hunks[0]!.role).toBe("lockfile");
   });
 
+  it("includes both versions of shown files, for highlighting in context", async () => {
+    const { files } = await collectDiff(new Git(repo.dir), base, head);
+    const byPath = Object.fromEntries(files.map((f) => [f.path, f]));
+    expect(byPath["src/space name.ts"]).toMatchObject({
+      baseContent: "export const x = 1;\n",
+      headContent: "export const x = 2;\n",
+    });
+    expect(byPath["assets/logo.png"]!.headContent).toBeUndefined(); // binary
+    expect(byPath["src/moved.ts"]!.baseContent).toBeUndefined(); // no hunks to highlight
+  });
+
   it("proves only what is harmless", async () => {
     const git = new Git(repo.dir);
     const { files } = await collectDiff(git, base, head);

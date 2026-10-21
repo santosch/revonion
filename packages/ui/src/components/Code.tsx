@@ -2,7 +2,7 @@ import type { Anchor, CodeSnippet, FileChange, Hunk } from "@onion-review/schema
 import { ArrowRight, FileCode } from "lucide-react";
 import { Suspense, use, type CSSProperties, type ReactNode } from "react";
 import { useReview } from "../context";
-import { languageFor, tokenize, type Token } from "../highlight/highlighter";
+import { languageFor, tokenize, tokenizeDiff, type FileSources, type Token } from "../highlight/highlighter";
 import { anchorExcerpt, lineKey, parsePatch, snippetLines, type CodeLine } from "../model/diff";
 import { cx } from "../util";
 
@@ -57,19 +57,42 @@ function Lines({ lines, tokens, diff }: { lines: CodeLine[]; tokens: Token[][] |
   );
 }
 
-function HighlightedLines({ lines, lang, diff }: { lines: CodeLine[]; lang: string; diff: boolean }) {
-  const tokens = use(tokenize(lines.map((l) => l.text).join("\n"), lang));
+function HighlightedLines({
+  lines,
+  lang,
+  diff,
+  file,
+}: {
+  lines: CodeLine[];
+  lang: string;
+  diff: boolean;
+  file: FileSources | undefined;
+}) {
+  const tokens = use(file ? tokenizeDiff(file, lines, lang) : tokenize(lines.map((l) => l.text).join("\n"), lang));
   return <Lines lines={lines} tokens={tokens} diff={diff} />;
 }
 
-/** Numbered, highlighted lines. `diff` adds old line numbers and +/- signs. */
-export function CodeView({ lines, lang, diff = true }: { lines: CodeLine[]; lang: string | null; diff?: boolean }) {
+/**
+ * Numbered, highlighted lines. `diff` adds old line numbers and +/- signs. With `file`, lines are
+ * highlighted in the context of the whole file.
+ */
+export function CodeView({
+  lines,
+  lang,
+  diff = true,
+  file,
+}: {
+  lines: CodeLine[];
+  lang: string | null;
+  diff?: boolean;
+  file?: FileSources;
+}) {
   return (
     <div className="or:overflow-x-auto or:py-1 or:font-mono or:text-[12.5px] or:leading-5">
       <div className="or:min-w-max">
         {lang ? (
           <Suspense fallback={<Lines lines={lines} tokens={null} diff={diff} />}>
-            <HighlightedLines lines={lines} lang={lang} diff={diff} />
+            <HighlightedLines lines={lines} lang={lang} diff={diff} file={file} />
           </Suspense>
         ) : (
           <Lines lines={lines} tokens={null} diff={diff} />
@@ -119,7 +142,7 @@ export function FileDiff({ file, hunks }: { file: FileChange; hunks: Hunk[] }) {
       )}
       {hunks.map((hunk, i) => (
         <div key={hunk.id} className={cx(i > 0 && "or:border-t or:border-dashed or:border-line")}>
-          <CodeView lines={parsePatch(hunk)} lang={lang} />
+          <CodeView lines={parsePatch(hunk)} lang={lang} file={file} />
         </div>
       ))}
     </div>
@@ -164,6 +187,7 @@ export function AnchorView({ anchor, showGroupLink = true }: { anchor: Anchor; s
         <CodeView
           lines={anchorExcerpt(parsePatch(ref.hunk), anchor)}
           lang={languageFor(ref.file.path, ref.file.language)}
+          file={ref.file}
         />
       </Frame>
     );

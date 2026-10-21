@@ -6,6 +6,10 @@ import { roleFor } from "./classify.ts";
 /** Files whose patch is longer than this go to `omitted` instead of the bundle. */
 export const MAX_PATCH_LINES = 4000;
 
+/** File contents are included for highlighting in context, within these limits. */
+export const MAX_CONTENT_BYTES = 256 * 1024;
+export const MAX_TOTAL_CONTENT_BYTES = 8 * 1024 * 1024;
+
 const DIFF_OPTIONS = ["--find-renames", "--no-color", "--no-ext-diff", "--no-textconv"];
 
 export interface DiffResult {
@@ -167,7 +171,32 @@ export async function collectDiff(git: Git, base: string, head: string): Promise
       hunks,
     });
   });
+  await attachContents(git, base, head, files);
   return { files, omitted };
+}
+
+/**
+ * Adds both versions of each shown file, so the UI can highlight hunks in context (a hunk may start
+ * inside a comment). Large files, and anything past the total budget, go without: the UI then
+ * highlights the hunk alone.
+ */
+async function attachContents(git: Git, base: string, head: string, files: FileChange[]): Promise<void> {
+  let budget = MAX_TOTAL_CONTENT_BYTES;
+  const take = (content: string | null) => {
+    if (content === null) return undefined;
+    const bytes = Buffer.byteLength(content);
+    if (bytes > MAX_CONTENT_BYTES || bytes > budget) return undefined;
+    budget -= bytes;
+    return content;
+  };
+  for (const file of files) {
+    if (file.binary || file.hunks.length === 0) continue;
+    const baseContent =
+      file.status === "added" ? undefined : take(await git.show(base, file.previousPath ?? file.path));
+    const headContent = file.status === "deleted" ? undefined : take(await git.show(head, file.path));
+    if (baseContent !== undefined) file.baseContent = baseContent;
+    if (headContent !== undefined) file.headContent = headContent;
+  }
 }
 
 /**

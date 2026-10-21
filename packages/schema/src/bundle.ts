@@ -44,6 +44,12 @@ export const FileChange = z.object({
   additions: z.number().int().nonnegative(),
   deletions: z.number().int().nonnegative(),
   hunks: z.array(Hunk),
+  /**
+   * The whole file before and after the change, so hunks can be highlighted in context (a hunk
+   * may start inside a comment or string). Left out for large files.
+   */
+  baseContent: z.string().optional(),
+  headContent: z.string().optional(),
 });
 export type FileChange = z.infer<typeof FileChange>;
 

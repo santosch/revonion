@@ -1,4 +1,5 @@
 import type { HighlighterCore, LanguageRegistration } from "shiki/core";
+import type { CodeLine } from "../model/diff";
 
 // Syntax highlighting with Shiki's JavaScript regex engine (no WASM). Languages load on demand,
 // so a review only pays for the languages it contains.
@@ -109,6 +110,47 @@ export function tokenize(code: string, lang: string): Promise<Token[][] | null> 
       }
     })();
     cache.set(key, result);
+  }
+  return result;
+}
+
+/** The two versions of a file a diff was made from, when the bundle includes them. */
+export interface FileSources {
+  baseContent?: string | undefined;
+  headContent?: string | undefined;
+}
+
+const diffCache = new WeakMap<FileSources, Map<string, Promise<Token[][] | null>>>();
+
+const lineText = (tokens: Token[] | undefined) => tokens?.map((t) => t.content).join("");
+
+/**
+ * Tokenizes diff lines in the context of their whole file, so a hunk that starts inside a comment
+ * or string is still highlighted correctly: added and context lines come from the new file,
+ * removed lines from the old one. Lines the file can't provide (no content in the bundle, or it
+ * doesn't match) are tokenized from the hunk alone. Cached per file and line range, so the same
+ * promise can be passed to `use()`.
+ */
+export function tokenizeDiff(file: FileSources, lines: CodeLine[], lang: string): Promise<Token[][] | null> {
+  let perFile = diffCache.get(file);
+  if (!perFile) diffCache.set(file, (perFile = new Map<string, Promise<Token[][] | null>>()));
+  const key = `${lang}\u0000${lines.map((l) => `${l.kind}:${l.oldNo ?? ""}:${l.newNo ?? ""}`).join(",")}`;
+  let result = perFile.get(key);
+  if (!result) {
+    result = (async () => {
+      const [base, head] = await Promise.all([
+        file.baseContent === undefined ? null : tokenize(file.baseContent, lang),
+        file.headContent === undefined ? null : tokenize(file.headContent, lang),
+      ]);
+      const fromFile = lines.map((line) => {
+        const tokens = line.kind === "del" ? base?.[line.oldNo! - 1] : head?.[(line.newNo ?? 0) - 1];
+        return lineText(tokens) === line.text ? tokens : undefined;
+      });
+      if (fromFile.every(Boolean)) return fromFile as Token[][];
+      const alone = await tokenize(lines.map((l) => l.text).join("\n"), lang);
+      return alone ? fromFile.map((tokens, i) => tokens ?? alone[i] ?? []) : null;
+    })();
+    perFile.set(key, result);
   }
   return result;
 }
