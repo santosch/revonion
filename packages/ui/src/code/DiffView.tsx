@@ -1,15 +1,16 @@
 import { Fragment, Suspense, use, useRef, type CSSProperties, type ReactNode } from "react";
 import { tokenize, tokenizeDiff, type FileSources, type Token } from "../highlight/highlighter";
-import { codeWidth, lineKey, toSplitRows, type CodeLine } from "../model/diff";
+import { codeWidth, toSplitRows, type CodeLine } from "../model/diff";
 import type { Language } from "../model/language";
 import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
+import type { DiffItem } from "./items";
 import { useFitsInWidth } from "./useFitsInWidth";
-import { PAGE_INSET } from "../primitives/layout";
 
-// Code is laid out as one grid per block: every row shares the same columns, so the two halves of
-// a side-by-side diff stay aligned. Code columns are at least as wide as the longest line, so
-// lines never wrap; when the screen is narrower, the whole block scrolls sideways as one.
+// Code is laid out as one grid: every row shares the same columns, so the two halves of a
+// side-by-side diff stay aligned across the whole file. Code columns are at least as wide as the
+// longest line, so lines never wrap; when the screen is narrower, the grid scrolls sideways as
+// one. Full-width rows (gap expanders, notes) sit between the lines.
 
 /** "plain" is code that isn't a diff (a snippet): one line number, no signs. */
 export type CodeViewMode = DiffMode | "plain";
@@ -33,20 +34,42 @@ const NUMBER = 6;
 const SIGN_WIDTH = 2;
 const CODE_PADDING = 4;
 
+// The outer columns also hold the code's side padding, so row colours run to the edges.
+const FIRST_NUMBER = `calc(${NUMBER}ch + var(--or-code-inset))`;
+
+const codeColumn = (width: number, last = false) =>
+  last
+    ? `minmax(calc(${width + CODE_PADDING}ch + var(--or-code-inset)), 1fr)`
+    : `minmax(${width + CODE_PADDING}ch, 1fr)`;
+
+/** The width side by side needs: two halves of number, sign and the longest line. */
+const splitWidth = (width: number) => 2 * (NUMBER + SIGN_WIDTH + width + CODE_PADDING);
+
 const numberCell = "or:pr-[1ch] or:text-right or:text-subtle or:select-none";
 
 function NumberCell({
   line,
   value,
   first = false,
-  className,
+  divider = false,
 }: {
   line: CodeLine;
   value: number | undefined;
   first?: boolean;
-  className?: string | false;
+  divider?: boolean;
 }) {
-  return <span className={cx(numberCell, lineBackground(line), first && markerBar(line), className)}>{value}</span>;
+  return (
+    <span
+      className={cx(
+        numberCell,
+        lineBackground(line),
+        first && markerBar(line),
+        divider && "or:border-l or:border-line"
+      )}
+    >
+      {value}
+    </span>
+  );
 }
 
 function SignCell({ line }: { line: CodeLine }) {
@@ -78,43 +101,6 @@ function CodeCell({ line, tokens }: { line: CodeLine; tokens: Token[] | undefine
   );
 }
 
-function Grid({ columns, children }: { columns: string; children: ReactNode }) {
-  return (
-    <div className="or:overflow-x-auto">
-      <div className="or:grid or:w-max or:min-w-full or:py-1.5" style={{ gridTemplateColumns: columns }}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// The outer columns also hold the page's side padding, so row colours run to the edges while the
-// line numbers and code still line up with the page's text.
-const FIRST_NUMBER = `calc(${NUMBER}ch + var(--or-page-inset))`;
-
-const codeColumn = (lines: CodeLine[], last = false) =>
-  last
-    ? `minmax(calc(${codeWidth(lines) + CODE_PADDING}ch + var(--or-page-inset)), 1fr)`
-    : `minmax(${codeWidth(lines) + CODE_PADDING}ch, 1fr)`;
-
-/** The width side by side needs: two halves of number, sign and the longest line. */
-const splitWidth = (lines: CodeLine[]) => 2 * (NUMBER + SIGN_WIDTH + codeWidth(lines) + CODE_PADDING);
-
-function UnifiedRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | null }) {
-  return (
-    <Grid columns={`${FIRST_NUMBER} ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(lines, true)}`}>
-      {lines.map((line, i) => (
-        <Fragment key={lineKey(line)}>
-          <NumberCell line={line} value={line.oldNo} first />
-          <NumberCell line={line} value={line.newNo} />
-          <SignCell line={line} />
-          <CodeCell line={line} tokens={tokens?.[i]} />
-        </Fragment>
-      ))}
-    </Grid>
-  );
-}
-
 function EmptyHalf({ divider }: { divider: boolean }) {
   return (
     <>
@@ -125,118 +111,183 @@ function EmptyHalf({ divider }: { divider: boolean }) {
   );
 }
 
-function SplitRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | null }) {
-  // Both halves get the width of the longest line on either side, so they line up.
+/** A full-width row: it spans every column and starts at the page's text edge. */
+function FullRow({ tone = "gap", children }: { tone?: "gap" | "note" | undefined; children: ReactNode }) {
   return (
-    <Grid
-      columns={`${FIRST_NUMBER} ${SIGN_WIDTH}ch ${codeColumn(lines)} ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(lines, true)}`}
+    <div
+      className={cx("or:col-span-full or:pl-(--or-code-inset) or:font-sans", tone === "gap" && "or:bg-accent-soft/50")}
     >
-      {toSplitRows(lines).map((row) => {
-        const left = row.left === undefined ? undefined : lines[row.left];
-        const right = row.right === undefined ? undefined : lines[row.right];
-        return (
-          <Fragment key={`${row.left ?? ""}/${row.right ?? ""}`}>
-            {left ? (
-              <>
-                <NumberCell line={left} value={left.oldNo} first />
-                <SignCell line={left} />
-                <CodeCell line={left} tokens={row.left === undefined ? undefined : tokens?.[row.left]} />
-              </>
-            ) : (
-              <EmptyHalf divider={false} />
-            )}
-            {right ? (
-              <>
-                <NumberCell line={right} value={right.newNo} first className="or:border-l or:border-line" />
-                <SignCell line={right} />
-                <CodeCell line={right} tokens={row.right === undefined ? undefined : tokens?.[row.right]} />
-              </>
-            ) : (
-              <EmptyHalf divider />
-            )}
-          </Fragment>
-        );
-      })}
-    </Grid>
+      {children}
+    </div>
   );
 }
 
-function PlainRows({ lines, tokens }: { lines: CodeLine[]; tokens: Token[][] | null }) {
+/** Splits items into runs of lines and the rows between them, keeping each line's index. */
+function runs(items: DiffItem[]) {
+  const result: ({ kind: "lines"; lines: { line: CodeLine; index: number }[] } | Extract<DiffItem, { kind: "row" }>)[] =
+    [];
+  let index = 0;
+  for (const item of items) {
+    if (item.kind === "row") {
+      result.push(item);
+      continue;
+    }
+    const last = result.at(-1);
+    if (last?.kind === "lines") last.lines.push({ line: item.line, index });
+    else result.push({ kind: "lines", lines: [{ line: item.line, index }] });
+    index++;
+  }
+  return result;
+}
+
+function Rows({
+  items,
+  tokens,
+  mode,
+  width,
+}: {
+  items: DiffItem[];
+  tokens: Token[][] | null;
+  mode: CodeViewMode;
+  width: number;
+}) {
+  const columns =
+    mode === "split"
+      ? `${FIRST_NUMBER} ${SIGN_WIDTH}ch ${codeColumn(width)} ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(width, true)}`
+      : mode === "unified"
+        ? `${FIRST_NUMBER} ${NUMBER}ch ${SIGN_WIDTH}ch ${codeColumn(width, true)}`
+        : `${FIRST_NUMBER} ${codeColumn(width, true)}`;
   return (
-    <Grid columns={`${FIRST_NUMBER} ${codeColumn(lines, true)}`}>
-      {lines.map((line, i) => (
-        <Fragment key={lineKey(line)}>
-          <NumberCell line={line} value={line.newNo} first className="or:pr-[2ch]" />
-          <CodeCell line={line} tokens={tokens?.[i]} />
-        </Fragment>
-      ))}
-    </Grid>
+    <div className="or:overflow-x-auto">
+      <div className="or:grid or:w-max or:min-w-full" style={{ gridTemplateColumns: columns }}>
+        {runs(items).map((run) => {
+          if (run.kind === "row")
+            return (
+              <FullRow key={run.key} tone={run.tone}>
+                {run.content}
+              </FullRow>
+            );
+          if (mode === "split") {
+            const lines = run.lines.map((l) => l.line);
+            return toSplitRows(lines).map((row) => {
+              const left = row.left === undefined ? undefined : run.lines[row.left];
+              const right = row.right === undefined ? undefined : run.lines[row.right];
+              return (
+                <Fragment key={`${left?.index ?? ""}/${right?.index ?? ""}`}>
+                  {left ? (
+                    <>
+                      <NumberCell line={left.line} value={left.line.oldNo} first />
+                      <SignCell line={left.line} />
+                      <CodeCell line={left.line} tokens={tokens?.[left.index]} />
+                    </>
+                  ) : (
+                    <EmptyHalf divider={false} />
+                  )}
+                  {right ? (
+                    <>
+                      <NumberCell line={right.line} value={right.line.newNo} first divider />
+                      <SignCell line={right.line} />
+                      <CodeCell line={right.line} tokens={tokens?.[right.index]} />
+                    </>
+                  ) : (
+                    <EmptyHalf divider />
+                  )}
+                </Fragment>
+              );
+            });
+          }
+          return run.lines.map(({ line, index }) => (
+            <Fragment key={index}>
+              <NumberCell line={line} value={mode === "plain" ? line.newNo : line.oldNo} first />
+              {mode === "unified" && (
+                <>
+                  <NumberCell line={line} value={line.newNo} />
+                  <SignCell line={line} />
+                </>
+              )}
+              <CodeCell line={line} tokens={tokens?.[index]} />
+            </Fragment>
+          ));
+        })}
+      </div>
+    </div>
   );
+}
+
+function Highlighted({
+  items,
+  lines,
+  lang,
+  file,
+  mode,
+  width,
+}: {
+  items: DiffItem[];
+  lines: CodeLine[];
+  lang: Language;
+  file: FileSources | undefined;
+  mode: CodeViewMode;
+  width: number;
+}) {
+  const tokens = use(file ? tokenizeDiff(file, lines, lang) : tokenize(lines.map((l) => l.text).join("\n"), lang));
+  return <Rows items={items} tokens={tokens} mode={mode} width={width} />;
 }
 
 /** Side by side only helps when there are two sides: a new or deleted file reads better in one column. */
 const isOneSided = (lines: CodeLine[]) => lines.every((l) => l.kind === "add") || lines.every((l) => l.kind === "del");
 
-function Rows({ lines, tokens, mode }: { lines: CodeLine[]; tokens: Token[][] | null; mode: CodeViewMode }) {
-  if (mode === "split") return <SplitRows lines={lines} tokens={tokens} />;
-  if (mode === "plain") return <PlainRows lines={lines} tokens={tokens} />;
-  return <UnifiedRows lines={lines} tokens={tokens} />;
-}
-
-function Highlighted({
-  lines,
-  lang,
-  file,
-  mode,
-}: {
-  lines: CodeLine[];
-  lang: Language;
-  file: FileSources | undefined;
-  mode: CodeViewMode;
-}) {
-  const tokens = use(file ? tokenizeDiff(file, lines, lang) : tokenize(lines.map((l) => l.text).join("\n"), lang));
-  return <Rows lines={lines} tokens={tokens} mode={mode} />;
-}
-
 /**
- * Lines of code, as a side-by-side or unified diff or as plain code. Lines never wrap. Side by side
- * is used when it fits without hiding a half off-screen; otherwise (and for one-sided changes like
- * a new file) the block shows unified. With `file`, lines are highlighted in the context of the
- * whole file; plain text shows until highlighting is ready.
+ * Code as a side-by-side or unified diff, or as plain code. Lines never wrap. Side by side is used
+ * when it fits without hiding a half off-screen; otherwise (and for one-sided changes like a new
+ * file) the code shows unified, with a note. With `file`, lines are highlighted in the context of
+ * the whole file; plain text shows until highlighting is ready.
  */
 export function DiffView({
-  lines,
+  items,
   lang,
   mode,
   file,
 }: {
-  lines: CodeLine[];
+  items: DiffItem[];
   lang: Language | null;
   mode: CodeViewMode;
   file?: FileSources | undefined;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
-  // The code sits inside the page inset (at most 40px on each side).
-  const fits = useFitsInWidth(container, probe, splitWidth(lines), 80);
+  const lines = items.flatMap((item) => (item.kind === "line" ? [item.line] : []));
+  const width = codeWidth(lines);
+  // The code sits inside the code inset (at most 2.5rem on each side).
+  const fits = useFitsInWidth(container, probe, splitWidth(width), 80);
   const wanted = mode === "split" && !isOneSided(lines);
   const shown: CodeViewMode = mode === "split" && !(wanted && fits) ? "unified" : mode;
+  const shownItems: DiffItem[] =
+    wanted && !fits
+      ? [
+          {
+            kind: "row",
+            key: "unified-note",
+            tone: "note",
+            content: (
+              <p className="or:py-1 or:text-[11px] or:text-subtle">
+                Lines too long for side by side here, so this shows unified.
+              </p>
+            ),
+          },
+          ...items,
+        ]
+      : items;
   return (
     <div ref={container} className="or:relative or:font-mono or:text-[12.5px] or:leading-5">
       <span ref={probe} aria-hidden className="or:invisible or:absolute or:whitespace-pre">
         0000000000
       </span>
-      {wanted && !fits && (
-        <p className={cx("or:border-b or:border-line or:py-1 or:font-sans or:text-[11px] or:text-subtle", PAGE_INSET)}>
-          Lines too long for side by side here, so this part is shown unified.
-        </p>
-      )}
       {lang ? (
-        <Suspense fallback={<Rows lines={lines} tokens={null} mode={shown} />}>
-          <Highlighted lines={lines} lang={lang} file={file} mode={shown} />
+        <Suspense fallback={<Rows items={shownItems} tokens={null} mode={shown} width={width} />}>
+          <Highlighted items={shownItems} lines={lines} lang={lang} file={file} mode={shown} width={width} />
         </Suspense>
       ) : (
-        <Rows lines={lines} tokens={null} mode={shown} />
+        <Rows items={shownItems} tokens={null} mode={shown} width={width} />
       )}
     </div>
   );

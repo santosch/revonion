@@ -35,11 +35,7 @@ function Background({ question }: { question: Question }) {
     }
     case "evidence": {
       const evidence = question.evidenceIds.flatMap((id) => model.evidenceById.get(id) ?? []);
-      return evidence.length > 0 ? (
-        <div className="or:max-w-3xl">
-          <EvidenceList evidence={evidence} />
-        </div>
-      ) : null;
+      return evidence.length > 0 ? <EvidenceList evidence={evidence} /> : null;
     }
     case "feedback": {
       const check = model.feedbackById.get(question.feedbackCheckId);
@@ -51,8 +47,8 @@ function Background({ question }: { question: Question }) {
 }
 
 /**
- * One decision for the reviewer: the facts, the code, the question, the answer. Text keeps a
- * readable measure, code takes the full width, and a hairline sets off the question.
+ * One decision for the reviewer: the facts, the code, the question, the answer. Text stays in the
+ * page's column, code takes the full width, and a hairline sets off the question.
  */
 export function Decision({ question }: { question: Question }) {
   const { answers, answer } = useReview();
@@ -63,7 +59,7 @@ export function Decision({ question }: { question: Question }) {
 
   return (
     <article data-current-decision aria-label={question.title} className="or:space-y-6">
-      <div className="or:max-w-3xl or:space-y-3">
+      <div className="or:space-y-3">
         <KindTag question={question} />
         <h2 className="or:text-xl or:leading-snug or:font-semibold or:tracking-tight">{question.title}</h2>
         <Markdown className="or:text-[15px] or:leading-relaxed">{question.context}</Markdown>
@@ -73,7 +69,7 @@ export function Decision({ question }: { question: Question }) {
       ))}
       <Background question={question} />
       {question.previousAnswer && (
-        <p className="or:flex or:max-w-3xl or:gap-2 or:text-[13px] or:text-muted">
+        <p className="or:flex or:gap-2 or:text-[13px] or:text-muted">
           <History className="or:mt-0.5 or:size-4 or:shrink-0" aria-hidden />
           <span>
             In round {question.previousAnswer.round} you answered{" "}
@@ -83,7 +79,7 @@ export function Decision({ question }: { question: Question }) {
           </span>
         </p>
       )}
-      <div className="or:max-w-3xl or:space-y-3 or:border-t or:border-line or:pt-6">
+      <div className="or:space-y-3 or:border-t or:border-line or:pt-6">
         <p className="or:font-medium">{question.question}</p>
         <OptionList
           question={question}

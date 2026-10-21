@@ -33,25 +33,11 @@ export function saveDiffMode(mode: DiffMode) {
   write(DIFF_MODE_KEY, mode);
 }
 
-/** Where a viewer was in a review, so a reload continues there. */
-export interface SavedPosition {
-  step: string;
-  card: number;
+/** Where a viewer was in a review (a step key), so a reload continues there. */
+export function loadPosition(reviewKey: string): string | null {
+  return read(`${reviewKey}:position`);
 }
 
-export function loadPosition(reviewKey: string): SavedPosition | null {
-  try {
-    const value = JSON.parse(read(`${reviewKey}:position`) ?? "null") as unknown;
-    if (value && typeof value === "object" && "step" in value && "card" in value) {
-      const { step, card } = value as Record<string, unknown>;
-      if (typeof step === "string" && typeof card === "number") return { step, card };
-    }
-  } catch {
-    // An unreadable position just starts the review at the beginning.
-  }
-  return null;
-}
-
-export function savePosition(reviewKey: string, position: SavedPosition) {
-  write(`${reviewKey}:position`, JSON.stringify(position));
+export function savePosition(reviewKey: string, stepKey: string) {
+  write(`${reviewKey}:position`, stepKey);
 }

@@ -2,8 +2,10 @@ import type { Anchor } from "@onion-review/schema";
 import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "../code/CodeBlock";
 import { DiffView } from "../code/DiffView";
+import { asItems } from "../code/items";
 import { anchorExcerpt, parsePatch, snippetLines } from "../model/diff";
 import { languageFor } from "../model/language";
+import { groupOf } from "../model/path";
 import { useReview } from "../state/context";
 
 const range = (anchor: Anchor) =>
@@ -16,7 +18,7 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
   const group = anchor.hunkId ? model.groupByHunk.get(anchor.hunkId) : undefined;
   const title = `${anchor.path}:${range(anchor)}`;
   // A link to the group only helps from somewhere else.
-  const onGroupPage = step.kind === "group" && step.groupId === group?.id;
+  const onGroupPage = group !== undefined && groupOf(step) === group.id;
   const action =
     group && !onGroupPage ? (
       <button
@@ -32,7 +34,7 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
     return (
       <CodeBlock title={title} action={action}>
         <DiffView
-          lines={anchorExcerpt(parsePatch(ref.hunk), anchor)}
+          items={asItems(anchorExcerpt(parsePatch(ref.hunk), anchor))}
           lang={languageFor(ref.file.path, ref.file.language)}
           mode={diffMode}
           file={ref.file}
@@ -44,7 +46,7 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
     return (
       <CodeBlock title={title} action={action}>
         <DiffView
-          lines={anchorExcerpt(snippetLines(anchor.snippet), { ...anchor, side: "new" })}
+          items={asItems(anchorExcerpt(snippetLines(anchor.snippet), { ...anchor, side: "new" }))}
           lang={languageFor(anchor.snippet.path, anchor.snippet.language)}
           mode="plain"
         />

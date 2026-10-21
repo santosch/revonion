@@ -19,11 +19,6 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
     main.current?.scrollTo({ top: 0 });
   }, [position.index]);
 
-  // A new decision on the same page comes into view.
-  useEffect(() => {
-    main.current?.querySelector("[aria-label=Decisions]")?.scrollIntoView({ block: "start" });
-  }, [position.card]);
-
   return (
     <div className="or:flex or:h-full or:min-h-0 or:flex-col">
       <TopBar actions={actions} />
@@ -33,6 +28,7 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
           <AnimatePresence mode="wait" initial={false} custom={position.direction}>
             <motion.div
               key={stepKey(step)}
+              className="or:@container"
               custom={position.direction}
               variants={slide}
               initial="enter"

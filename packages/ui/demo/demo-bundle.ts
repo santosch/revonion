@@ -31,6 +31,7 @@ function added(id: string, code: string, role: Role = "code") {
 
 type DemoHunk = ReturnType<typeof hunk>;
 
+/** A changed file. New files take their content from the hunk; changed files from CONTENTS. */
 function file(
   path: string,
   status: "added" | "modified" | "renamed",
@@ -38,6 +39,12 @@ function file(
   extra: { previousPath?: string; language?: string } = {}
 ) {
   const lines = hunks.flatMap((h) => h.patch.split("\n"));
+  const contents =
+    status === "added"
+      ? { headContent: `${lines.map((l) => l.slice(1)).join("\n")}\n` }
+      : CONTENTS[path]
+        ? { baseContent: CONTENTS[path].base, headContent: CONTENTS[path].head }
+        : {};
   return {
     path,
     status,
@@ -45,8 +52,221 @@ function file(
     additions: lines.filter((l) => l.startsWith("+")).length,
     deletions: lines.filter((l) => l.startsWith("-")).length,
     hunks,
+    ...contents,
   };
 }
+
+/** Removes the given 1-based lines from a file's content (to derive the version before a change). */
+const without = (content: string, ...lineNumbers: number[]) =>
+  `${content
+    .trimEnd()
+    .split("\n")
+    .filter((_, i) => !lineNumbers.includes(i + 1))
+    .join("\n")}\n`;
+
+const SCHEMA_HEAD = `import { integer, serial, table, text, timestamp } from "./drizzle";
+
+export const customers = table("customers", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+});
+
+export const orders = table("orders", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").notNull().references(() => customers.id),
+  items: text("items").notNull(),
+  totalCents: integer("total_cents").notNull(),
+  currency: text("currency").notNull().default("EUR"),
+  shippingAddress: text("shipping_address").notNull(),
+  billingAddress: text("billing_address"),
+  paidAt: timestamp("paid_at"),
+  status: text("status").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  invoiceStatus: text("invoice_status", { enum: ["pending", "ready", "failed"] }).notNull().default("pending"),
+  invoiceKey: text("invoice_key"),
+});
+
+export const shipments = table("shipments", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id),
+  carrier: text("carrier").notNull(),
+});
+
+export const payments = table("payments", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => orders.id),
+  status: text("status", { enum: ["pending", "paid", "failed"] }).notNull(),
+  providerRef: text("provider_ref"),
+});
+`;
+
+const PACKAGE_HEAD = `{
+  "name": "shop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.700.0",
+    "@hono/node-server": "^1.13.0",
+    "dotenv": "^16.4.0",
+    "drizzle-orm": "^0.45.0",
+    "hono": "^4.9.0",
+    "pdf-lib": "^1.17.1",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.0.0"
+  }
+}
+`;
+
+const SERVER_HEAD = `import { serve } from "@hono/node-server";
+import { Hono, type ErrorHandler, type MiddlewareHandler } from "hono";
+import { router } from "./api/router";
+import { startInvoiceRenderJob } from "./invoices/render-job";
+import { logger } from "./logger";
+
+const port = Number(process.env.PORT ?? 3000);
+export const app = new Hono();
+
+const requestLog: MiddlewareHandler = async (c, next) => {
+  const started = Date.now();
+  await next();
+  logger.info({ path: c.req.path, status: c.res.status, ms: Date.now() - started }, "request");
+};
+
+const hsts: MiddlewareHandler = async (c, next) => {
+  c.header("Strict-Transport-Security", "max-age=63072000");
+  await next();
+};
+
+const onError: ErrorHandler = (err, c) => {
+  logger.error({ err, path: c.req.path }, "request failed");
+  return c.json({ error: "internal" }, 500);
+};
+
+export function start() {
+  if (process.env.NODE_ENV === "production") app.use("*", hsts);
+  app.use("*", requestLog);
+  app.onError(onError);
+  app.get("/health", (c) => c.text("ok"));
+  app.route("/api", router);
+  startInvoiceRenderJob();
+  serve({ fetch: app.fetch, port });
+}
+`;
+
+const ROUTER_HEAD = `import { Hono } from "hono";
+import { cancelOrder, getOrder, listOrders } from "./orders";
+import { getInvoicePdf } from "./orders/invoice";
+import { getProfile, updateProfile } from "./profile";
+import { withAuth } from "./auth";
+
+export const router = new Hono();
+
+router.get("/profile", withAuth(getProfile));
+router.put("/profile", withAuth(updateProfile));
+
+// Orders
+router.get("/orders", withAuth(listOrders));
+router.get("/orders/:id", withAuth(getOrder));
+router.get("/orders/:id/invoice.pdf", getInvoicePdf);
+router.post("/orders/:id/cancel", withAuth(cancelOrder));
+`;
+
+const ORDER_PAGE_HEAD = `import { useParams } from "react-router";
+import { OrderItems } from "../components/OrderItems";
+import { OrderSummary } from "../components/OrderSummary";
+import { Page } from "../components/Page";
+import { useOrder } from "../hooks/useOrder";
+import { formatDate } from "../lib/format";
+
+export function OrderPage() {
+  const { id } = useParams();
+  const { order, loading, error } = useOrder(Number(id));
+
+  if (loading) return <Page title="Order" loading />;
+  if (error || !order) {
+    return (
+      <Page title="Order">
+        <p className="error">This order couldn't be loaded.</p>
+      </Page>
+    );
+  }
+
+  const canCancel = order.status === "pending" || order.status === "paid";
+
+  return (
+    <Page
+      title={\`Order #\${order.id}\`}
+      subtitle={\`Placed \${formatDate(order.createdAt)} · \${order.status}\`}
+      actions={
+        canCancel && (
+          <form method="post" action={\`/api/orders/\${order.id}/cancel\`}>
+            <button className="btn btn-danger" type="submit">
+              Cancel order
+            </button>
+          </form>
+        )
+      }
+    >
+      <section className="order-meta">
+        <span>{order.items.length} items</span>
+        <span>{order.currency}</span>
+      </section>
+      <OrderSummary order={order} />
+      <OrderItems items={order.items} />
+      {order.invoiceStatus === "ready" && (
+        <a className="btn btn-secondary" href={\`/api/orders/\${order.id}/invoice.pdf\`} download>
+          Download invoice
+        </a>
+      )}
+    </Page>
+  );
+}
+`;
+
+const ORDER_RECORD_HEAD = `export interface OrderRecord {
+  id: number;
+  customerId: number;
+  items: { sku: string; quantity: number; priceCents: number }[];
+  totalCents: number;
+  status: "pending" | "paid" | "shipped" | "cancelled";
+  createdAt: Date;
+}
+`;
+
+const REPOSITORY_HEAD = `import type { OrderRecord } from "./order-record";
+
+export async function findOrder(id: number) {
+  return db.orders.findUnique({ where: { id } }) as Promise<OrderRecord | null>;
+}
+
+export async function listOrders(customerId: number) {
+  return db.orders.findMany({ where: { customerId }, orderBy: { createdAt: "desc" } });
+}
+`;
+
+/** Both versions of the changed files, for revealing unchanged lines and the whole-file view. */
+const CONTENTS: Record<string, { base: string; head: string }> = {
+  "src/db/schema.ts": { base: without(SCHEMA_HEAD, 20, 21), head: SCHEMA_HEAD },
+  "package.json": { base: without(PACKAGE_HEAD, 16), head: PACKAGE_HEAD },
+  "src/server.ts": { base: without(SERVER_HEAD, 4, 32), head: SERVER_HEAD },
+  "src/api/router.ts": { base: without(ROUTER_HEAD, 3, 15), head: ROUTER_HEAD },
+  "web/src/pages/OrderPage.tsx": { base: without(ORDER_PAGE_HEAD, 43, 44, 45, 46, 47), head: ORDER_PAGE_HEAD },
+  "src/orders/order-record.ts": { base: ORDER_RECORD_HEAD.replace("OrderRecord", "OrderDTO"), head: ORDER_RECORD_HEAD },
+  "src/orders/repository.ts": {
+    base: REPOSITORY_HEAD.replaceAll("OrderRecord", "OrderDTO").replace("./order-record", "./order-dto"),
+    head: REPOSITORY_HEAD,
+  },
+};
 
 const anchor = (path: string, startLine: number, endLine: number, hunkId: string) => ({
   path,

@@ -1,36 +1,41 @@
 import { FileCode } from "lucide-react";
 import type { ReactNode } from "react";
-import { PAGE_BLEED, PAGE_INSET } from "../primitives/layout";
+import { CODE_INSET, FULL_BLEED } from "../primitives/layout";
 import { cx } from "../util";
 
 /**
- * A piece of code with its file name. It runs to the edges of the page's content column, a slim
- * header between hairlines names the file, and the code sits on a lighter band.
- * Consecutive blocks stack, separated by their headers. Code lines start where the page's text
- * starts.
+ * A piece of code with its file name: a tinted header directly on top of the code band, no lines
+ * between them. A standalone block runs across the full width of the content area between two
+ * hairlines; inside a list of files (`framed={false}`), the list draws one hairline between files.
+ * The header stays in view while the code scrolls past it.
  */
 export function CodeBlock({
   title,
   meta,
   action,
+  framed = true,
   children,
 }: {
   title: string;
   meta?: ReactNode;
   action?: ReactNode;
+  framed?: boolean;
   children: ReactNode;
 }) {
   return (
-    <figure className={PAGE_BLEED}>
+    <figure className={cx(framed && FULL_BLEED, framed && "or:border-y or:border-line")}>
       <figcaption
-        className={cx("or:flex or:h-8 or:items-center or:gap-2 or:border-y or:border-line or:text-xs", PAGE_INSET)}
+        className={cx(
+          "or:sticky or:top-0 or:z-10 or:flex or:h-9 or:items-center or:gap-2 or:bg-sunken or:text-xs",
+          CODE_INSET
+        )}
       >
         <FileCode className="or:size-3.5 or:shrink-0 or:text-subtle" aria-hidden />
         <span className="or:min-w-0 or:truncate or:font-mono or:text-fg">{title}</span>
         {meta && <span className="or:shrink-0 or:text-subtle">{meta}</span>}
-        {action && <span className="or:ml-auto or:shrink-0">{action}</span>}
+        {action && <span className="or:ml-auto or:flex or:shrink-0 or:items-center or:gap-3">{action}</span>}
       </figcaption>
-      <div className="or:border-b or:border-line or:bg-surface">{children}</div>
+      <div className="or:bg-surface">{children}</div>
     </figure>
   );
 }

@@ -1,24 +1,28 @@
 import { CircleCheck, Eye } from "lucide-react";
 import { groupVisit } from "../model/answers";
+import { groupOf, layerOf } from "../model/path";
 import { LAYER_INFO, LAYERS } from "../model/review-model";
 import { Button } from "../primitives/Button";
 import { useReview } from "../state/context";
 
 /** The one bar at the bottom: back, where you are, and the next step. */
 export function StepFooter() {
-  const { model, answers, path, position, step, decisions, next, previous, visit, go } = useReview();
+  const { model, answers, path, position, step, next, previous, visit, go } = useReview();
   const isLast = position.index >= path.length - 1;
-  const moreDecisions = position.card < decisions.length - 1;
-  const group = step.kind === "group" && step.layer === "details" ? model.groupById.get(step.groupId) : undefined;
+  // In layer 3, a group's page and its decision pages can mark the group as seen.
+  const groupId = layerOf(step) === "details" ? groupOf(step) : undefined;
+  const group = groupId ? model.groupById.get(groupId) : undefined;
   const visited = group ? groupVisit(answers, group.id) : undefined;
+  const nextStep = path[position.index + 1];
 
-  const nextLabel = moreDecisions
-    ? "Next decision"
-    : step.kind === "checkpoint"
+  const nextLabel =
+    step.kind === "checkpoint"
       ? LAYERS[LAYERS.indexOf(step.layer) + 1]
         ? `Continue to ${LAYER_INFO[LAYERS[LAYERS.indexOf(step.layer) + 1]!].title.toLowerCase()}`
         : "See the summary"
-      : "Next";
+      : nextStep?.kind === "decision" && nextStep.groupId && nextStep.groupId === groupOf(step)
+        ? "Next decision"
+        : "Next";
 
   const visitAndGo = (state: "reviewed" | "skimmed") => {
     if (!group) return;
@@ -28,7 +32,7 @@ export function StepFooter() {
 
   return (
     <footer className="or:flex or:h-14 or:shrink-0 or:items-center or:gap-3 or:border-t or:border-line or:px-4">
-      <Button variant="quiet" onClick={previous} disabled={position.index === 0 && position.card === 0} shortcut="←">
+      <Button variant="quiet" onClick={previous} disabled={position.index === 0} shortcut="←">
         Back
       </Button>
       <span className="or:ml-auto" />
@@ -51,7 +55,7 @@ export function StepFooter() {
             Skimmed, next
           </Button>
         ))}
-      <Button variant="primary" onClick={next} disabled={isLast && !moreDecisions} shortcut="→">
+      <Button variant="primary" onClick={next} disabled={isLast} shortcut="→">
         {nextLabel}
       </Button>
     </footer>

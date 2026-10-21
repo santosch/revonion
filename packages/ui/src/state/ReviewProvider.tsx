@@ -9,7 +9,16 @@ import {
   setLayerStatus,
   visitGroup,
 } from "../model/answers";
-import { buildPath, decisionsOn, layerOf, stepForGroup, stepForLayer, stepForQuestion, stepKey } from "../model/path";
+import {
+  buildPath,
+  decisionOn,
+  groupOf,
+  layerOf,
+  stepForGroup,
+  stepForLayer,
+  stepForQuestion,
+  stepKey,
+} from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
@@ -39,8 +48,8 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
   const [answers, setAnswers] = useState<ReviewAnswers>(() => emptyAnswers(bundle));
   const [position, setPosition] = useState<Position>(() => {
     const saved = loadPosition(reviewKey);
-    const index = saved ? path.findIndex((step) => stepKey(step) === saved.step) : -1;
-    return index >= 0 ? { index, card: saved!.card, direction: 1 } : { index: 0, card: 0, direction: 1 };
+    const index = saved ? path.findIndex((step) => stepKey(step) === saved) : -1;
+    return { index: Math.max(0, index), direction: 1 };
   });
   const [diffMode, setDiffModeState] = useState<DiffMode>(loadDiffMode);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -62,22 +71,19 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
   }, [store, answers]);
 
   const step = path[Math.min(position.index, path.length - 1)]!;
-  const decisions = decisionsOn(model, step);
-  const card = Math.min(position.card, Math.max(0, decisions.length - 1));
 
   useEffect(() => {
-    savePosition(reviewKey, { step: stepKey(step), card });
-  }, [reviewKey, step, card]);
+    savePosition(reviewKey, stepKey(step));
+  }, [reviewKey, step]);
 
   const update = (change: (current: ReviewAnswers) => ReviewAnswers) => {
     changed.current = true;
     setAnswers(change);
   };
 
-  const go = (index: number, nextCard = 0) => {
+  const go = (index: number) => {
     if (index < 0 || index >= path.length) return;
-    const forward = index > position.index || (index === position.index && nextCard >= position.card);
-    setPosition({ index, card: nextCard, direction: forward ? 1 : -1 });
+    setPosition({ index, direction: index >= position.index ? 1 : -1 });
   };
 
   const goToLayer = (layer: LayerId | "summary") =>
@@ -87,24 +93,18 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
     model,
     answers,
     path,
-    position: { index: position.index, card, direction: position.direction },
+    position,
     step,
-    decisions,
-    currentDecision: decisions[card],
+    decision: decisionOn(model, step),
 
     go,
     next: () => {
-      if (card < decisions.length - 1) return go(position.index, card + 1);
       if (step.kind === "checkpoint" && layerStatus(answers, step.layer)?.state !== "stopped") {
         update((a) => setLayerStatus(a, step.layer, "done", new Date()));
       }
       go(position.index + 1);
     },
-    previous: () => {
-      if (card > 0) return go(position.index, card - 1);
-      const before = path[position.index - 1];
-      if (before) go(position.index - 1, Math.max(0, decisionsOn(model, before).length - 1));
-    },
+    previous: () => go(position.index - 1),
     // Not every group has a page in layer 2 (nothing structural to see); its details page always exists.
     goToGroup: (groupId, layer) => {
       const index = stepForGroup(path, groupId, layer);
@@ -112,18 +112,7 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
     },
     goToQuestion: (questionId) => {
       const question = model.questionById.get(questionId);
-      if (!question) return;
-      const index = stepForQuestion(path, question);
-      const target = path[index];
-      go(
-        index,
-        target
-          ? Math.max(
-              0,
-              decisionsOn(model, target).findIndex((q) => q.id === questionId)
-            )
-          : 0
-      );
+      if (question) go(stepForQuestion(path, question));
     },
     goToLayer,
 
@@ -141,11 +130,13 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
   };
 
   const onShortcut = (action: ShortcutAction) => {
+    // While a dialog is open, its own keys apply (Escape closes it); the review's don't.
     if (helpOpen) {
       if (action.type === "help") setHelpOpen(false);
       return;
     }
-    const decision = value.currentDecision;
+    if (root.current?.querySelector("dialog[open]")) return;
+    const { decision } = value;
     switch (action.type) {
       case "next":
         return value.next();
@@ -162,10 +153,12 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
       case "leave-field":
         return (document.activeElement as HTMLElement | null)?.blur();
       case "reviewed":
-      case "skimmed":
-        if (step.kind !== "group") return;
-        value.visit(step.groupId, action.type);
+      case "skimmed": {
+        const groupId = groupOf(step);
+        if (!groupId || layerOf(step) !== "details") return;
+        value.visit(groupId, action.type);
         return go(position.index + 1);
+      }
       case "toggle-diff":
         return value.setDiffMode(diffMode === "split" ? "unified" : "split");
       case "previous-layer":

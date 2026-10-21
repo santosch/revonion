@@ -1,16 +1,22 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { cx } from "../util";
 
-/** A modal dialog on the native <dialog> element: focus trap and Escape for free. */
+/**
+ * A modal dialog on the native <dialog> element: focus trap and Escape for free. "full" covers the
+ * page, for content that needs all the room (a whole file).
+ */
 export function Dialog({
   open,
   onClose,
   title,
+  size = "small",
   children,
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
+  title: ReactNode;
+  size?: "small" | "full";
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -29,22 +35,27 @@ export function Dialog({
       onClick={(event) => {
         if (event.target === ref.current) onClose(); // a click on the backdrop
       }}
-      className="or:m-auto or:w-[min(92vw,480px)] or:rounded-xl or:bg-surface or:p-0 or:text-fg or:shadow-xl or:backdrop:bg-black/30"
+      className={cx(
+        "or:m-auto or:max-h-none or:max-w-none or:rounded-xl or:bg-canvas or:p-0 or:text-fg or:shadow-2xl or:backdrop:bg-black/40",
+        size === "full" ? "or:h-[calc(100vh-3rem)] or:w-[calc(100vw-3rem)]" : "or:w-[min(92vw,480px)]"
+      )}
     >
-      <div className="or:space-y-4 or:p-6">
-        <div className="or:flex or:items-center or:justify-between">
-          <h2 className="or:text-base or:font-semibold">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="or:rounded or:p-1 or:text-muted or:hover:text-fg"
-          >
-            <X className="or:size-4" aria-hidden />
-          </button>
+      {open && (
+        <div className="or:flex or:h-full or:flex-col">
+          <div className="or:flex or:h-12 or:shrink-0 or:items-center or:justify-between or:gap-4 or:border-b or:border-line or:pr-3 or:pl-6">
+            <h2 className="or:min-w-0 or:truncate or:text-[15px] or:font-semibold">{title}</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-sunken or:hover:text-fg"
+            >
+              <X className="or:size-4" aria-hidden />
+            </button>
+          </div>
+          <div className={cx("or:min-h-0 or:flex-1 or:overflow-auto", size === "small" && "or:p-6")}>{children}</div>
         </div>
-        {children}
-      </div>
+      )}
     </dialog>
   );
 }

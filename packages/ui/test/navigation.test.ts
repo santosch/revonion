@@ -2,7 +2,7 @@ import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
-import { buildPath, decisionsOn, stepForQuestion, stepKey } from "../src/model/path";
+import { buildPath, groupDecisionSteps, stepForQuestion, stepKey } from "../src/model/path";
 import { buildModel } from "../src/model/review-model";
 import { resolveShortcut } from "../src/model/shortcuts";
 
@@ -13,7 +13,7 @@ function demo(): ReviewBundle {
 }
 
 describe("buildPath", () => {
-  it("walks each layer: intro, groups or decisions, checkpoint; then the summary", () => {
+  it("walks each layer: intro, each group's page and then its decisions, checkpoint; then the summary", () => {
     const path = buildPath(buildModel(demo())).map(stepKey);
     expect(path).toEqual([
       "intro:big-picture",
@@ -23,15 +23,23 @@ describe("buildPath", () => {
       "intro:architecture",
       // only groups with structure or decisions on this layer
       "group:architecture:g-model",
+      "decision:q-pattern-status",
       "group:architecture:g-job",
+      "decision:q-pattern-job",
       "group:architecture:g-api",
       "group:architecture:g-ui",
       "checkpoint:architecture",
       "intro:details",
-      // every group, in reading order
+      // every group, in reading order, each followed by its decisions
       "group:details:g-model",
+      "decision:q-risk-backfill",
       "group:details:g-job",
+      "decision:q-risk-instances",
+      "decision:q-atypical-errors",
+      "decision:q-evidence-job",
       "group:details:g-api",
+      "decision:q-risk-auth",
+      "decision:q-feedback-id",
       "group:details:g-ui",
       "group:details:g-rename",
       "group:details:g-lockfile",
@@ -40,17 +48,16 @@ describe("buildPath", () => {
     ]);
   });
 
-  it("puts a group's decisions on its page, highest priority first", () => {
+  it("knows each group's decision pages and where each question is asked", () => {
     const model = buildModel(demo());
     const path = buildPath(model);
-    const jobDetails = path.find((s) => stepKey(s) === "group:details:g-job")!;
-    expect(decisionsOn(model, jobDetails).map((q) => q.id)).toEqual([
-      "q-risk-instances",
-      "q-atypical-errors",
-      "q-evidence-job",
+    expect(groupDecisionSteps(path, "g-job", "details").map(({ step }) => stepKey(step))).toEqual([
+      "decision:q-risk-instances",
+      "decision:q-atypical-errors",
+      "decision:q-evidence-job",
     ]);
     const auth = model.questionById.get("q-risk-auth")!;
-    expect(stepKey(path[stepForQuestion(path, auth)]!)).toBe("group:details:g-api");
+    expect(stepKey(path[stepForQuestion(path, auth)]!)).toBe("decision:q-risk-auth");
   });
 });
 

@@ -27,7 +27,7 @@ onion-review is **not** another AI bug finder. It makes sure a human **understan
 
 Within each layer: **explain the layer → ask that layer's questions → move on.** A failed layer can be marked *stopped*, which ends the review with feedback.
 
-The UI makes this a **path of pages**, one job per page, and **one decision at a time** (a deck you go through like cards, fully keyboard-driven): per layer an overview, then its groups (each on its own page, with its decisions on it), standalone decisions, and a checkpoint where you continue or stop; at the end the summary. Design rules and components: [docs/design.md](./docs/design.md).
+The UI makes this a **path of pages**, one job per page and **one decision per page**, fully keyboard-driven: per layer an overview, then each group's page followed by its decisions, the layer's other decisions, and a checkpoint where you continue or stop; at the end the summary. Design rules and components: [docs/design.md](./docs/design.md).
 
 ### Triage per group
 

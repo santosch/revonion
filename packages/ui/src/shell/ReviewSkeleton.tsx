@@ -21,7 +21,7 @@ export function ReviewSkeleton({ theme = "system" }: { theme?: "light" | "dark" 
             <div key={w} className={bar(w)} />
           ))}
         </div>
-        <div className="or:mx-auto or:w-full or:max-w-3xl or:space-y-4 or:px-10 or:pt-10">
+        <div className="or:w-full or:max-w-3xl or:space-y-4 or:px-10 or:pt-10">
           <div className={bar("or:w-24")} />
           <div className={bar("or:w-2/3", "or:h-7")} />
           <div className={bar("or:w-full")} />

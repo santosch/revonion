@@ -4,11 +4,10 @@ import type { Step } from "../model/path";
 import type { DiffMode } from "../model/preferences";
 import type { ReviewModel } from "../model/review-model";
 
-/** Where the reviewer is: a step of the path, and which of its decisions is showing. */
+/** Where the reviewer is: a step of the path, and which way the last move went. */
 export interface Position {
   index: number;
-  card: number;
-  /** Which way the last move went: forward (1) or back (-1). Animations follow it. */
+  /** Forward (1) or back (-1). Animations follow it. */
   direction: 1 | -1;
 }
 
@@ -18,12 +17,11 @@ export interface ReviewContextValue {
   path: Step[];
   position: Position;
   step: Step;
-  /** The decisions on the current page, and the one showing. */
-  decisions: Question[];
-  currentDecision: Question | undefined;
+  /** The decision asked on the current page, if it is a decision page. */
+  decision: Question | undefined;
 
-  go: (index: number, card?: number) => void;
-  /** The next decision on this page, else the next page. Passing a checkpoint finishes its layer. */
+  go: (index: number) => void;
+  /** The next page. Passing a checkpoint finishes its layer. */
   next: () => void;
   previous: () => void;
   goToGroup: (groupId: string, layer: "architecture" | "details") => void;
