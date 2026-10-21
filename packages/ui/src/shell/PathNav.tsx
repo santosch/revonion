@@ -1,141 +1,81 @@
 import { BookOpen, Boxes, CircleCheck, Flag, ListChecks } from "lucide-react";
-import type { ReactNode } from "react";
+import { LayoutGroup, motion } from "motion/react";
+import { useId, type ReactNode } from "react";
 import { findAnswer, isAnswered } from "../model/answers";
 import { decisionsOn, layerOf, stepKey, stepLabel, type Step } from "../model/path";
-import { LAYER_INFO } from "../model/review-model";
+import { groupStats, LAYER_INFO } from "../model/review-model";
+import { GLIDE } from "../primitives/motion";
 import { KIND_ICON } from "../review/kind-icons";
-import { TRIAGE } from "../review/triage";
-import { Dot } from "../primitives/Tag";
-import { groupStats } from "../model/review-model";
 import { VisitStatus } from "../review/VisitStatus";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
+
+// The map of the current layer: one row per page, edge to edge, separated by hairlines. The
+// current page has a lighter background that glides along as you move; groups carry their triage
+// as a coloured left border, and their size in columns that line up from row to row.
+
+const TRIAGE_BORDER = {
+  "verified-harmless": "or:bg-harmless",
+  "routine": "or:bg-routine",
+  "needs-you": "or:bg-needs",
+} as const;
 
 function StepIcon({ step }: { step: Step }) {
   const { model, answers } = useReview();
   switch (step.kind) {
     case "intro":
-      return <BookOpen className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />;
+      return <BookOpen className="or:size-4 or:text-subtle" aria-hidden />;
     case "checkpoint":
-      return <Flag className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />;
+      return <Flag className="or:size-4 or:text-subtle" aria-hidden />;
     case "summary":
-      return <ListChecks className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />;
-    case "group": {
-      if (step.layer === "details") return <VisitStatus groupId={step.groupId} />;
-      return <Boxes className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />;
-    }
+      return <ListChecks className="or:size-4 or:text-subtle" aria-hidden />;
+    case "group":
+      return step.layer === "details" ? (
+        <VisitStatus groupId={step.groupId} />
+      ) : (
+        <Boxes className="or:size-4 or:text-subtle" aria-hidden />
+      );
     case "decision": {
       const question = model.questionById.get(step.questionId);
       if (!question) return null;
-      if (isAnswered(findAnswer(answers, question.id)))
-        return <CircleCheck className="or:size-4 or:shrink-0 or:text-harmless" aria-label="answered" />;
+      if (isAnswered(findAnswer(answers, question.id))) {
+        return <CircleCheck className="or:size-4 or:text-approve-text" aria-label="answered" />;
+      }
       const Icon = KIND_ICON[question.kind];
-      return <Icon className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />;
+      return <Icon className="or:size-4 or:text-subtle" aria-hidden />;
     }
   }
 }
 
-function OpenCount({ step }: { step: Step }) {
-  const { model, answers } = useReview();
-  if (step.kind !== "group") return null;
-  const open = decisionsOn(model, step).filter((q) => !isAnswered(findAnswer(answers, q.id))).length;
-  return open > 0 ? (
-    <span className="or:shrink-0 or:text-xs or:text-subtle or:tabular-nums" title={`${open} open`}>
-      {open}
-    </span>
-  ) : null;
+/** The lighter background of the current row; it glides to the next one. */
+function Selection() {
+  return <motion.span layoutId="nav-selection" transition={GLIDE} className="or:absolute or:inset-0 or:bg-surface" />;
 }
 
-/** The second line of a group's entry: its triage, at a glance, and how big it is. */
-function GroupMeta({ step }: { step: Step }) {
-  const { model } = useReview();
-  if (step.kind !== "group") return null;
+/** A group's size in fixed columns, so the numbers line up from row to row. */
+function GroupSize({ step }: { step: Extract<Step, { kind: "group" }> }) {
+  const { model, answers } = useReview();
   const group = model.groupById.get(step.groupId);
   if (!group) return null;
-  const triage = TRIAGE[group.triage.level];
   const stats = groupStats(model, group);
+  const open = decisionsOn(model, step).filter((q) => !isAnswered(findAnswer(answers, q.id))).length;
   return (
-    <span
-      className="or:flex or:min-w-0 or:items-center or:gap-1.5 or:text-[11.5px] or:font-normal or:text-subtle"
-      title={group.triage.reason}
-    >
-      <Dot tone={triage.tone} />
-      <span className="or:shrink-0">{triage.short}</span>
-      <span aria-hidden>·</span>
+    <span className="or:grid or:grid-cols-[1fr_5ch_5ch] or:items-baseline or:text-[11.5px] or:text-subtle">
       <span className="or:truncate">
-        {plural(stats.files, "file")}{" "}
-        <span className="or:font-mono">
-          <span className="or:text-add">+{stats.additions}</span>{" "}
-          <span className="or:text-del">−{stats.deletions}</span>
-        </span>
+        {plural(stats.files, "file")}
+        {open > 0 && <span className="or:text-muted"> · {open} open</span>}
       </span>
+      <span className="or:text-right or:font-mono or:text-add or:tabular-nums">+{stats.additions}</span>
+      <span className="or:text-right or:font-mono or:text-del or:tabular-nums">−{stats.deletions}</span>
     </span>
   );
 }
 
-function NavItem({
-  state,
-  onClick,
-  icon,
-  label,
-  extra,
-  meta,
-  divider = false,
-  children,
-}: {
-  /** "current" is the page you're on; "parent" is the current page when its decisions are listed below it. */
-  state: "current" | "parent" | "other";
-  onClick: () => void;
-  icon: ReactNode;
-  label: string;
-  extra?: ReactNode;
-  /** A second, smaller line under the label. */
-  meta?: ReactNode;
-  /** A hairline above the entry, between groups. */
-  divider?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <li className={cx(divider && "or:mt-1 or:border-t or:border-line or:pt-1")}>
-      <button
-        type="button"
-        onClick={onClick}
-        aria-current={state === "other" ? undefined : "step"}
-        className={cx(
-          "or:flex or:w-full or:gap-2.5 or:rounded-md or:px-2.5 or:py-1.5 or:text-left or:text-[13px]",
-          meta !== undefined ? "or:items-start" : "or:items-center",
-          state === "current" && "or:bg-accent-soft or:font-medium or:text-accent",
-          state === "parent" && "or:font-medium or:text-fg",
-          state === "other" && "or:text-muted or:hover:text-fg"
-        )}
-      >
-        <span
-          className={cx(
-            "or:flex or:size-4 or:shrink-0 or:items-center or:justify-center",
-            meta !== undefined && "or:mt-0.5"
-          )}
-        >
-          {icon}
-        </span>
-        <span className="or:min-w-0 or:flex-1">
-          <span className="or:block or:truncate">{label}</span>
-          {meta}
-        </span>
-        {extra}
-      </button>
-      {children}
-    </li>
-  );
-}
-
-/** The decisions of the current group, under it in the map: answered or not, and which is showing. */
+/** The decisions of the current group, under it: answered or not, and which is showing. */
 function DecisionItems() {
   const { decisions, position, answers, go } = useReview();
   return (
-    <ol
-      aria-label="Decisions on this page"
-      className="or:mt-0.5 or:ml-[1.125rem] or:space-y-0.5 or:border-l or:border-line or:pl-2"
-    >
+    <ol aria-label="Decisions on this page" className="or:relative or:pb-2">
       {decisions.map((question, i) => {
         const answered = isAnswered(findAnswer(answers, question.id));
         const Icon = KIND_ICON[question.kind];
@@ -147,12 +87,19 @@ function DecisionItems() {
               onClick={() => go(position.index, i)}
               aria-current={current ? "step" : undefined}
               className={cx(
-                "or:flex or:w-full or:items-center or:gap-2 or:rounded-md or:px-2 or:py-1 or:text-left or:text-[12.5px]",
-                current ? "or:bg-accent-soft or:font-medium or:text-accent" : "or:text-muted or:hover:text-fg"
+                "or:relative or:flex or:w-full or:items-center or:gap-2 or:py-1.5 or:pr-5 or:pl-12 or:text-left or:text-[12.5px] or:transition-colors",
+                current ? "or:font-medium or:text-accent" : "or:text-muted or:hover:text-fg"
               )}
             >
+              {current && (
+                <motion.span
+                  layoutId="nav-decision"
+                  transition={GLIDE}
+                  className="or:absolute or:inset-y-1 or:left-9 or:w-0.5 or:rounded-full or:bg-accent"
+                />
+              )}
               {answered ? (
-                <CircleCheck className="or:size-3.5 or:shrink-0 or:text-harmless" aria-label="answered" />
+                <CircleCheck className="or:size-3.5 or:shrink-0 or:text-approve-text" aria-label="answered" />
               ) : (
                 <Icon className="or:size-3.5 or:shrink-0 or:text-subtle" aria-hidden />
               )}
@@ -165,50 +112,77 @@ function DecisionItems() {
   );
 }
 
+function Row({ step, index }: { step: Step; index: number }) {
+  const { model, position, decisions, go } = useReview();
+  const layer = layerOf(useReview().step);
+  const current = index === position.index;
+  const group = step.kind === "group" ? model.groupById.get(step.groupId) : undefined;
+  const label = !layer && step.kind === "intro" ? LAYER_INFO[step.layer].title : stepLabel(model, step);
+  return (
+    <li className="or:relative or:border-b or:border-line">
+      {current && <Selection />}
+      {group && (
+        <span
+          aria-hidden
+          className={cx("or:absolute or:inset-y-0 or:left-0 or:w-[3px]", TRIAGE_BORDER[group.triage.level])}
+        />
+      )}
+      <button
+        type="button"
+        onClick={() => go(index)}
+        aria-current={current ? "step" : undefined}
+        title={group ? `${label} (${group.triage.reason})` : label}
+        className={cx(
+          "or:relative or:grid or:w-full or:grid-cols-[1rem_minmax(0,1fr)] or:items-center or:gap-x-2.5 or:gap-y-0.5 or:px-5 or:py-2.5 or:text-left or:text-[13px] or:transition-colors",
+          current ? "or:font-medium or:text-fg" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg"
+        )}
+      >
+        <span className="or:flex or:justify-center">
+          <StepIcon step={step} />
+        </span>
+        <span className="or:truncate">{label}</span>
+        {step.kind === "group" && (
+          <span className="or:col-start-2 or:font-normal">
+            <GroupSize step={step} />
+          </span>
+        )}
+      </button>
+      {current && step.kind === "group" && decisions.length > 0 && <DecisionItems />}
+    </li>
+  );
+}
+
 /**
  * The pages of the current layer, in order, with their status: a map of where you are. The
  * current group opens up to list its decisions.
  */
 export function PathNav() {
-  const { model, path, position, step, decisions, go } = useReview();
+  const { path, step } = useReview();
+  const id = useId();
   const layer = layerOf(step);
   // On the summary, the layers themselves are the map: their first pages, then the summary.
   const steps = path
     .map((s, index) => ({ s, index }))
     .filter(({ s }) => (layer ? layerOf(s) === layer : s.kind === "intro" || s.kind === "summary"));
-  const expanded = step.kind === "group" && decisions.length > 0;
+  const heading: ReactNode = layer ? LAYER_INFO[layer].title : "Summary";
   return (
     <nav
       aria-label="Pages of this layer"
-      className="or:hidden or:w-64 or:shrink-0 or:overflow-y-auto or:border-r or:border-line or:px-3 or:py-5 or:lg:block"
+      className="or:hidden or:w-72 or:shrink-0 or:overflow-y-auto or:border-r or:border-line or:bg-sidebar or:lg:block"
     >
-      <header className="or:space-y-0.5 or:px-2.5 or:pb-4">
-        <p className="or:text-[11px] or:font-medium or:tracking-wide or:text-accent or:uppercase">
+      <header className="or:space-y-0.5 or:px-5 or:pt-6 or:pb-4">
+        <p className="or:text-[11px] or:font-semibold or:tracking-wider or:text-accent or:uppercase">
           {layer ? `Layer ${LAYER_INFO[layer].number} of 3` : "The review"}
         </p>
-        <h2 className="or:text-base or:font-semibold or:tracking-tight">
-          {layer ? LAYER_INFO[layer].title : "Summary"}
-        </h2>
+        <h2 className="or:text-lg or:font-semibold or:tracking-tight">{heading}</h2>
       </header>
-      <ol className="or:space-y-0.5">
-        {steps.map(({ s, index }, i) => {
-          const isCurrent = index === position.index;
-          return (
-            <NavItem
-              key={stepKey(s)}
-              state={isCurrent ? (expanded ? "parent" : "current") : "other"}
-              onClick={() => go(index)}
-              icon={<StepIcon step={s} />}
-              label={!layer && s.kind === "intro" ? LAYER_INFO[s.layer].title : stepLabel(model, s)}
-              extra={isCurrent && expanded ? undefined : <OpenCount step={s} />}
-              meta={s.kind === "group" ? <GroupMeta step={s} /> : undefined}
-              divider={s.kind === "group" && steps[i - 1]?.s.kind === "group"}
-            >
-              {isCurrent && expanded && <DecisionItems />}
-            </NavItem>
-          );
-        })}
-      </ol>
+      <LayoutGroup id={id}>
+        <ol className="or:border-t or:border-line">
+          {steps.map(({ s, index }) => (
+            <Row key={stepKey(s)} step={s} index={index} />
+          ))}
+        </ol>
+      </LayoutGroup>
     </nav>
   );
 }

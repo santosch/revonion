@@ -110,7 +110,7 @@ export function CheckpointPage({ layer }: { layer: LayerId }) {
       ) : (
         <div className="or:space-y-3">
           {answeredStop && (
-            <p className="or:flex or:items-center or:gap-2 or:text-[13px] or:text-needs">
+            <p className="or:flex or:items-center or:gap-2 or:text-[13px] or:text-needs-text">
               <OctagonX className="or:size-4" aria-hidden /> One of your answers says the review should stop here.
             </p>
           )}

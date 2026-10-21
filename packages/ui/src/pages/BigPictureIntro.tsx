@@ -48,7 +48,7 @@ export function BigPictureIntro() {
           <ul className="or:space-y-2">
             {bigPicture.scopeNotes.map((note) => (
               <li key={note} className="or:flex or:gap-2.5">
-                <TriangleAlert className="or:mt-0.5 or:size-4 or:shrink-0 or:text-routine" aria-hidden />
+                <TriangleAlert className="or:mt-0.5 or:size-4 or:shrink-0 or:text-routine-text" aria-hidden />
                 <Markdown>{note}</Markdown>
               </li>
             ))}

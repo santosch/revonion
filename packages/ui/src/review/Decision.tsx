@@ -51,8 +51,8 @@ function Background({ question }: { question: Question }) {
 }
 
 /**
- * One decision for the reviewer: the facts, the code, the question, the answer. Not a card: text
- * keeps a readable measure, code takes the full width, and a hairline sets off the question.
+ * One decision for the reviewer: the facts, the code, the question, the answer. Text keeps a
+ * readable measure, code takes the full width, and a hairline sets off the question.
  */
 export function Decision({ question }: { question: Question }) {
   const { answers, answer } = useReview();

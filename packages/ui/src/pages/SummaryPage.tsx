@@ -58,8 +58,7 @@ export function SummaryPage() {
         <Lead>
           {draft.comments.length === 0
             ? "Nothing goes back to the author yet."
-            : `${plural(draft.comments.length, "comment")} for the author.`}{" "}
-          {draft.fineCount > 0 && `${plural(draft.fineCount, "answer")} said it's fine, which needs no comment.`}
+            : `${plural(draft.comments.length, "comment")} for the author.`}
         </Lead>
       </header>
 
@@ -75,7 +74,7 @@ export function SummaryPage() {
 
       {draft.stopped && (
         <p className="or:flex or:gap-2.5">
-          <OctagonX className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs" aria-hidden />
+          <OctagonX className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs-text" aria-hidden />
           <span>
             <span className="or:font-medium">Stopped at {draft.stopped.layer.toLowerCase()}.</span> {draft.stopped.note}
           </span>
@@ -180,8 +179,7 @@ export function SummaryPage() {
           </Button>
         </div>
         <p className="or:text-[13px] or:text-muted">
-          The GitHub review file has each comment on its lines, in the shape GitHub's API expects. Posting it directly
-          comes with the app's backend.
+          The GitHub review file has each comment on its lines, in the shape GitHub's API expects.
         </p>
         <button
           type="button"

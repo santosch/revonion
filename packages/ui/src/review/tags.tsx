@@ -46,17 +46,14 @@ export function SinceTag({
 }) {
   if (!since || since === "unchanged") return null;
   return (
-    <Tag
-      tone={since === "new" ? "accent" : "routine"}
-      title={previousRound ? `Compared with round ${previousRound}` : undefined}
-    >
+    <Tag tone={"accent"} title={previousRound ? `Compared with round ${previousRound}` : undefined}>
       {since === "new" ? "New" : "Changed"} since round {previousRound ?? "before"}
     </Tag>
   );
 }
 
 const VERDICTS: Record<FeedbackCheck["verdict"], { tone: Tone; label: string }> = {
-  "addressed": { tone: "harmless", label: "Addressed" },
+  "addressed": { tone: "approve", label: "Addressed" },
   "partially-addressed": { tone: "routine", label: "Partially addressed" },
   "not-addressed": { tone: "needs", label: "Not addressed" },
   "addressed-differently": { tone: "needs", label: "Addressed differently" },

@@ -40,7 +40,7 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
   const [position, setPosition] = useState<Position>(() => {
     const saved = loadPosition(reviewKey);
     const index = saved ? path.findIndex((step) => stepKey(step) === saved.step) : -1;
-    return index >= 0 ? { index, card: saved!.card } : { index: 0, card: 0 };
+    return index >= 0 ? { index, card: saved!.card, direction: 1 } : { index: 0, card: 0, direction: 1 };
   });
   const [diffMode, setDiffModeState] = useState<DiffMode>(loadDiffMode);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -76,7 +76,8 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
 
   const go = (index: number, nextCard = 0) => {
     if (index < 0 || index >= path.length) return;
-    setPosition({ index, card: nextCard });
+    const forward = index > position.index || (index === position.index && nextCard >= position.card);
+    setPosition({ index, card: nextCard, direction: forward ? 1 : -1 });
   };
 
   const goToLayer = (layer: LayerId | "summary") =>
@@ -86,7 +87,7 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
     model,
     answers,
     path,
-    position: { index: position.index, card },
+    position: { index: position.index, card, direction: position.direction },
     step,
     decisions,
     currentDecision: decisions[card],

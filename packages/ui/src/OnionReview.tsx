@@ -1,4 +1,5 @@
 import type { ReviewBundle } from "@onion-review/schema";
+import { MotionConfig } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import type { AnswerStore } from "./model/stores";
 import { ReviewLayout } from "./shell/ReviewLayout";
@@ -37,9 +38,11 @@ export function OnionReview({
   const root = useRef<HTMLDivElement>(null);
   return (
     <div ref={root} data-theme={theme} className={cx("or-root or:h-full or:w-full", className)}>
-      <ReviewProvider bundle={bundle} answerStore={answerStore} shortcuts={shortcuts} root={root}>
-        <ReviewLayout actions={actions} />
-      </ReviewProvider>
+      <MotionConfig reducedMotion="user">
+        <ReviewProvider bundle={bundle} answerStore={answerStore} shortcuts={shortcuts} root={root}>
+          <ReviewLayout actions={actions} />
+        </ReviewProvider>
+      </MotionConfig>
     </div>
   );
 }

@@ -8,6 +8,8 @@ import type { ReviewModel } from "../model/review-model";
 export interface Position {
   index: number;
   card: number;
+  /** Which way the last move went: forward (1) or back (-1). Animations follow it. */
+  direction: 1 | -1;
 }
 
 export interface ReviewContextValue {

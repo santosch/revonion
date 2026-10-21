@@ -4,8 +4,8 @@ import { PAGE_BLEED, PAGE_INSET } from "../primitives/layout";
 import { cx } from "../util";
 
 /**
- * A piece of code with its file name. Not a card: it runs to the edges of the page's content
- * column, a slim header between hairlines names the file, and the code sits on a lighter band.
+ * A piece of code with its file name. It runs to the edges of the page's content column, a slim
+ * header between hairlines names the file, and the code sits on a lighter band.
  * Consecutive blocks stack, separated by their headers. Code lines start where the page's text
  * starts.
  */

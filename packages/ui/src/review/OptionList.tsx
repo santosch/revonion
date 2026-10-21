@@ -35,7 +35,7 @@ export function OptionList({
           >
             <span className="or:mt-px">{i < 9 ? <Kbd>{i + 1}</Kbd> : null}</span>
             <span className="or:min-w-0 or:flex-1">
-              <span className={cx("or:block", option.stopsReview && "or:text-needs")}>{option.label}</span>
+              <span className={cx("or:block", option.stopsReview && "or:text-needs-text")}>{option.label}</span>
               {option.description && (
                 <span className="or:block or:text-[13px] or:text-muted">{option.description}</span>
               )}
@@ -44,7 +44,7 @@ export function OptionList({
               <Check
                 className={cx(
                   "or:mt-0.5 or:size-4 or:shrink-0",
-                  option.stopsReview ? "or:text-needs" : "or:text-accent"
+                  option.stopsReview ? "or:text-needs-text" : "or:text-accent"
                 )}
                 aria-hidden
               />

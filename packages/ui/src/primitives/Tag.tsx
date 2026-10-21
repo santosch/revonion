@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { cx } from "../util";
 
-export type Tone = "harmless" | "routine" | "needs" | "accent" | "neutral";
+export type Tone = "approve" | "harmless" | "routine" | "needs" | "accent" | "neutral";
 
 const TONES: Record<Tone, string> = {
-  harmless: "or:bg-harmless-soft or:text-harmless",
-  routine: "or:bg-routine-soft or:text-routine",
-  needs: "or:bg-needs-soft or:text-needs",
+  approve: "or:bg-approve-soft or:text-approve-text",
+  harmless: "or:bg-harmless-soft or:text-muted",
+  routine: "or:bg-routine-soft or:text-routine-text",
+  needs: "or:bg-needs-soft or:text-needs-text",
   accent: "or:bg-accent-soft or:text-accent",
   neutral: "or:bg-sunken or:text-muted",
 };
@@ -27,6 +28,7 @@ export function Tag({ tone, children, title }: { tone: Tone; children: ReactNode
 }
 
 const DOTS: Record<Tone, string> = {
+  approve: "or:bg-approve",
   harmless: "or:bg-harmless",
   routine: "or:bg-routine",
   needs: "or:bg-needs",

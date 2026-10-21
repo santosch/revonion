@@ -7,16 +7,17 @@ The philosophy combines **Calm Technology** (technology that informs without dem
 ## Principles
 
 1. **One thing at a time.** Every page has one job: explain a layer, review a group, make a decision, check out of a layer. The next step is always obvious (one primary button, `→`). Decisions come as a deck, one card at a time.
-2. **Space, not boxes.** Hierarchy comes from size, weight and spacing; groups are separated by spacing first, then a hairline. A surface (border plus fill) only for a drop target or a dialog. A decision is not a card: it is page content, its question set off by a hairline. Code isn't a card either: it runs to the edges of the content column as a band, its file named in a slim header between hairlines, with line numbers aligned to the page's text. Never a box in a box.
-3. **Quiet colour.** Warm paper neutrals, one calm accent (lagoon blue), and semantic colours that are muted and only carry meaning. "Needs you" is terracotta, not alarm red: it asks for attention, it doesn't raise one.
-4. **Progress you can feel.** Small, honest indicators: answered decisions get a check, layers get a check in their tab, the deck shows how many decisions are left. No percentages competing for attention, no red counters.
-5. **Keyboard first.** Everything works without the mouse: `→`/`←` (or `j`/`k`) move, `1`–`9` choose, `c` comments, `r`/`s` mark a group, `d` switches the diff view, `?` lists it all. Visible key hints (`<Kbd>`) teach the shortcuts in passing.
-6. **Room for code.** Text keeps a readable measure (~70 characters), code takes the full width of the page. Code lines never wrap: code columns are as wide as the longest line, and a block scrolls sideways only when the screen is too narrow. Side by side is used where both halves fit; a block whose lines are too long for that shows unified (with a note) rather than hiding a half off-screen, and new or deleted files always show in one column.
+2. **Space, not boxes.** Hierarchy comes from size, weight and spacing; groups are separated by spacing first, then a hairline. A surface (border plus fill) only for a drop target or a dialog. A decision is page content, its question set off by a hairline. Code runs to the edges of the content column as a band, its file named in a slim header between hairlines, with line numbers aligned to the page's text. Never a box in a box.
+3. **Clear, awake colour.** Crisp cool neutrals and saturated colours that keep you engaged without alarming you. Colour always means something: blue is "you are here / do this", green is approval only (answered, reviewed, done), orange asks for you, yellow is routine, gray is harmless. Semantic colours have a deeper text variant so they stay readable.
+4. **Progress you can feel.** Small, honest indicators: answered decisions get a green check, layers get a check in their tab, the map shows how many decisions are open per group. No percentages competing for attention, no red counters.
+5. **Motion that orients.** Pages and decisions slide in from the direction you're moving (~200 ms), the map's selection and the tab underline glide to their new place, every hover and selection change transitions. Nothing bounces; reduced-motion settings turn it off.
+6. **Keyboard first.** Everything works without the mouse: `→`/`←` (or `j`/`k`) move, `1`–`9` choose, `c` comments, `r`/`s` mark a group, `d` switches the diff view, `?` lists it all. Visible key hints (`<Kbd>`) teach the shortcuts in passing.
+7. **Room for code.** Text keeps a readable measure (~70 characters), code takes the full width of the page. Code lines never wrap: code columns are as wide as the longest line, and a block scrolls sideways only when the screen is too narrow. Side by side is used where both halves fit; a block whose lines are too long for that shows unified (with a note) rather than hiding a half off-screen, and new or deleted files always show in one column.
 
 ## Layout
 
 - One bar on top (48 px): the PR, the layer tabs, progress, diff view, help, host actions.
-- On wide screens, the pages of the current layer on the left (256 px). It's the map: where you are, what's seen and decided. Each group shows its triage as a coloured dot with its size (files, +/−) under the title, so the layer reads at a glance. The current group opens up to list its decisions, so you can see and jump between them.
+- On wide screens, the pages of the current layer on the left (288 px), on a slightly darker band; the current page's row is lighter. It's the map: where you are, what's seen and decided. Rows run edge to edge with hairlines between them. Each group shows its triage as a coloured left border and its size under the title, in columns that line up from row to row, so the layer reads at a glance. The current group opens up to list its decisions, so you can see and jump between them.
 - The page in the middle, scrolling on its own.
 - One bar at the bottom (56 px): back, the page's action (e.g. "Reviewed, next"), next.
 - Sticky chrome stays below 20% of the height at 1280×800 (here: 104 px, 13%). Designs must work from 1280×800 up.
@@ -31,11 +32,13 @@ All colours are CSS variables on `.or-root` (`--orv-*`), each defined once with 
 
 | Token | Use |
 |---|---|
-| `canvas`, `surface`, `sunken` | page, objects (cards, code), recessed (inline code, controls) |
+| `canvas`, `sidebar`, `surface`, `sunken` | page, the map's band, lighter objects (selection, code), recessed (inline code, controls) |
 | `line`, `line-strong` | hairlines; borders of controls |
 | `fg`, `muted`, `subtle` | text: main, secondary, hints |
-| `accent` | the one interactive colour: primary buttons, links, focus, current place |
-| `harmless`, `routine`, `needs` | the three triage levels; also `add`/`del` in diffs |
+| `accent` | blue: primary buttons, links, focus, the current place |
+| `approve` | green: answered, reviewed, done; nothing else |
+| `needs`, `routine`, `harmless` | triage: orange, yellow, gray; `*-text` variants for writing |
+| `add`, `del` | diff lines |
 | `mark` | lines a decision points at |
 
 ## Components

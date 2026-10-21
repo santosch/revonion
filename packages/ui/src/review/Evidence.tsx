@@ -7,9 +7,9 @@ import { AnchorExcerpt } from "./AnchorExcerpt";
 import { VerdictTag } from "./tags";
 
 const STATUS = {
-  pass: { icon: CircleCheck, className: "or:text-harmless", label: "passed" },
-  fail: { icon: CircleX, className: "or:text-needs", label: "failed" },
-  pending: { icon: CircleDashed, className: "or:text-routine", label: "pending" },
+  pass: { icon: CircleCheck, className: "or:text-approve-text", label: "passed" },
+  fail: { icon: CircleX, className: "or:text-needs-text", label: "failed" },
+  pending: { icon: CircleDashed, className: "or:text-routine-text", label: "pending" },
   neutral: { icon: CircleDot, className: "or:text-subtle", label: "no result" },
 } as const;
 

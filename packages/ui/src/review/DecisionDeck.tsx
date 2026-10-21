@@ -1,3 +1,5 @@
+import { AnimatePresence, motion } from "motion/react";
+import { slide } from "../primitives/motion";
 import { useReview } from "../state/context";
 import { Decision } from "./Decision";
 
@@ -14,7 +16,18 @@ export function DecisionDeck() {
       <p className="or:text-[13px] or:text-muted">
         {decisions.length === 1 ? "Your decision" : `Decision ${position.card + 1} of ${decisions.length}`}
       </p>
-      <Decision key={current.id} question={current} />
+      <AnimatePresence mode="wait" initial={false} custom={position.direction}>
+        <motion.div
+          key={current.id}
+          custom={position.direction}
+          variants={slide}
+          initial="enter"
+          animate="center"
+          exit="exit"
+        >
+          <Decision question={current} />
+        </motion.div>
+      </AnimatePresence>
     </section>
   );
 }

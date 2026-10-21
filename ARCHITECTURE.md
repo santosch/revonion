@@ -126,7 +126,7 @@ import "@onion-review/ui/style.css";
 
 ### Diagrams
 
-Layer-1 diagrams are **structured data** in the bundle (flow diagrams: nodes and edges; sequence diagrams: participants and messages), each node optionally linked to a group, and each marked new/changed/untouched. The UI draws them itself (SVG, layout by `@dagrejs/dagre`, MIT). We tried Mermaid first and dropped it: it ships `elkjs` (EPL-2.0 without the GPL secondary-license notice, so not AGPL-compatible), adds several MB to the single-file HTML, and makes linking nodes to groups awkward.
+Layer-1 diagrams are **structured data** in the bundle (flow diagrams: nodes and edges; sequence diagrams: participants and messages), each node optionally linked to a group, and each marked new/changed/untouched. The UI draws them itself (SVG, layout by `@dagrejs/dagre`, MIT). Diagram libraries like Mermaid don't fit: Mermaid ships `elkjs` (EPL-2.0 without the GPL secondary-license notice, so not AGPL-compatible), adds several MB to the single-file HTML, and makes linking nodes to groups awkward.
 
 ### Screenshots
 

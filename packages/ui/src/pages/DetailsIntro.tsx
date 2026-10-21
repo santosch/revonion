@@ -30,7 +30,7 @@ export function DetailsIntro() {
             <ul className="or:space-y-2">
               {details.blindSpots.map((spot) => (
                 <li key={spot} className="or:flex or:gap-2.5">
-                  <TriangleAlert className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs" aria-hidden />
+                  <TriangleAlert className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs-text" aria-hidden />
                   <span>{spot}</span>
                 </li>
               ))}

@@ -34,7 +34,7 @@ export function StepFooter() {
       <span className="or:ml-auto" />
       {group &&
         (visited ? (
-          <span className="or:inline-flex or:items-center or:gap-1.5 or:text-[13px] or:text-harmless">
+          <span className="or:inline-flex or:items-center or:gap-1.5 or:text-[13px] or:text-approve-text">
             {visited === "reviewed" ? (
               <CircleCheck className="or:size-4" aria-hidden />
             ) : (

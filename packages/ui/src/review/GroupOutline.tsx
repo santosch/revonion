@@ -20,7 +20,7 @@ const KIND_LABEL: Record<OutlineEntry["kind"], string> = {
 
 const CHANGE_CLASS: Record<OutlineEntry["change"], string> = {
   added: "or:text-add",
-  modified: "or:text-routine",
+  modified: "or:text-routine-text",
   removed: "or:text-del or:line-through",
 };
 

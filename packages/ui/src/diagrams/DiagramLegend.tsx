@@ -1,6 +1,6 @@
 import type { DiagramNode } from "@onion-review/schema";
 
-/** Explains the outline colours, instead of labelling every node. */
+/** Explains the outline colours of the nodes. */
 export function DiagramLegend({ nodes }: { nodes: DiagramNode[] }) {
   const changes = new Set(nodes.map((n) => n.change));
   if (!changes.has("added") && !changes.has("modified")) return null;

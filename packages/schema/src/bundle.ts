@@ -138,8 +138,8 @@ export type Group = z.infer<typeof Group>;
 
 // ─── Layer 1 visuals ─────────────────────────────────────────────────────────
 
-// Diagrams are structured data rather than Mermaid source: the UI draws them itself, so nodes
-// link to groups natively, they follow the theme, and no copyleft layout engine is shipped.
+// Diagrams are structured data that the UI draws itself: nodes link to groups, colours follow the
+// theme, and the viewer stays small.
 
 /** A box in a flow diagram or a participant in a sequence diagram. */
 export const DiagramNode = z.object({
