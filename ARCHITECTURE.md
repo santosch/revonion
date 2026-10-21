@@ -188,6 +188,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 - Claude is the default provider. Model calls go through a thin internal interface; additional providers only when needed.
 - Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
+- **Design proposal:** [docs/ai-analyzer.md](./docs/ai-analyzer.md).
 - **Open decision, leaning towards our own loop:** the Claude Agent SDK (convenient repo exploration) is distributed under Anthropic's Commercial Terms, not an OSS license, which sits badly with an AGPL project. Preferred: our own small tool loop on the MIT-licensed `@anthropic-ai/sdk`. Decide when building the engine.
 
 ## 9. Licensing
