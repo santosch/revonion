@@ -197,7 +197,7 @@ export default defineConfig({
     },
     {
       // Build and repo scripts report on stdout.
-      files: ["scripts/**"],
+      files: ["scripts/**", "packages/*/scripts/**"],
       rules: { "no-console": "off" },
     },
     {

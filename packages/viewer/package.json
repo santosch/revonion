@@ -1,0 +1,37 @@
+{
+  "name": "@onion-review/viewer",
+  "version": "0.0.0",
+  "description": "Single-file HTML viewer for onion-review bundles",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/inject.ts",
+      "types": "./dist/types/inject.d.ts",
+      "default": "./dist/inject.js"
+    },
+    "./viewer.html": "./dist/viewer.html"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build && node scripts/inline.ts && tsc -p tsconfig.build.json",
+    "demo": "node --conditions=source scripts/demo.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@onion-review/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@onion-review/ui": "workspace:*",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.3.4"
+  }
+}

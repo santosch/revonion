@@ -130,9 +130,34 @@
   .or-root {
     background: var(--orv-canvas);
     color: var(--orv-fg);
+    font-family: var(
+      --orv-font,
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif
+    );
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+  }
+  /* What a global preflight would do, so the UI looks the same with or without the host's reset. */
+  .or-root :is(h1, h2, h3, h4, h5, h6) {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  .or-root :is(ol, ul) {
+    list-style: none;
+  }
+  .or-root table {
+    border-collapse: collapse;
+  }
+  .or-root :is(code, kbd, samp, pre) {
+    font-family: var(--or-font-mono, ui-monospace, monospace);
   }
   .or-root button,
   .or-root input,

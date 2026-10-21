@@ -19,6 +19,13 @@ pnpm --filter @onion-review/app dev
 # open http://127.0.0.1:4410/?demo
 ```
 
+Or as a single HTML file:
+
+```sh
+pnpm build && pnpm --filter @onion-review/viewer demo
+# open packages/viewer/dist/demo.html
+```
+
 ## Packages
 
 | Package | Status |
@@ -27,6 +34,7 @@ pnpm --filter @onion-review/app dev
 | `@onion-review/engine` | planned |
 | `onion-review` (CLI) | planned |
 | [`@onion-review/ui`](./packages/ui) | React review UI: layers, groups, questions, summary |
+| [`@onion-review/viewer`](./packages/viewer) | the review as one self-contained HTML file (for CI artifacts, or to send around) |
 | [`@onion-review/app`](./packages/app) | standalone viewer: open a bundle (or the demo), answers kept in the browser |
 
 ## Development

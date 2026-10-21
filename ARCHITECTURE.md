@@ -92,13 +92,14 @@ Rules for questions:
 | `@onion-review/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
 | `onion-review` (cli) | `generate`, `html`, `post`, `serve`; JSON on stdout for integrations | yes |
 | `@onion-review/ui` | React components: `bundle + answerStore → review experience` | no |
+| `@onion-review/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
 | `@onion-review/app` | Standalone app: list PRs, kick off generation, review, post comments | engine side yes, viewer no |
 
 ### Design rules
 
 1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
 2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs. The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
-3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
+3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@onion-review/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
 4. **The CLI is the primary integration surface.** Hosts like weltmaschine call the CLI and read JSON, rather than importing the engine. This decouples TypeScript configs, dependency trees and failures.
 
 ### UI package must embed cleanly
