@@ -15,6 +15,7 @@
   --color-canvas: var(--orv-canvas);
   --color-surface: var(--orv-surface);
   --color-sunken: var(--orv-sunken);
+  --color-passed: var(--orv-passed);
   --color-line: var(--orv-line);
   --color-line-strong: var(--orv-line-strong);
   --color-fg: var(--orv-fg);
@@ -57,6 +58,8 @@
   --orv-sidebar: light-dark(#f2f2f3, #0b0b0d);
   --orv-surface: light-dark(#ffffff, #1b1b1e);
   --orv-sunken: light-dark(#f4f4f5, #161618);
+  /* The steps of the flow on top that lie behind you. */
+  --orv-passed: light-dark(#ebebed, #222226);
   --orv-line: light-dark(#e4e4e7, #2a2a2e);
   --orv-line-strong: light-dark(#d4d4d8, #3f3f46);
   --orv-fg: light-dark(#18181b, #f4f4f5);

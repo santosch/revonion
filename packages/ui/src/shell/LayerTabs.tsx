@@ -8,8 +8,9 @@ import { cx } from "../util";
 
 // The review as a flow of arrow-shaped steps across the full height of the top bar: the three
 // layers, then submitting. Each step is notched on the left and pointed on the right, overlapping
-// the one before by the arrow's depth; hairlines trace the arrows. The current step and finished
-// layers are filled.
+// the one before by the arrow's depth; hairlines trace the arrows. The fill shows where you are,
+// like a progress bar: the current step blue, the steps before it lightly filled. The badge shows
+// what's finished: a green check for a done layer, red for a stopped one.
 
 /** How far an arrow's point reaches, in pixels. */
 const DEPTH = 14;
@@ -21,17 +22,19 @@ const ARROW: CSSProperties = {
   paddingRight: DEPTH + 10,
 };
 
-type State = "current" | "done" | "stopped" | "open";
+/** Where a step lies relative to the current one. */
+type Place = "passed" | "current" | "ahead";
 
-const FILL: Record<State, string> = {
+/** What a layer's checkpoint says; "open" until it's passed or stopped. */
+type Status = "done" | "stopped" | "open";
+
+const FILL: Record<Place, string> = {
+  passed: "or:bg-passed or:text-fg",
   current: "or:bg-accent-soft or:text-accent",
-  done: "or:bg-approve-soft or:text-approve-text or:hover:text-fg",
-  stopped: "or:bg-needs-soft or:text-needs-text or:hover:text-fg",
-  open: "or:text-muted or:hover:bg-sunken or:hover:text-fg",
+  ahead: "or:text-muted or:hover:bg-sunken or:hover:text-fg",
 };
 
-const BADGE: Record<State, string> = {
-  current: "or:bg-accent or:text-on-accent",
+const BADGE: Record<Status, string> = {
   done: "or:bg-approve or:text-on-accent",
   stopped: "or:bg-needs or:text-on-accent",
   open: "or:bg-sunken or:text-muted",
@@ -64,13 +67,15 @@ function Edge({ side }: { side: "left" | "right" }) {
 function FlowStep({
   label,
   badge,
-  state,
+  place,
+  status,
   first,
   onClick,
 }: {
   label: string;
   badge: ReactNode;
-  state: State;
+  place: Place;
+  status: Status;
   first: boolean;
   onClick: () => void;
 }) {
@@ -80,17 +85,17 @@ function FlowStep({
       <button
         type="button"
         onClick={onClick}
-        aria-current={state === "current" ? "step" : undefined}
+        aria-current={place === "current" ? "step" : undefined}
         style={ARROW}
         className={cx(
           "or:flex or:h-full or:items-center or:gap-2 or:text-[13px] or:font-medium or:whitespace-nowrap or:transition-colors or:duration-200",
-          FILL[state]
+          FILL[place]
         )}
       >
         <span
           className={cx(
             "or:flex or:size-5 or:items-center or:justify-center or:rounded-full or:text-[11px] or:font-semibold or:transition-colors or:duration-200",
-            BADGE[state]
+            status === "open" && place === "current" ? "or:bg-accent or:text-on-accent" : BADGE[status]
           )}
         >
           {badge}
@@ -106,19 +111,21 @@ function FlowStep({
 export function LayerTabs() {
   const { answers, step, goToLayer } = useReview();
   const current = layerOf(step) ?? "summary";
+  const currentIndex = current === "summary" ? LAYERS.length : LAYERS.indexOf(current);
+  const placeOf = (index: number): Place =>
+    index < currentIndex ? "passed" : index === currentIndex ? "current" : "ahead";
   return (
     <nav aria-label="Layers" className="or:flex or:self-stretch" style={{ paddingLeft: DEPTH }}>
       {LAYERS.map((layer, index) => {
         const info = LAYER_INFO[layer];
         const status = layerStatus(answers, layer)?.state;
-        const state: State =
-          current === layer ? "current" : status === "done" ? "done" : status === "stopped" ? "stopped" : "open";
         return (
           <FlowStep
             key={layer}
             label={info.title}
             badge={status === "done" ? <Check className="or:size-3" aria-label="done" /> : info.number}
-            state={state}
+            place={placeOf(index)}
+            status={status ?? "open"}
             first={index === 0}
             onClick={() => goToLayer(layer)}
           />
@@ -127,7 +134,8 @@ export function LayerTabs() {
       <FlowStep
         label="Submit"
         badge={LAYERS.length + 1}
-        state={current === "summary" ? "current" : "open"}
+        place={placeOf(LAYERS.length)}
+        status="open"
         first={false}
         onClick={() => goToLayer("summary")}
       />
