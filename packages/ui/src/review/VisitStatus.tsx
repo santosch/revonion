@@ -12,6 +12,7 @@ export function VisitStatus({ groupId }: { groupId: string }) {
   return (
     <span
       className="or:size-3.5 or:shrink-0 or:rounded-full or:border-[1.5px] or:border-line-strong"
+      role="img"
       aria-label="not seen yet"
     />
   );

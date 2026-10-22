@@ -1,6 +1,6 @@
 import { BookOpen, Boxes, CircleCheck, Flag, ListChecks } from "lucide-react";
 import { LayoutGroup, motion } from "motion/react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { findAnswer, isAnswered } from "../model/answers";
 import { groupDecisionSteps, groupOf, layerOf, stepKey, stepLabel, type Step } from "../model/path";
 import { groupStats, LAYER_INFO } from "../model/review-model";
@@ -88,7 +88,7 @@ function DecisionRow({ step, index }: { step: Step; index: number }) {
         aria-current={current ? "step" : undefined}
         className={cx(
           "or:relative or:flex or:w-full or:items-center or:gap-2 or:py-1.5 or:pr-5 or:pl-12 or:text-left or:text-[12.5px] or:transition-colors",
-          current ? "or:text-accent" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg"
+          current ? "or:text-accent" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg or:transition-colors"
         )}
       >
         <span className="or:flex or:shrink-0">
@@ -128,7 +128,7 @@ function Row({ step, index }: { step: Step; index: number }) {
           title={group ? `${label} (${group.triage.reason})` : label}
           className={cx(
             "or:relative or:grid or:w-full or:grid-cols-[1rem_minmax(0,1fr)] or:items-center or:gap-x-2.5 or:gap-y-0.5 or:px-5 or:py-2.5 or:text-left or:text-[13px] or:transition-colors",
-            current ? "or:text-fg" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg"
+            current ? "or:text-fg" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg or:transition-colors"
           )}
         >
           <span className="or:flex or:justify-center">
@@ -155,8 +155,14 @@ function Row({ step, index }: { step: Step; index: number }) {
 
 /** The pages of the current layer, in order, with their status: a map of where you are. */
 export function PathNav() {
-  const { path, step } = useReview();
+  const { path, step, position } = useReview();
   const id = useId();
+  const nav = useRef<HTMLElement>(null);
+
+  // The current row stays in view as you move.
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" });
+  }, [position.index]);
   const layer = layerOf(step);
   // A group's decisions appear under the group, not as rows of their own. On the summary, the
   // layers themselves are the map: their first pages, then the summary.
@@ -167,6 +173,7 @@ export function PathNav() {
     );
   return (
     <nav
+      ref={nav}
       aria-label="Pages of this layer"
       className="or:hidden or:w-72 or:shrink-0 or:overflow-y-auto or:border-r or:border-line or:bg-sidebar or:lg:block"
     >

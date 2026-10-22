@@ -9,7 +9,7 @@ import { VerdictTag } from "./tags";
 const STATUS = {
   pass: { icon: CircleCheck, className: "or:text-approve-text", label: "passed" },
   fail: { icon: CircleX, className: "or:text-needs-text", label: "failed" },
-  pending: { icon: CircleDashed, className: "or:text-routine-text", label: "pending" },
+  pending: { icon: CircleDashed, className: "or:text-muted", label: "pending" },
   neutral: { icon: CircleDot, className: "or:text-subtle", label: "no result" },
 } as const;
 
@@ -31,7 +31,7 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
                     href={item.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="or:inline-flex or:items-center or:gap-0.5 or:text-xs or:text-accent or:hover:underline"
+                    className="or:inline-flex or:items-center or:gap-0.5 or:text-xs or:text-accent or:hover:underline or:transition-colors"
                   >
                     open <ExternalLink className="or:size-3" aria-hidden />
                   </a>
@@ -58,7 +58,7 @@ export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
             href={check.thread.url}
             target="_blank"
             rel="noreferrer"
-            className="or:inline-flex or:items-center or:gap-0.5 or:text-accent or:hover:underline"
+            className="or:inline-flex or:items-center or:gap-0.5 or:text-accent or:hover:underline or:transition-colors"
           >
             thread <ExternalLink className="or:size-3" aria-hidden />
           </a>

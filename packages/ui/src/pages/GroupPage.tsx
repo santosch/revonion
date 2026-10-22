@@ -9,6 +9,7 @@ import { GroupOutline } from "../review/GroupOutline";
 import { KIND_ICON } from "../review/kind-icons";
 import { useReview } from "../state/context";
 import { plural } from "../util";
+import { RowButton, RowList } from "../primitives/RowList";
 
 /** The decisions that follow a group's page, so you know what's coming; each opens its page. */
 function UpcomingDecisions({ groupId, layer }: { groupId: string; layer: "architecture" | "details" }) {
@@ -18,30 +19,21 @@ function UpcomingDecisions({ groupId, layer }: { groupId: string; layer: "archit
   return (
     <section className="or:space-y-2">
       <SectionTitle>{plural(steps.length, "decision")} in this group</SectionTitle>
-      <ol className="or:divide-y or:divide-line or:border-y or:border-line">
+      <RowList ordered>
         {steps.map(({ step, index }) => {
           if (step.kind !== "decision") return null;
           const question = model.questionById.get(step.questionId);
           if (!question) return null;
-          const Icon = isAnswered(findAnswer(answers, question.id)) ? CircleCheck : KIND_ICON[question.kind];
           const answered = isAnswered(findAnswer(answers, question.id));
+          const Icon = answered ? CircleCheck : KIND_ICON[question.kind];
           return (
-            <li key={question.id}>
-              <button
-                type="button"
-                onClick={() => go(index)}
-                className="or:flex or:w-full or:items-center or:gap-2.5 or:py-2.5 or:text-left or:transition-colors or:hover:text-accent"
-              >
-                <Icon
-                  className={answered ? "or:size-4 or:text-approve-text" : "or:size-4 or:text-subtle"}
-                  aria-hidden
-                />
-                {question.title}
-              </button>
-            </li>
+            <RowButton key={question.id} onClick={() => go(index)}>
+              <Icon className={answered ? "or:size-4 or:text-approve-text" : "or:size-4 or:text-subtle"} aria-hidden />
+              {question.title}
+            </RowButton>
           );
         })}
-      </ol>
+      </RowList>
     </section>
   );
 }

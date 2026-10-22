@@ -80,7 +80,7 @@ export function NodeLink({
           onOpenGroup(groupId);
         }
       }}
-      className="or:cursor-pointer or:hover:opacity-75"
+      className="or:cursor-pointer or:hover:opacity-75 or:transition-colors"
     >
       {children}
     </g>

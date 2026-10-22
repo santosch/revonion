@@ -9,7 +9,9 @@ export function PageHeader({ title, tags, children }: { title: ReactNode; tags?:
   return (
     <header className="or:space-y-3">
       <div className="or:flex or:items-start or:justify-between or:gap-4">
-        <h1 className="or:text-[26px] or:leading-tight or:font-semibold or:tracking-tight">{title}</h1>
+        <h1 className="or:min-w-0 or:flex-1 or:text-[26px] or:leading-tight or:font-semibold or:tracking-tight or:[overflow-wrap:anywhere]">
+          {title}
+        </h1>
         {tags && <div className="or:mt-1.5 or:flex or:shrink-0 or:items-center or:gap-2">{tags}</div>}
       </div>
       {children}

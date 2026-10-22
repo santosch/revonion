@@ -27,7 +27,12 @@ export function BigPictureIntro() {
             <ul className="or:space-y-1 or:pt-1 or:text-[13px]">
               {linkedIssues.map((issue) => (
                 <li key={issue.number}>
-                  <a href={issue.url} target="_blank" rel="noreferrer" className="or:text-accent or:hover:underline">
+                  <a
+                    href={issue.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="or:text-accent or:hover:underline or:transition-colors"
+                  >
                     #{issue.number} {issue.title}
                   </a>
                 </li>

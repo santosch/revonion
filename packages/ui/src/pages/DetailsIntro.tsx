@@ -7,6 +7,7 @@ import { EvidenceList } from "../review/Evidence";
 import { GroupList } from "../review/GroupList";
 import { VerdictTag } from "../review/tags";
 import { useReview } from "../state/context";
+import { RowButton, RowList } from "../primitives/RowList";
 
 /** Layer 3, first page: what the checks prove and what they don't, then every group. */
 export function DetailsIntro() {
@@ -45,27 +46,25 @@ export function DetailsIntro() {
       {feedbackChecks.length > 0 && (
         <section className="or:space-y-3">
           <SectionTitle>Earlier feedback</SectionTitle>
-          <ul className="or:divide-y or:divide-line or:border-y or:border-line">
+          <RowList>
             {feedbackChecks.map((check) => {
               const question = questionFor(check.id);
               return (
-                <li key={check.id}>
-                  <button
-                    type="button"
-                    disabled={!question}
-                    onClick={() => question && goToQuestion(question.id)}
-                    className="or:flex or:w-full or:items-center or:gap-3 or:py-3 or:text-left or:enabled:hover:text-accent"
-                  >
-                    <VerdictTag verdict={check.verdict} />
-                    <span className="or:min-w-0 or:flex-1 or:truncate or:text-[13px]">
-                      <span className="or:font-medium">{check.thread.author}:</span>{" "}
-                      {check.thread.body.replace(/[`*_]/g, "")}
-                    </span>
-                  </button>
-                </li>
+                <RowButton
+                  key={check.id}
+                  disabled={!question}
+                  onClick={() => question && goToQuestion(question.id)}
+                  className="or:gap-3 or:py-3"
+                >
+                  <VerdictTag verdict={check.verdict} />
+                  <span className="or:min-w-0 or:flex-1 or:truncate or:text-[13px]">
+                    <span className="or:font-medium">{check.thread.author}:</span>{" "}
+                    {check.thread.body.replace(/[`*_]/g, "")}
+                  </span>
+                </RowButton>
               );
             })}
-          </ul>
+          </RowList>
         </section>
       )}
       <section className="or:space-y-3">

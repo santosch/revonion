@@ -13,5 +13,5 @@ export const slide: Variants = {
   exit: (direction: 1 | -1) => ({ opacity: 0, x: direction * -32, transition: { ...EASE, duration: 0.24 } }),
 };
 
-/** The selection highlight and tab underline glide to their new place. */
+/** The map's selection highlight glides to its new place. */
 export const GLIDE: Transition = { type: "spring", stiffness: 500, damping: 40, mass: 0.8 };

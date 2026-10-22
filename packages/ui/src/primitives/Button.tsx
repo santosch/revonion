@@ -5,10 +5,10 @@ import { Kbd } from "./Kbd";
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "or:bg-accent or:text-on-accent or:hover:opacity-90",
-  secondary: "or:border or:border-line-strong or:text-fg or:hover:bg-sunken",
-  quiet: "or:text-muted or:hover:bg-sunken or:hover:text-fg",
-  danger: "or:border or:border-needs/40 or:text-needs-text or:hover:bg-needs-soft",
+  primary: "or:bg-accent or:text-on-accent or:hover:opacity-90 or:transition-colors",
+  secondary: "or:border or:border-line-strong or:text-fg or:hover:bg-sunken or:transition-colors",
+  quiet: "or:text-muted or:hover:bg-sunken or:hover:text-fg or:transition-colors",
+  danger: "or:border or:border-needs/40 or:text-needs-text or:hover:bg-needs-soft or:transition-colors",
 };
 
 export interface ButtonProps extends ComponentProps<"button"> {

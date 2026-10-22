@@ -118,3 +118,31 @@ describe("the demo bundle's files", () => {
     expect(checked).toBeGreaterThan(80);
   });
 });
+
+describe("fileSegments at the edges", () => {
+  const gaps = (f: FileChange) => fileSegments(f).flatMap((s) => (s.kind === "gap" ? [s.gap] : []));
+
+  it("numbers around a pure insert and a pure delete", () => {
+    // Two lines inserted after old line 4; then old lines 8-9 deleted.
+    const insert = hunk("i", 4, 0, 5, 2, ["+x", "+y"]);
+    const remove = hunk("d", 8, 2, 9, 0, ["-p", "-q"]);
+    const f: FileChange = { ...file, hunks: [insert, remove], headContent: "1\n2\n3\n4\nx\ny\n5\n6\n7\n8\n9\n" };
+    expect(gaps(f)).toEqual([
+      { id: "start~i", from: 1, to: 4, oldOffset: 0, position: "start" },
+      { id: "i~d", from: 7, to: 9, oldOffset: -2, position: "between" },
+      { id: "d~end", from: 10, to: 11, oldOffset: 0, position: "end" },
+    ]);
+  });
+
+  it("handles a delete at the very start", () => {
+    const f: FileChange = { ...file, hunks: [hunk("d", 1, 3, 0, 0, ["-a", "-b", "-c"])], headContent: "d\ne\n" };
+    expect(gaps(f)).toEqual([{ id: "d~end", from: 1, to: 2, oldOffset: 3, position: "end" }]);
+  });
+
+  it("has nothing around a new or a deleted file, with or without contents", () => {
+    const added = hunk("a", 0, 0, 1, 2, ["+a", "+b"]);
+    const { headContent: _, ...noContent } = file;
+    expect(gaps({ ...noContent, status: "added", hunks: [added] })).toEqual([]);
+    expect(gaps({ ...noContent, status: "deleted", hunks: [hunk("x", 1, 2, 0, 0, ["-a", "-b"])] })).toEqual([]);
+  });
+});

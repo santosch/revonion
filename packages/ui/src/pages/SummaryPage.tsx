@@ -11,6 +11,7 @@ import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { TriageDot } from "../review/tags";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
+import { RowButton, RowList } from "../primitives/RowList";
 
 function download(filename: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
@@ -36,7 +37,7 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 /** The end of the review: what goes to the author, what's still open, and how to send it. */
 export function SummaryPage() {
   const { model, answers, goToQuestion, goToGroup } = useReview();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   const [preview, setPreview] = useState(false);
   const counts = progress(model, answers);
   const draft = buildReviewDraft(model, answers);
@@ -47,7 +48,7 @@ export function SummaryPage() {
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
+    const timer = setTimeout(() => setCopied(null), 2000);
     return () => clearTimeout(timer);
   }, [copied]);
 
@@ -93,7 +94,7 @@ export function SummaryPage() {
                     <button
                       type="button"
                       onClick={() => goToQuestion(comment.questionId!)}
-                      className="or:font-medium or:hover:text-accent"
+                      className="or:font-medium or:hover:text-accent or:transition-colors"
                     >
                       {comment.title}
                     </button>
@@ -105,7 +106,7 @@ export function SummaryPage() {
                       href={comment.quote.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="or:inline-flex or:items-center or:gap-1 or:font-mono or:text-xs or:text-accent or:hover:underline"
+                      className="or:inline-flex or:items-center or:gap-1 or:font-mono or:text-xs or:text-accent or:hover:underline or:transition-colors"
                     >
                       {comment.quote.path}:{comment.quote.startLine}
                       {comment.quote.endLine !== comment.quote.startLine && `–${comment.quote.endLine}`}
@@ -130,31 +131,19 @@ export function SummaryPage() {
       {(open.length > 0 || unseen.length > 0) && (
         <section className="or:space-y-3">
           <SectionTitle>Still open</SectionTitle>
-          <ul className="or:divide-y or:divide-line or:border-y or:border-line">
+          <RowList>
             {open.map((q) => (
-              <li key={q.id}>
-                <button
-                  type="button"
-                  onClick={() => goToQuestion(q.id)}
-                  className="or:w-full or:py-2.5 or:text-left or:hover:text-accent"
-                >
-                  {q.title}
-                </button>
-              </li>
+              <RowButton key={q.id} onClick={() => goToQuestion(q.id)}>
+                {q.title}
+              </RowButton>
             ))}
             {unseen.map((g) => (
-              <li key={g.id}>
-                <button
-                  type="button"
-                  onClick={() => goToGroup(g.id, "details")}
-                  className="or:flex or:w-full or:items-center or:gap-2.5 or:py-2.5 or:text-left or:hover:text-accent"
-                >
-                  <TriageDot triage={g.triage} /> {g.title}{" "}
-                  <span className="or:text-[13px] or:text-muted">not seen yet</span>
-                </button>
-              </li>
+              <RowButton key={g.id} onClick={() => goToGroup(g.id, "details")}>
+                <TriageDot triage={g.triage} /> {g.title}{" "}
+                <span className="or:text-[13px] or:text-muted">not seen yet</span>
+              </RowButton>
             ))}
-          </ul>
+          </RowList>
         </section>
       )}
 
@@ -163,10 +152,30 @@ export function SummaryPage() {
         <div className="or:flex or:flex-wrap or:gap-2">
           <Button
             variant="primary"
-            onClick={() => void navigator.clipboard?.writeText(markdown).then(() => setCopied(true))}
-            icon={copied ? <Check className="or:size-4" aria-hidden /> : <Copy className="or:size-4" aria-hidden />}
+            onClick={() => {
+              // Without clipboard access (e.g. a page opened from disk), say so: the preview below can be copied by hand.
+              const copy = navigator.clipboard?.writeText(markdown) ?? Promise.reject(new Error("no clipboard"));
+              copy.then(
+                () => setCopied("copied"),
+                () => {
+                  setCopied("failed");
+                  setPreview(true);
+                }
+              );
+            }}
+            icon={
+              copied === "copied" ? (
+                <Check className="or:size-4" aria-hidden />
+              ) : (
+                <Copy className="or:size-4" aria-hidden />
+              )
+            }
           >
-            {copied ? "Copied" : "Copy as one comment"}
+            {copied === "copied"
+              ? "Copied"
+              : copied === "failed"
+                ? "Couldn't copy, see the preview"
+                : "Copy as one comment"}
           </Button>
           <Button
             onClick={() =>
@@ -195,7 +204,7 @@ export function SummaryPage() {
           type="button"
           onClick={() => setPreview((p) => !p)}
           aria-expanded={preview}
-          className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:hover:text-fg"
+          className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:hover:text-fg or:transition-colors"
         >
           <ChevronRight className={cx("or:size-4 or:transition-transform", preview && "or:rotate-90")} aria-hidden />
           Preview the comment

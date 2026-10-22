@@ -20,7 +20,7 @@ const KIND_LABEL: Record<OutlineEntry["kind"], string> = {
 
 const CHANGE_CLASS: Record<OutlineEntry["change"], string> = {
   added: "or:text-add",
-  modified: "or:text-routine-text",
+  modified: "or:text-muted",
   removed: "or:text-del or:line-through",
 };
 
@@ -32,7 +32,7 @@ function OutlineRow({ entry }: { entry: OutlineEntry }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="or:flex or:w-full or:items-baseline or:gap-3 or:py-2.5 or:text-left or:hover:text-accent"
+        className="or:flex or:w-full or:items-baseline or:gap-3 or:py-2.5 or:text-left or:hover:text-accent or:transition-colors"
       >
         <ChevronRight
           className={cx(
@@ -64,7 +64,7 @@ export function GroupOutline({ group }: { group: Group }) {
   return (
     <ul className="or:divide-y or:divide-line or:border-y or:border-line">
       {group.outline.map((entry) => (
-        <OutlineRow key={`${entry.kind}:${entry.name}`} entry={entry} />
+        <OutlineRow key={`${entry.anchor.path}:${entry.anchor.startLine}:${entry.kind}:${entry.name}`} entry={entry} />
       ))}
     </ul>
   );

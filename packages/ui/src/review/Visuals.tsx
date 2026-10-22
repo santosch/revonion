@@ -18,7 +18,7 @@ function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
           href={screenshot.url}
           target="_blank"
           rel="noreferrer"
-          className="or:flex or:h-40 or:flex-col or:items-center or:justify-center or:gap-2 or:rounded-lg or:border or:border-dashed or:border-line-strong or:text-muted or:hover:text-accent"
+          className="or:flex or:h-40 or:flex-col or:items-center or:justify-center or:gap-2 or:rounded-lg or:border or:border-dashed or:border-line-strong or:text-muted or:hover:text-accent or:transition-colors"
         >
           <ImageOff className="or:size-5" aria-hidden />
           <span className="or:inline-flex or:items-center or:gap-1 or:text-xs">

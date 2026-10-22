@@ -10,6 +10,7 @@ import { StopForm } from "../review/StopForm";
 import { TriageDot } from "../review/tags";
 import { useReview } from "../state/context";
 import { plural } from "../util";
+import { RowButton, RowList } from "../primitives/RowList";
 
 /**
  * The end of a layer: what's still open, then on to the next layer, or stop here because this
@@ -44,38 +45,26 @@ export function CheckpointPage({ layer }: { layer: LayerId }) {
       {open.length > 0 && (
         <section className="or:space-y-2">
           <SectionTitle>{plural(open.length, "open decision")}</SectionTitle>
-          <ul className="or:divide-y or:divide-line or:border-y or:border-line">
+          <RowList>
             {open.map((q) => (
-              <li key={q.id}>
-                <button
-                  type="button"
-                  onClick={() => goToQuestion(q.id)}
-                  className="or:w-full or:py-2.5 or:text-left or:hover:text-accent"
-                >
-                  {q.title}
-                </button>
-              </li>
+              <RowButton key={q.id} onClick={() => goToQuestion(q.id)}>
+                {q.title}
+              </RowButton>
             ))}
-          </ul>
+          </RowList>
         </section>
       )}
       {unseen.length > 0 && (
         <section className="or:space-y-2">
           <SectionTitle>{plural(unseen.length, "group")} not seen yet</SectionTitle>
-          <ul className="or:divide-y or:divide-line or:border-y or:border-line">
+          <RowList>
             {unseen.map((g) => (
-              <li key={g.id}>
-                <button
-                  type="button"
-                  onClick={() => goToGroup(g.id, "details")}
-                  className="or:flex or:w-full or:items-center or:gap-2.5 or:py-2.5 or:text-left or:hover:text-accent"
-                >
-                  <TriageDot triage={g.triage} />
-                  {g.title}
-                </button>
-              </li>
+              <RowButton key={g.id} onClick={() => goToGroup(g.id, "details")}>
+                <TriageDot triage={g.triage} />
+                {g.title}
+              </RowButton>
             ))}
-          </ul>
+          </RowList>
         </section>
       )}
 

@@ -74,7 +74,7 @@ export function StartScreen({ theme, onThemeChange, error, onLoaded }: Props) {
           </section>
 
           {error && (
-            <pre className="max-h-60 overflow-auto rounded-lg bg-(--orv-needs-soft) p-4 text-[12px] whitespace-pre-wrap text-(--orv-needs)">
+            <pre className="max-h-60 overflow-auto rounded-lg bg-(--orv-needs-soft) p-4 text-[12px] whitespace-pre-wrap text-(--orv-needs-text)">
               {error}
             </pre>
           )}

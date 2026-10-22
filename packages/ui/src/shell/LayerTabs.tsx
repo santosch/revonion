@@ -31,7 +31,7 @@ type Status = "done" | "stopped" | "open";
 const FILL: Record<Place, string> = {
   passed: "or:bg-passed or:text-fg",
   current: "or:bg-accent-soft or:text-accent",
-  ahead: "or:text-muted or:hover:bg-sunken or:hover:text-fg",
+  ahead: "or:text-muted or:hover:bg-sunken or:hover:text-fg or:transition-colors",
 };
 
 const BADGE: Record<Status, string> = {
@@ -101,6 +101,7 @@ function FlowStep({
           {badge}
         </span>
         {label}
+        {status !== "open" && <span className="or:sr-only">({status === "done" ? "done" : "stopped"})</span>}
       </button>
       <Edge side="right" />
     </div>
@@ -123,7 +124,7 @@ export function LayerTabs() {
           <FlowStep
             key={layer}
             label={info.title}
-            badge={status === "done" ? <Check className="or:size-3" aria-label="done" /> : info.number}
+            badge={status === "done" ? <Check className="or:size-3" aria-hidden /> : info.number}
             place={placeOf(index)}
             status={status ?? "open"}
             first={index === 0}

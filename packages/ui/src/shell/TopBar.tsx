@@ -18,7 +18,7 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
           href={pr.url}
           target="_blank"
           rel="noreferrer"
-          className="or:inline-flex or:shrink-0 or:items-center or:gap-1.5 or:text-muted or:hover:text-accent"
+          className="or:inline-flex or:shrink-0 or:items-center or:gap-1.5 or:text-muted or:hover:text-accent or:transition-colors"
         >
           <GitPullRequest className="or:size-4" aria-hidden />#{pr.number}
         </a>

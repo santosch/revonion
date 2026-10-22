@@ -30,7 +30,9 @@ export function SegmentedControl<T extends string>({
           onClick={() => onChange(segment.value)}
           className={cx(
             "or:h-6 or:rounded or:px-2 or:text-xs or:font-medium or:whitespace-nowrap or:transition-colors",
-            segment.value === value ? "or:bg-surface or:text-fg or:shadow-xs" : "or:text-muted or:hover:text-fg"
+            segment.value === value
+              ? "or:bg-surface or:text-fg or:shadow-xs"
+              : "or:text-muted or:hover:text-fg or:transition-colors"
           )}
         >
           {segment.label}
