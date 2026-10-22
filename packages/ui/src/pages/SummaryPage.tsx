@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { findAnswer, groupVisit, isAnswered, layerStatus, progress } from "../model/answers";
 import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../model/output";
 import { LAYERS } from "../model/review-model";
+import { CommentBody } from "../code/LineComments";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
@@ -86,15 +87,19 @@ export function SummaryPage() {
         ) : (
           <ol className="or:divide-y or:divide-line or:border-y or:border-line">
             {draft.comments.map((comment) => (
-              <li key={comment.questionId} className="or:space-y-1.5 or:py-4">
+              <li key={comment.id} className="or:space-y-1.5 or:py-4">
                 <div className="or:flex or:flex-wrap or:items-baseline or:gap-x-3">
-                  <button
-                    type="button"
-                    onClick={() => goToQuestion(comment.questionId)}
-                    className="or:font-medium or:hover:text-accent"
-                  >
-                    {comment.title}
-                  </button>
+                  {comment.questionId && comment.title ? (
+                    <button
+                      type="button"
+                      onClick={() => goToQuestion(comment.questionId!)}
+                      className="or:font-medium or:hover:text-accent"
+                    >
+                      {comment.title}
+                    </button>
+                  ) : (
+                    <span className="or:font-medium">Comment on the code</span>
+                  )}
                   {comment.quote && (
                     <a
                       href={comment.quote.url}
@@ -108,7 +113,14 @@ export function SummaryPage() {
                     </a>
                   )}
                 </div>
-                <Markdown className="or:text-[14px] or:text-muted">{comment.body}</Markdown>
+                {comment.questionId ? (
+                  <Markdown className="or:text-[14px] or:text-muted">{comment.body}</Markdown>
+                ) : (
+                  <CommentBody
+                    body={comment.body}
+                    original={comment.quote?.code ? comment.quote.code.split("\n") : undefined}
+                  />
+                )}
               </li>
             ))}
           </ol>

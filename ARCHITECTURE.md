@@ -60,6 +60,7 @@ Rules for questions:
 
 - **Only what asks for something is sent.** Each option says whether it means "fine" (no comment at all) or "change" (becomes a comment). A comment of the reviewer's own is always kept.
 - Every comment is pinned to the code its question points at: file, lines, the quoted code and a link to the lines at the reviewed commit. As one Markdown comment, or as a GitHub review with inline comments on those lines (the shape of GitHub's "create a review" API).
+- **Comments on any code**, as on GitHub: every line in every code view can be commented on, one line or a range, on the old or the new side, with ```` ```suggestion ```` blocks. They're kept in the answers (`lineComments`) and go out with the review: inline where the lines are in one hunk of the diff (GitHub only takes those), otherwise in the review's body with the code quoted and linked.
 - Colleague's PR → GitHub review comments.
 - Own agent's PR → also GitHub comments (the agent reads them), plus `answers.json` for direct feedback.
 - Pattern decisions ("keep this pattern" / "never do this") → candidates for `CLAUDE.md` / `REVIEW.md`, so the same question doesn't come back.
@@ -102,7 +103,7 @@ Rules for questions:
 ### Design rules
 
 1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
-2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs. The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
+2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs (plus the reviewer's comments on lines of code). The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
 3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@onion-review/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
 4. **The CLI is the primary integration surface.** Hosts like weltmaschine call the CLI and read JSON, rather than importing the engine. This decouples TypeScript configs, dependency trees and failures.
 

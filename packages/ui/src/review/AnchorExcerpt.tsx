@@ -38,6 +38,7 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
           lang={languageFor(ref.file.path, ref.file.language)}
           mode={diffMode}
           file={ref.file}
+          commentPath={ref.file.path}
         />
       </CodeBlock>
     );
@@ -49,6 +50,8 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
           items={asItems(anchorExcerpt(snippetLines(anchor.snippet), { ...anchor, side: "new" }))}
           lang={languageFor(anchor.snippet.path, anchor.snippet.language)}
           mode="plain"
+          commentPath={anchor.snippet.path}
+          plainSide={anchor.snippet.ref === "base" ? "old" : "new"}
         />
       </CodeBlock>
     );

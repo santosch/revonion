@@ -27,6 +27,24 @@ export const LayerStatus = z.object({
 });
 export type LayerStatus = z.infer<typeof LayerStatus>;
 
+/** The reviewer's comment on lines of code, like a GitHub review comment. */
+export const LineComment = z
+  .object({
+    id: Id,
+    path: z.string().min(1),
+    /** The old code (the base) or the new code (the head). */
+    side: z.enum(["old", "new"]),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+    /** Markdown. A ```suggestion block proposes replacement lines, as on GitHub. */
+    body: z.string(),
+    createdAt: z.iso.datetime(),
+    /** Set once the comment went out to GitHub. */
+    postedUrl: WebUrl.optional(),
+  })
+  .refine((c) => c.endLine >= c.startLine, { message: "endLine must not be before startLine", path: ["endLine"] });
+export type LineComment = z.infer<typeof LineComment>;
+
 export const ReviewAnswers = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   pr: PrRef,
@@ -36,5 +54,6 @@ export const ReviewAnswers = z.object({
   answers: z.array(Answer).default([]),
   groupVisits: z.array(GroupVisit).default([]),
   layers: z.array(LayerStatus).default([]),
+  lineComments: z.array(LineComment).default([]),
 });
 export type ReviewAnswers = z.infer<typeof ReviewAnswers>;

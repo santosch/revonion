@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION } from "@onion-review/schema";
-import type { Answer, LayerId, ReviewAnswers, ReviewBundle } from "@onion-review/schema";
+import type { Answer, LayerId, LineComment, ReviewAnswers, ReviewBundle } from "@onion-review/schema";
 import { LAYERS, type ReviewModel } from "./review-model";
 
 // Pure updates of a ReviewAnswers document. Every function returns a new document.
@@ -13,6 +13,7 @@ export function emptyAnswers(bundle: ReviewBundle): ReviewAnswers {
     answers: [],
     groupVisits: [],
     layers: [],
+    lineComments: [],
   };
 }
 
@@ -111,4 +112,15 @@ export function progress(model: ReviewModel, answers: ReviewAnswers): Progress {
     groups: { visited: model.groups.filter((g) => visited.has(g.id)).length, total: model.groups.length },
     layers,
   };
+}
+
+/** Adds a comment on lines of code, or replaces the one with the same id. */
+export function putLineComment(answers: ReviewAnswers, comment: LineComment): ReviewAnswers {
+  const index = answers.lineComments.findIndex((c) => c.id === comment.id);
+  const lineComments = index < 0 ? [...answers.lineComments, comment] : answers.lineComments.with(index, comment);
+  return { ...answers, lineComments };
+}
+
+export function removeLineComment(answers: ReviewAnswers, id: string): ReviewAnswers {
+  return { ...answers, lineComments: answers.lineComments.filter((c) => c.id !== id) };
 }

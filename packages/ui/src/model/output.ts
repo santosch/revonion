@@ -2,10 +2,12 @@ import type { Anchor, Answer, Question, ReviewAnswers } from "@onion-review/sche
 import { findAnswer, isAnswered, layerStatus, stoppedAt } from "./answers";
 import { linesInRange, parsePatch, snippetLines } from "./diff";
 import { languageFor } from "./language";
+import { inDiff, rangeText, type LineRange } from "./line-comments";
 import { LAYER_INFO, type ReviewModel } from "./review-model";
 
 // What a review sends back to the author. Answers that say "fine" produce nothing: only requests
 // for change and the reviewer's own words become comments, each pinned to the code it is about.
+// Comments on lines of code go along as they are.
 
 export interface CodeQuote {
   path: string;
@@ -16,11 +18,15 @@ export interface CodeQuote {
   language: string | null;
   /** The lines on GitHub, at the reviewed commit. */
   url: string;
+  /** Within one hunk of the diff, so GitHub takes an inline comment there. */
+  inDiff: boolean;
 }
 
 export interface ReviewComment {
-  questionId: string;
-  title: string;
+  id: string;
+  /** Set for comments that answer a question. */
+  questionId?: string;
+  title?: string;
   body: string;
   /** Where the comment belongs; absent for comments about the PR as a whole. */
   quote?: CodeQuote;
@@ -41,35 +47,40 @@ export function needsComment(question: Question, answer: Answer | undefined): bo
   return Boolean(answer?.comment?.trim()) || option?.outcome === "change";
 }
 
-function quoteFor(model: ReviewModel, anchor: Anchor): CodeQuote | undefined {
+function codeQuote(model: ReviewModel, range: LineRange, code: string, language: string | null): CodeQuote {
   const { owner, repo, baseSha, headSha } = model.bundle.pr;
-  let code: string | undefined;
-  let language: string | null = null;
-  const ref = anchor.hunkId ? model.hunkById.get(anchor.hunkId) : undefined;
-  if (ref) {
-    code = linesInRange(parsePatch(ref.hunk), anchor)
-      .map((l) => l.text)
-      .join("\n");
-    language = languageFor(ref.file.path, ref.file.language);
-  } else if (anchor.snippet) {
-    code = linesInRange(snippetLines(anchor.snippet), { ...anchor, side: "new" })
-      .map((l) => l.text)
-      .join("\n");
-    language = languageFor(anchor.snippet.path, anchor.snippet.language);
-  }
-  if (code === undefined) return undefined;
-  const sha = anchor.side === "old" ? baseSha : headSha;
-  const lines =
-    anchor.startLine === anchor.endLine ? `L${anchor.startLine}` : `L${anchor.startLine}-L${anchor.endLine}`;
+  const sha = range.side === "old" ? baseSha : headSha;
+  const lines = range.startLine === range.endLine ? `L${range.startLine}` : `L${range.startLine}-L${range.endLine}`;
   return {
-    path: anchor.path,
-    side: anchor.side,
-    startLine: anchor.startLine,
-    endLine: anchor.endLine,
+    path: range.path,
+    side: range.side,
+    startLine: range.startLine,
+    endLine: range.endLine,
     code,
     language,
-    url: `https://github.com/${owner}/${repo}/blob/${sha}/${anchor.path.split("/").map(encodeURIComponent).join("/")}#${lines}`,
+    url: `https://github.com/${owner}/${repo}/blob/${sha}/${range.path.split("/").map(encodeURIComponent).join("/")}#${lines}`,
+    inDiff: inDiff(model, range),
   };
+}
+
+function anchorQuote(model: ReviewModel, anchor: Anchor): CodeQuote | undefined {
+  const ref = anchor.hunkId ? model.hunkById.get(anchor.hunkId) : undefined;
+  if (ref) {
+    const code = linesInRange(parsePatch(ref.hunk), anchor)
+      .map((l) => l.text)
+      .join("\n");
+    return codeQuote(model, anchor, code, languageFor(ref.file.path, ref.file.language));
+  }
+  if (anchor.snippet) {
+    const code = linesInRange(snippetLines(anchor.snippet), { ...anchor, side: "new" })
+      .map((l) => l.text)
+      .join("\n");
+    return {
+      ...codeQuote(model, anchor, code, languageFor(anchor.snippet.path, anchor.snippet.language)),
+      inDiff: false,
+    };
+  }
+  return undefined;
 }
 
 function bodyFor(question: Question, answer: Answer): string {
@@ -91,12 +102,25 @@ export function buildReviewDraft(model: ReviewModel, answers: ReviewAnswers): Re
       continue;
     }
     const anchor = question.anchors[0];
-    const quote = anchor ? quoteFor(model, anchor) : undefined;
+    const anchored = anchor ? anchorQuote(model, anchor) : undefined;
     comments.push({
+      id: question.id,
       questionId: question.id,
       title: question.title,
       body: bodyFor(question, answer),
-      ...(quote ? { quote } : {}),
+      ...(anchored ? { quote: anchored } : {}),
+    });
+  }
+  const byPlace = (a: LineRange, b: LineRange) =>
+    a.path.localeCompare(b.path) || a.startLine - b.startLine || a.side.localeCompare(b.side);
+  for (const comment of [...answers.lineComments].sort(byPlace)) {
+    if (!comment.body.trim()) continue;
+    const file = model.bundle.files.find((f) => f.path === comment.path);
+    const language = languageFor(comment.path, file?.language);
+    comments.push({
+      id: comment.id,
+      body: comment.body.trim(),
+      quote: codeQuote(model, comment, rangeText(model, comment) ?? "", language),
     });
   }
   const stopLayer = stoppedAt(answers);
@@ -112,6 +136,21 @@ export function buildReviewDraft(model: ReviewModel, answers: ReviewAnswers): Re
 function fence(code: string): string {
   const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
   return "`".repeat(longest + 1);
+}
+
+/** A comment's title and the code it is about, with a link to the lines. */
+function commentHead(comment: ReviewComment): string[] {
+  const { quote, title } = comment;
+  const heading = title ? `**${title}**` : "";
+  if (!quote) return heading ? [heading, ""] : [];
+  const lines = quote.startLine === quote.endLine ? `${quote.startLine}` : `${quote.startLine}-${quote.endLine}`;
+  const link = `[\`${quote.path}:${lines}\`](${quote.url})`;
+  const out = [[heading, link].filter(Boolean).join(" · "), ""];
+  if (quote.code) {
+    const f = fence(quote.code);
+    out.push(`${f}${quote.language ?? ""}`, quote.code, f, "");
+  }
+  return out;
 }
 
 /** The review as Markdown for a single GitHub comment: each point with its code and a link to it. */
@@ -130,36 +169,21 @@ export function draftToMarkdown(model: ReviewModel, draft: ReviewDraft): string 
   }
   draft.comments.forEach((comment, i) => {
     if (i > 0) out.push("---", "");
-    const { quote } = comment;
-    if (quote) {
-      const lines = quote.startLine === quote.endLine ? `${quote.startLine}` : `${quote.startLine}-${quote.endLine}`;
-      const f = fence(quote.code);
-      out.push(
-        `**${comment.title}** · [\`${quote.path}:${lines}\`](${quote.url})`,
-        "",
-        `${f}${quote.language ?? ""}`,
-        quote.code,
-        f,
-        ""
-      );
-    } else {
-      out.push(`**${comment.title}**`, "");
-    }
-    out.push(comment.body, "");
+    out.push(...commentHead(comment), comment.body, "");
   });
   return out.join("\n").trimEnd() + "\n";
 }
 
 /**
- * The draft in the shape of GitHub's "create a review" API: comments with a code quote go inline
- * on their lines, the rest into the review body.
+ * The draft in the shape of GitHub's "create a review" API: comments on lines of the diff go
+ * inline on their lines, the rest (with their code quoted) into the review body.
  */
 export function draftToGitHubReview(model: ReviewModel, draft: ReviewDraft) {
-  const inline = draft.comments.filter((c) => c.quote);
-  const general = draft.comments.filter((c) => !c.quote);
+  const inline = draft.comments.filter((c) => c.quote?.inDiff);
+  const general = draft.comments.filter((c) => !c.quote?.inDiff);
   const body = [
     draft.stopped ? `**Stopped at ${draft.stopped.layer}.** ${draft.stopped.note ?? ""}`.trim() : "",
-    ...general.map((c) => `**${c.title}**\n\n${c.body}`),
+    ...general.map((c) => [...commentHead(c), c.body].join("\n")),
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");
@@ -175,7 +199,7 @@ export function draftToGitHubReview(model: ReviewModel, draft: ReviewDraft) {
         line: quote.endLine,
         side,
         ...(quote.startLine !== quote.endLine ? { start_line: quote.startLine, start_side: side } : {}),
-        body: `**${c.title}**\n\n${c.body}`,
+        body: c.title ? `**${c.title}**\n\n${c.body}` : c.body,
       };
     }),
   };

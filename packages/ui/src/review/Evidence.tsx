@@ -68,7 +68,7 @@ export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
       {check.thread.before && (
         <div className="or:space-y-1.5">
           <p className="or:text-xs or:text-muted">The code back then</p>
-          <SnippetBlock snippet={check.thread.before} />
+          <SnippetBlock snippet={check.thread.before} commentable={false} />
         </div>
       )}
       <div className="or:flex or:items-start or:gap-3">

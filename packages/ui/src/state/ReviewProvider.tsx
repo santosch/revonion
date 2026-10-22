@@ -5,6 +5,8 @@ import {
   emptyAnswers,
   findAnswer,
   layerStatus,
+  putLineComment,
+  removeLineComment,
   setAnswer,
   setLayerStatus,
   visitGroup,
@@ -20,9 +22,11 @@ import {
   stepKey,
 } from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
+import { newCommentId } from "../model/line-comments";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
 import { answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model/stores";
+import { CodeCommentsContext, type CodeComments } from "../code/comments";
 import { ReviewContext, type Position, type ReviewContextValue } from "./context";
 import { useShortcuts } from "./useShortcuts";
 
@@ -129,6 +133,21 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
     setHelpOpen,
   };
 
+  const codeComments: CodeComments = {
+    comments: answers.lineComments,
+    save: ({ id, ...comment }) =>
+      update((a) => {
+        const existing = id ? a.lineComments.find((c) => c.id === id) : undefined;
+        return putLineComment(a, {
+          ...existing,
+          ...comment,
+          id: existing?.id ?? newCommentId(),
+          createdAt: existing?.createdAt ?? new Date().toISOString(),
+        });
+      }),
+    remove: (id) => update((a) => removeLineComment(a, id)),
+  };
+
   const onShortcut = (action: ShortcutAction) => {
     // While a dialog is open, its own keys apply (Escape closes it); the review's don't.
     if (helpOpen) {
@@ -175,5 +194,9 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
 
   useShortcuts(root, shortcuts, onShortcut);
 
-  return <ReviewContext value={value}>{children}</ReviewContext>;
+  return (
+    <ReviewContext value={value}>
+      <CodeCommentsContext value={codeComments}>{children}</CodeCommentsContext>
+    </ReviewContext>
+  );
 }

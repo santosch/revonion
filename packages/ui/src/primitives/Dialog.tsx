@@ -3,8 +3,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { cx } from "../util";
 
 /**
- * A modal dialog on the native <dialog> element: focus trap and Escape for free. "full" covers the
- * page, for content that needs all the room (a whole file).
+ * A modal dialog on the native <dialog> element: focus trap and Escape for free. "full" fills the
+ * window, for content that needs all the room (a whole file).
  */
 export function Dialog({
   open,
@@ -36,8 +36,10 @@ export function Dialog({
         if (event.target === ref.current) onClose(); // a click on the backdrop
       }}
       className={cx(
-        "or:m-auto or:max-h-none or:max-w-none or:rounded-xl or:bg-canvas or:p-0 or:text-fg or:shadow-2xl or:backdrop:bg-black/40",
-        size === "full" ? "or:h-[calc(100vh-3rem)] or:w-[calc(100vw-3rem)]" : "or:w-[min(92vw,480px)]"
+        "or:max-h-none or:max-w-none or:border-0 or:bg-canvas or:p-0 or:text-fg or:backdrop:bg-black/40",
+        size === "full"
+          ? "or:inset-0 or:m-0 or:h-full or:w-full"
+          : "or:m-auto or:w-[min(92vw,480px)] or:rounded-xl or:shadow-2xl"
       )}
     >
       {open && (

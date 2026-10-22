@@ -126,7 +126,7 @@ export function FileDiff({
               : "Too large to show here."}
         </p>
       ) : (
-        <DiffView items={items} lang={lang} mode={mode} file={file} />
+        <DiffView items={items} lang={lang} mode={mode} file={file} commentPath={file.path} />
       )}
       {revealable && (
         <Dialog
@@ -135,7 +135,7 @@ export function FileDiff({
           size="full"
           title={<span className="or:font-mono or:text-[13px]">{title}</span>}
         >
-          <DiffView items={asItems(wholeFileLines(file))} lang={lang} mode={mode} file={file} />
+          <DiffView items={asItems(wholeFileLines(file))} lang={lang} mode={mode} file={file} commentPath={file.path} />
         </Dialog>
       )}
     </CodeBlock>

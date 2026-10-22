@@ -5,8 +5,11 @@ import { CodeBlock } from "./CodeBlock";
 import { DiffView } from "./DiffView";
 import { asItems } from "./items";
 
-/** Code from outside the diff, e.g. how the repository usually does something. */
-export function SnippetBlock({ snippet }: { snippet: CodeSnippet }) {
+/**
+ * Code from outside the diff, e.g. how the repository usually does something. Its lines can be
+ * commented on when they're from this PR's base or head (`commentable`).
+ */
+export function SnippetBlock({ snippet, commentable = true }: { snippet: CodeSnippet; commentable?: boolean }) {
   const end = snippet.startLine + snippet.code.split("\n").length - 1;
   const lines = snippet.startLine === end ? `${snippet.startLine}` : `${snippet.startLine}–${end}`;
   return (
@@ -15,6 +18,8 @@ export function SnippetBlock({ snippet }: { snippet: CodeSnippet }) {
         items={asItems(snippetLines(snippet))}
         lang={languageFor(snippet.path, snippet.language)}
         mode="plain"
+        commentPath={commentable ? snippet.path : undefined}
+        plainSide={snippet.ref === "base" ? "old" : "new"}
       />
     </CodeBlock>
   );

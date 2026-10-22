@@ -6,7 +6,7 @@ const TEXT_FIELDS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 /**
  * Listens for the review's shortcuts: on the whole window, or only while focus is inside `root`
  * (for hosts with shortcuts of their own). Keys that a focused control handles itself (Enter or
- * Space on a button or link) are left to it.
+ * Space on a button or link, anything inside `[data-own-keys]`) are left to it.
  */
 export function useShortcuts(
   root: RefObject<HTMLElement | null>,
@@ -22,6 +22,8 @@ export function useShortcuts(
       if (e.defaultPrevented || e.isComposing) return;
       const element = e.target instanceof HTMLElement ? e.target : null;
       if ((e.key === "Enter" || e.key === " ") && element?.closest("button, a, [role=button], summary")) return;
+      // Forms that handle their own keys (a comment on code) keep them.
+      if (element?.closest("[data-own-keys]")) return;
       const action = resolveShortcut({
         key: e.key,
         ctrlKey: e.ctrlKey,
