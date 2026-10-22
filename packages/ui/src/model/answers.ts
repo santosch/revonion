@@ -44,6 +44,8 @@ export function setAnswer(
 ): ReviewAnswers {
   const previous = findAnswer(answers, questionId);
   const next: Answer = { ...previous, questionId, ...patch, answeredAt: now.toISOString() };
+  // A changed answer is no longer the one that went out.
+  delete next.postedUrl;
   if (next.optionId === undefined) delete next.optionId;
   if (!next.comment) delete next.comment;
   const rest = answers.answers.filter((a) => a.questionId !== questionId);
@@ -114,7 +116,7 @@ export function progress(model: ReviewModel, answers: ReviewAnswers): Progress {
   };
 }
 
-/** Adds a comment on lines of code, or replaces the one with the same id. */
+/** Adds a comment on lines of code, or replaces the one with the same id (which then counts as unsent). */
 export function putLineComment(answers: ReviewAnswers, comment: LineComment): ReviewAnswers {
   const index = answers.lineComments.findIndex((c) => c.id === comment.id);
   const lineComments = index < 0 ? [...answers.lineComments, comment] : answers.lineComments.with(index, comment);

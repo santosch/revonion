@@ -1,6 +1,6 @@
 import type { FileChange, Hunk } from "@onion-review/schema";
 import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch } from "../model/diff";
 import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
 import { languageFor } from "../model/language";
@@ -79,11 +79,14 @@ export function FileDiff({
           ...(revealable &&
             hidden !== null && {
               icon: <Icon className="or:size-3.5" aria-hidden />,
+              // A transition keeps the highlighted code in place while the new lines are highlighted.
               onClick: () =>
-                setRevealed((all) => ({
-                  ...all,
-                  [gap.id]: revealMore(gap, hidden, all[gap.id] ?? { top: 0, bottom: 0 }),
-                })),
+                startTransition(() =>
+                  setRevealed((all) => ({
+                    ...all,
+                    [gap.id]: revealMore(gap, hidden, all[gap.id] ?? { top: 0, bottom: 0 }),
+                  }))
+                ),
             }),
         });
       }

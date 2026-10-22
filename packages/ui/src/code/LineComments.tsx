@@ -1,6 +1,6 @@
 import type { LineComment } from "@onion-review/schema";
 import { Pencil, Trash2 } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import { bodyParts, suggestionBlock, type Side } from "../model/line-comments";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
@@ -104,7 +104,9 @@ export function LineCommentForm({
   startLine,
   endLine,
   original,
-  initial = "",
+  body,
+  editing,
+  onChange,
   onSave,
   onCancel,
 }: {
@@ -112,11 +114,13 @@ export function LineCommentForm({
   startLine: number;
   endLine: number;
   original: string[] | undefined;
-  initial?: string;
-  onSave: (body: string) => void;
+  body: string;
+  /** Changing a saved comment rather than writing a new one. */
+  editing: boolean;
+  onChange: (body: string) => void;
+  onSave: () => void;
   onCancel: () => void;
 }) {
-  const [body, setBody] = useState(initial);
   const field = useRef<HTMLTextAreaElement>(null);
 
   const suggest = () => {
@@ -125,7 +129,7 @@ export function LineCommentForm({
     const at = element?.selectionStart ?? body.length;
     const before = body.slice(0, at);
     const next = `${before}${before && !before.endsWith("\n") ? "\n" : ""}${block}\n${body.slice(at)}`;
-    setBody(next);
+    onChange(next);
     requestAnimationFrame(() => {
       element?.focus();
       // Put the cursor on the first suggested line, ready to change it.
@@ -135,7 +139,7 @@ export function LineCommentForm({
   };
 
   const save = () => {
-    if (body.trim()) onSave(body);
+    if (body.trim()) onSave();
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -158,7 +162,7 @@ export function LineCommentForm({
       }}
     >
       <div className="or:flex or:items-center or:gap-3 or:text-xs or:text-muted">
-        <span className="or:font-medium or:text-fg">{initial ? "Edit comment" : "New comment"}</span>
+        <span className="or:font-medium or:text-fg">{editing ? "Edit comment" : "New comment"}</span>
         <span>{lineLabel(side, startLine, endLine)}</span>
         {side === "new" && original && (
           <button
@@ -176,7 +180,7 @@ export function LineCommentForm({
         autoFocus
         rows={3}
         value={body}
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Markdown. Ctrl+Enter saves, Escape cancels."
         className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:font-sans or:text-[13.5px] or:leading-relaxed or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
@@ -186,7 +190,7 @@ export function LineCommentForm({
           Cancel
         </Button>
         <Button variant="primary" size="sm" type="submit" disabled={!body.trim()} shortcut="Ctrl+Enter">
-          {initial ? "Save" : "Comment"}
+          {editing ? "Save" : "Comment"}
         </Button>
       </div>
     </form>

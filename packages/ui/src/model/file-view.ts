@@ -58,7 +58,8 @@ export function fileSegments(file: FileChange, shownHunkIds?: ReadonlySet<string
     nextNew = start + hunk.newLines;
     previous = hunk;
   }
-  if (previous && file.status !== "deleted" && (total === null || total >= nextNew)) {
+  // A new or deleted file is all hunk: nothing follows it.
+  if (previous && file.status !== "deleted" && file.status !== "added" && (total === null || total >= nextNew)) {
     const nextOld = firstOld(previous) + previous.oldLines;
     segments.push({
       kind: "gap",
@@ -78,10 +79,22 @@ export function canReveal(file: FileChange): boolean {
   return file.headContent !== undefined;
 }
 
+const headLines = new WeakMap<FileChange, string[]>();
+
+/** The new file's lines, split once per file. */
+function linesOf(file: FileChange & { headContent: string }): string[] {
+  let lines = headLines.get(file);
+  if (!lines) {
+    lines = file.headContent.split("\n");
+    headLines.set(file, lines);
+  }
+  return lines;
+}
+
 /** The unchanged lines `from`..`to` of a gap, numbered on both sides. */
 export function gapLines(file: FileChange, gap: Gap, from: number, to: number): CodeLine[] {
   if (file.headContent === undefined) return [];
-  const text = file.headContent.split("\n");
+  const text = linesOf({ ...file, headContent: file.headContent });
   const lines: CodeLine[] = [];
   for (let no = Math.max(from, gap.from); no <= Math.min(to, gap.to ?? to); no++) {
     lines.push({ kind: "ctx", oldNo: no + gap.oldOffset, newNo: no, text: text[no - 1] ?? "" });

@@ -57,21 +57,43 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
   });
   const [diffMode, setDiffModeState] = useState<DiffMode>(loadDiffMode);
   const [helpOpen, setHelpOpen] = useState(false);
-  // Set once the reviewer changed something; from then on, a late load must not overwrite it.
+  // Saved answers load once. Changes made before they arrive are replayed on top of them; nothing
+  // is saved until the load settled, and never over answers that failed to load.
+  const load = useRef<"pending" | "done" | "failed">("pending");
+  const early = useRef<((answers: ReviewAnswers) => ReviewAnswers)[]>([]);
   const changed = useRef(false);
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
-    void store.load().then((loaded) => {
-      if (!cancelled && !changed.current && loaded && answersMatchBundle(loaded, bundle)) setAnswers(loaded);
-    });
+    store.load().then(
+      (loaded) => {
+        if (cancelled) return;
+        load.current = "done";
+        if (loaded && answersMatchBundle(loaded, bundle)) {
+          setAnswers(early.current.reduce((doc, change) => change(doc), loaded));
+        } else if (early.current.length > 0) {
+          setAnswers((doc) => ({ ...doc })); // nothing to load: save what's there
+        }
+        early.current = [];
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        load.current = "failed";
+        console.error("onion-review: couldn't load the saved answers; changes won't be saved over them", error);
+      }
+    );
     return () => {
       cancelled = true;
     };
   }, [store, bundle]);
 
   useEffect(() => {
-    if (changed.current) void store.save(answers);
+    if (!changed.current || load.current !== "done") return;
+    // One save at a time, in order, so a slow save can't land after a newer one.
+    saving.current = saving.current
+      .then(() => store.save(answers))
+      .catch((error: unknown) => console.error("onion-review: couldn't save the answers", error));
   }, [store, answers]);
 
   const step = path[Math.min(position.index, path.length - 1)]!;
@@ -82,6 +104,7 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
 
   const update = (change: (current: ReviewAnswers) => ReviewAnswers) => {
     changed.current = true;
+    if (load.current === "pending") early.current.push(change);
     setAnswers(change);
   };
 
@@ -103,7 +126,9 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
 
     go,
     next: () => {
-      if (step.kind === "checkpoint" && layerStatus(answers, step.layer)?.state !== "stopped") {
+      if (step.kind === "checkpoint") {
+        // A stopped review goes straight to the summary; passing a checkpoint finishes its layer.
+        if (layerStatus(answers, step.layer)?.state === "stopped") return goToLayer("summary");
         update((a) => setLayerStatus(a, step.layer, "done", new Date()));
       }
       go(position.index + 1);
@@ -148,47 +173,59 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
     remove: (id) => update((a) => removeLineComment(a, id)),
   };
 
-  const onShortcut = (action: ShortcutAction) => {
-    // While a dialog is open, its own keys apply (Escape closes it); the review's don't.
+  /** Carries out a shortcut; false when it doesn't apply here, so the key does what it normally does. */
+  const onShortcut = (action: ShortcutAction): boolean => {
+    // While a dialog is open, its own keys apply (Escape closes it, arrows scroll); the review's don't.
     if (helpOpen) {
-      if (action.type === "help") setHelpOpen(false);
-      return;
+      if (action.type !== "help") return false;
+      setHelpOpen(false);
+      return true;
     }
-    if (root.current?.querySelector("dialog[open]")) return;
+    if (root.current?.querySelector("dialog[open]")) return false;
     const { decision } = value;
     switch (action.type) {
       case "next":
-        return value.next();
+        value.next();
+        return true;
       case "previous":
-        return value.previous();
+        value.previous();
+        return true;
       case "choose": {
         const option = decision?.options[action.option];
-        if (!decision || !option) return;
+        if (!decision || !option) return false;
         const selected = findAnswer(answers, decision.id)?.optionId === option.id;
-        return value.answer(decision.id, { optionId: selected ? undefined : option.id });
+        value.answer(decision.id, { optionId: selected ? undefined : option.id });
+        return true;
       }
-      case "comment":
-        return root.current?.querySelector<HTMLTextAreaElement>("[data-current-decision] textarea")?.focus();
+      case "comment": {
+        const field = root.current?.querySelector<HTMLTextAreaElement>("[data-current-decision] textarea");
+        field?.focus();
+        return Boolean(field);
+      }
       case "leave-field":
-        return (document.activeElement as HTMLElement | null)?.blur();
+        (document.activeElement as HTMLElement | null)?.blur();
+        return true;
       case "reviewed":
       case "skimmed": {
         const groupId = groupOf(step);
-        if (!groupId || layerOf(step) !== "details") return;
+        if (!groupId || layerOf(step) !== "details") return false;
         value.visit(groupId, action.type);
-        return go(position.index + 1);
+        go(position.index + 1);
+        return true;
       }
       case "toggle-diff":
-        return value.setDiffMode(diffMode === "split" ? "unified" : "split");
+        value.setDiffMode(diffMode === "split" ? "unified" : "split");
+        return true;
       case "previous-layer":
       case "next-layer": {
         const current = LAYER_ORDER.indexOf(layerOf(step) ?? "summary");
         const target = LAYER_ORDER[current + (action.type === "next-layer" ? 1 : -1)];
         if (target) goToLayer(target);
-        return;
+        return Boolean(target);
       }
       case "help":
-        return setHelpOpen(true);
+        setHelpOpen(true);
+        return true;
     }
   };
 

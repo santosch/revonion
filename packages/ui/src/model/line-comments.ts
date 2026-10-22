@@ -1,5 +1,5 @@
 import type { CodeSnippet, LineComment } from "@onion-review/schema";
-import { parsePatch, snippetLines } from "./diff";
+import { parsePatch, snippetLines, type CodeLine } from "./diff";
 import type { ReviewModel } from "./review-model";
 
 // Comments on lines of code, as on GitHub: on one side of a file (the old or the new code), on one
@@ -16,6 +16,55 @@ export interface LineRange {
 
 const covers = (range: LineRange, no: number | undefined) =>
   no !== undefined && no >= range.startLine && no <= range.endLine;
+
+/** Where a line is shown: a half of a side-by-side row, a unified diff, or plain code from one side. */
+export type LineSlot = "left" | "right" | "unified" | { plain: Side };
+
+export interface LinePlace {
+  side: Side;
+  no: number;
+}
+
+/**
+ * Where a line stands for comments: its side of the file and its number there. The first place is
+ * where a new comment on the line goes; an unchanged line in a unified diff also stands for its
+ * old side, so comments made there in side-by-side view still show.
+ */
+export function linePlaces(slot: LineSlot, line: CodeLine): LinePlace[] {
+  const old = line.oldNo === undefined ? [] : [{ side: "old" as const, no: line.oldNo }];
+  const now = line.newNo === undefined ? [] : [{ side: "new" as const, no: line.newNo }];
+  if (slot === "left") return line.kind === "add" ? [] : old;
+  if (slot === "right") return line.kind === "del" ? [] : now;
+  if (slot === "unified") return line.kind === "del" ? old : line.kind === "add" ? now : [...now, ...old];
+  return line.newNo === undefined ? [] : [{ side: slot.plain, no: line.newNo }];
+}
+
+/**
+ * The text of lines `start`..`end` on one side, from the lines a view shows (`plain`: the side
+ * plain code comes from), or undefined unless all of them are there.
+ */
+export function rangeLines(
+  lines: CodeLine[],
+  plain: Side | undefined,
+  side: Side,
+  start: number,
+  end: number
+): string[] | undefined {
+  const slot: LineSlot = plain ? { plain } : side === "old" ? "left" : "right";
+  const text = new Map<number, string>();
+  for (const line of lines) {
+    for (const place of linePlaces(slot, line)) {
+      if (place.side === side && place.no >= start && place.no <= end) text.set(place.no, line.text);
+    }
+  }
+  const result: string[] = [];
+  for (let no = start; no <= end; no++) {
+    const line = text.get(no);
+    if (line === undefined) return undefined;
+    result.push(line);
+  }
+  return result;
+}
 
 /** Every snippet of code in the bundle that isn't part of the diff. */
 function snippets(model: ReviewModel): CodeSnippet[] {

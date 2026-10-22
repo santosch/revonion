@@ -38,7 +38,10 @@ export function localStorageAnswerStore(key: string): AnswerStore {
         const raw = globalThis.localStorage?.getItem(key);
         if (!raw) return null;
         const parsed = parseAnswers(JSON.parse(raw));
-        return parsed.ok ? parsed.value : null;
+        if (parsed.ok) return parsed.value;
+        // Answers this version can't read are kept aside, not overwritten by the next save.
+        globalThis.localStorage?.setItem(`${key}:unreadable`, raw);
+        return null;
       } catch {
         return fallback.load();
       }

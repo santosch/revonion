@@ -1,14 +1,21 @@
 import { Plus } from "lucide-react";
-import { Fragment, Suspense, use, type CSSProperties, type ReactNode } from "react";
+import { Fragment, Suspense, use, useMemo, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { tokenize, tokenizeDiff, type FileSources, type Token } from "../highlight/highlighter";
-import { codeWidth, toSplitRows, type CodeLine } from "../model/diff";
+import { codeWidth, lineKey, toSplitRows, type CodeLine } from "../model/diff";
 import type { Language } from "../model/language";
-import type { Side } from "../model/line-comments";
+import { linePlaces, rangeLines, type LinePlace, type LineSlot, type Side } from "../model/line-comments";
 import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
 import type { DiffItem } from "./items";
 import { LineCommentForm, LineCommentView } from "./LineComments";
-import { LINE_NUMBER, LINE_SIDE, targetRange, useLineCommenting, type LineCommenting } from "./useLineCommenting";
+import {
+  LINE_NUMBER,
+  LINE_SIDE,
+  LINE_VIEW,
+  targetRange,
+  useLineCommenting,
+  type LineCommenting,
+} from "./useLineCommenting";
 import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
 
 // Code is laid out as one grid: every row shares the same columns, so the two halves of a
@@ -152,63 +159,50 @@ function FullRow({ row }: { row: Extract<DiffItem, { kind: "row" }> }) {
   );
 }
 
-/** Where a line sits for comments: its side of the file, and its number there. */
-function placeOf(
-  mode: CodeViewMode,
-  line: CodeLine,
-  half: "left" | "right" | undefined,
-  plainSide: Side
-): { side: Side; no: number | undefined } {
-  if (mode === "split") return half === "left" ? { side: "old", no: line.oldNo } : { side: "new", no: line.newNo };
-  if (mode === "plain") return { side: plainSide, no: line.newNo };
-  return line.kind === "del" ? { side: "old", no: line.oldNo } : { side: "new", no: line.newNo };
-}
-
-/** The text of lines `start`..`end` on one side, if the view shows all of them. */
-function linesOn(items: DiffItem[], mode: CodeViewMode, plainSide: Side, side: Side, start: number, end: number) {
-  const text = new Map<number, string>();
-  for (const item of items) {
-    if (item.kind !== "line") continue;
-    const { line } = item;
-    const no =
-      mode === "plain"
-        ? side === plainSide
-          ? line.newNo
-          : undefined
-        : side === "new"
-          ? line.kind === "del"
-            ? undefined
-            : line.newNo
-          : line.kind === "add"
-            ? undefined
-            : line.oldNo;
-    if (no !== undefined && no >= start && no <= end) text.set(no, line.text);
-  }
-  const lines: string[] = [];
-  for (let no = start; no <= end; no++) {
-    const line = text.get(no);
-    if (line === undefined) return undefined;
-    lines.push(line);
-  }
-  return lines;
-}
-
 /** The "+" beside a line number: press to comment on the line, drag to cover more lines. */
-function AddComment({ side, no, commenting }: { side: Side; no: number; commenting: LineCommenting }) {
+function AddComment({
+  side,
+  no,
+  plain,
+  first,
+  commenting,
+}: {
+  side: Side;
+  no: number;
+  plain: boolean;
+  /** The view's entry for the keyboard: Tab reaches the first line, arrow keys the others. */
+  first: boolean;
+  commenting: LineCommenting;
+}) {
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const all = [
+      ...(event.currentTarget
+        .closest("[data-comment-grid]")
+        ?.querySelectorAll<HTMLButtonElement>(`[data-add-comment="${side}"]`) ?? []),
+    ];
+    all[all.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+  };
   return (
     <button
       type="button"
-      aria-label={`Comment on line ${no}`}
+      data-add-comment={side}
+      // Arrow keys move between lines here, so the review's shortcuts stay out.
+      data-own-keys
+      tabIndex={first ? 0 : -1}
+      aria-label={`Comment on ${plain ? "" : `${side} `}line ${no}`}
       title="Comment on this line (drag for more lines, Shift+click to extend)"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
         commenting.start(side, no, { drag: !event.shiftKey, extend: event.shiftKey });
       }}
-      // Pointer presses are handled above; this is the keyboard's way in.
+      // Pointer presses are handled above; this is the keyboard's way in (Shift extends).
       onClick={(event) => {
-        if (event.detail === 0) commenting.start(side, no, { drag: false, extend: false });
+        if (event.detail === 0) commenting.start(side, no, { drag: false, extend: event.shiftKey });
       }}
+      onKeyDown={onKeyDown}
       className="or:absolute or:top-0 or:right-0 or:z-[5] or:flex or:size-5 or:translate-x-1/2 or:cursor-pointer or:items-center or:justify-center or:rounded or:bg-accent or:text-on-accent or:opacity-0 or:transition-opacity or:group-hover/line:opacity-100 or:focus-visible:opacity-100"
     >
       <Plus className="or:size-3.5" aria-hidden />
@@ -258,72 +252,102 @@ interface RowsProps {
 
 function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: RowsProps) {
   const layout = LAYOUT[mode];
+  const lines = items.flatMap((item) => (item.kind === "line" ? [item.line] : []));
+  const plain = mode === "plain" ? plainSide : undefined;
   const target = commenting?.target;
   const range = target ? targetRange(target) : undefined;
-  const isPicked = (side: Side, no: number | undefined) =>
-    Boolean(
-      target && range && no !== undefined && target.side === side && no >= range.startLine && no <= range.endLine
+  const isPicked = (places: LinePlace[]) =>
+    places.some(
+      ({ side, no }) => target && range && target.side === side && no >= range.startLine && no <= range.endLine
     );
   const codeColumn = (side: Side) => (mode === "split" ? layout.code[side === "old" ? 0 : 1]! : layout.code[0]!);
+  const slot: LineSlot = plain ? { plain } : "unified";
+  // The first line's "+" is the one Tab reaches.
+  const head = lines[0];
+  const headPlace = head && linePlaces(mode === "split" ? (head.kind === "add" ? "right" : "left") : slot, head)[0];
+  const entry = head && headPlace ? `${lineKey(head)}:${headPlace.side}` : undefined;
 
-  /** The comments (and the form being written) under the line `no` on one side. */
-  const commentRows = (side: Side, no: number | undefined) => {
-    if (!commenting || no === undefined) return null;
-    const column = codeColumn(side);
-    const form = (startLine: number, endLine: number, initial?: string) => (
-      <LineCommentForm
-        side={side}
-        startLine={startLine}
-        endLine={endLine}
-        original={linesOn(items, mode, plainSide, side, startLine, endLine)}
-        {...(initial !== undefined && { initial })}
-        onSave={commenting.save}
-        onCancel={commenting.cancel}
-      />
-    );
-    const ending = commenting.comments.filter((c) => c.side === side && c.endLine === no);
-    const rows = ending.map((comment) => (
-      <CommentRow key={comment.id} column={column}>
-        {target?.editing === comment.id ? (
-          form(comment.startLine, comment.endLine, comment.body)
-        ) : (
-          <LineCommentView
-            comment={comment}
-            original={linesOn(items, mode, plainSide, side, comment.startLine, comment.endLine)}
-            onEdit={() => commenting.edit(comment)}
-            onDelete={() => commenting.remove(comment.id)}
-          />
-        )}
-      </CommentRow>
-    ));
-    if (
-      target &&
-      range &&
-      target.phase === "writing" &&
-      !target.editing &&
-      target.side === side &&
-      range.endLine === no
-    ) {
-      rows.push(
-        <CommentRow key="new-comment" column={column}>
-          {form(range.startLine, range.endLine)}
-        </CommentRow>
+  /** The comments (and the form being written) under a line, on the sides it stands for. */
+  const commentRows = (places: LinePlace[]) => {
+    if (!commenting) return null;
+    return places.flatMap(({ side, no }) => {
+      const column = codeColumn(side);
+      const form = (startLine: number, endLine: number, editing: boolean) => (
+        <LineCommentForm
+          side={side}
+          startLine={startLine}
+          endLine={endLine}
+          original={rangeLines(lines, plain, side, startLine, endLine)}
+          body={target?.body ?? ""}
+          editing={editing}
+          onChange={commenting.write}
+          onSave={commenting.save}
+          onCancel={commenting.cancel}
+        />
       );
-    }
-    return rows;
+      const rows = commenting.comments
+        .filter((c) => c.side === side && c.endLine === no)
+        .map((comment) => (
+          <CommentRow key={comment.id} column={column}>
+            {target?.editing === comment.id ? (
+              form(comment.startLine, comment.endLine, true)
+            ) : (
+              <LineCommentView
+                comment={comment}
+                original={rangeLines(lines, plain, side, comment.startLine, comment.endLine)}
+                onEdit={() => commenting.edit(comment)}
+                onDelete={() => commenting.remove(comment.id)}
+              />
+            )}
+          </CommentRow>
+        ));
+      if (
+        target &&
+        range &&
+        target.phase === "writing" &&
+        !target.editing &&
+        target.side === side &&
+        range.endLine === no
+      ) {
+        rows.push(
+          <CommentRow key="new-comment" column={column}>
+            {form(range.startLine, range.endLine, false)}
+          </CommentRow>
+        );
+      }
+      return rows;
+    });
   };
 
   /** The cells of one line (or one half of a split row), with what commenting needs. */
-  const lineCells = (line: CodeLine, index: number, half?: "left" | "right") => {
-    const { side, no } = placeOf(mode, line, half, plainSide);
-    const picked = isPicked(side, no);
-    const gutter = commenting && no !== undefined ? <AddComment side={side} no={no} commenting={commenting} /> : null;
-    const code = <CodeCell line={line} tokens={tokens?.[index]} picked={picked} />;
+  const lineCells = (line: CodeLine, index: number, places: LinePlace[], half?: "left" | "right") => {
+    const place = places[0];
+    const picked = isPicked(places);
+    const gutter =
+      commenting && place ? (
+        <AddComment
+          side={place.side}
+          no={place.no}
+          plain={mode === "plain"}
+          first={`${lineKey(line)}:${place.side}` === entry}
+          commenting={commenting}
+        />
+      ) : null;
     return (
-      <div className="or:group/line or:contents" {...(no !== undefined && { [LINE_SIDE]: side, [LINE_NUMBER]: no })}>
+      <div
+        className="or:group/line or:contents"
+        {...(commenting && place && { [LINE_VIEW]: commenting.view, [LINE_SIDE]: place.side, [LINE_NUMBER]: place.no })}
+      >
         {mode === "split" ? (
           <>
-            <NumberCell line={line} value={no} first divider={half === "right"} picked={picked} gutter={gutter} />
+            <NumberCell
+              line={line}
+              value={half === "left" ? line.oldNo : line.newNo}
+              first
+              divider={half === "right"}
+              picked={picked}
+              gutter={gutter}
+            />
             <SignCell line={line} picked={picked} />
           </>
         ) : mode === "unified" ? (
@@ -335,36 +359,37 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
         ) : (
           <NumberCell line={line} value={line.newNo} first picked={picked} gutter={gutter} />
         )}
-        {code}
+        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} />
       </div>
     );
   };
 
   return (
-    <div className="or:grid or:w-full" style={{ gridTemplateColumns: layout.columns }}>
+    <div data-comment-grid className="or:grid or:w-full" style={{ gridTemplateColumns: layout.columns }}>
       {runs(items).map((run) => {
         if (run.kind === "row") return <FullRow key={run.key} row={run} />;
         if (mode === "split") {
-          const lines = run.lines.map((l) => l.line);
-          return toSplitRows(lines).map((row) => {
+          return toSplitRows(run.lines.map((l) => l.line)).map((row) => {
             const left = row.left === undefined ? undefined : run.lines[row.left];
             const right = row.right === undefined ? undefined : run.lines[row.right];
+            const leftPlaces = left ? linePlaces("left", left.line) : [];
+            const rightPlaces = right ? linePlaces("right", right.line) : [];
             return (
-              <Fragment key={`${left?.index ?? ""}/${right?.index ?? ""}`}>
-                {left ? lineCells(left.line, left.index, "left") : <EmptyHalf divider={false} />}
-                {right ? lineCells(right.line, right.index, "right") : <EmptyHalf divider />}
-                {left && commentRows("old", left.line.oldNo)}
-                {right && commentRows("new", right.line.newNo)}
+              <Fragment key={`${left ? lineKey(left.line) : ""}/${right ? lineKey(right.line) : ""}`}>
+                {left ? lineCells(left.line, left.index, leftPlaces, "left") : <EmptyHalf divider={false} />}
+                {right ? lineCells(right.line, right.index, rightPlaces, "right") : <EmptyHalf divider />}
+                {commentRows(leftPlaces)}
+                {commentRows(rightPlaces)}
               </Fragment>
             );
           });
         }
         return run.lines.map(({ line, index }) => {
-          const { side, no } = placeOf(mode, line, undefined, plainSide);
+          const places = linePlaces(slot, line);
           return (
-            <Fragment key={index}>
-              {lineCells(line, index)}
-              {commentRows(side, no)}
+            <Fragment key={lineKey(line)}>
+              {lineCells(line, index, places)}
+              {commentRows(places)}
             </Fragment>
           );
         });
@@ -422,8 +447,8 @@ export function DiffView({
 }) {
   const scroll = useLinkedScroll();
   const commenting = useLineCommenting(commentPath);
-  const lines = items.flatMap((item) => (item.kind === "line" ? [item.line] : []));
-  const width = codeWidth(lines);
+  const lines = useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items]);
+  const width = useMemo(() => codeWidth(lines), [lines]);
   const shown: CodeViewMode = mode === "split" && isOneSided(lines) ? "unified" : mode;
   const rows = { items, mode: shown, width, scroll, commenting, plainSide };
   return (

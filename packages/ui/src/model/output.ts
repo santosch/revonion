@@ -47,10 +47,17 @@ export function needsComment(question: Question, answer: Answer | undefined): bo
   return Boolean(answer?.comment?.trim()) || option?.outcome === "change";
 }
 
+/** Rendered files (Markdown) only take line anchors in their source view. */
+const RENDERED = /\.(md|mdx|markdown)$/i;
+
 function codeQuote(model: ReviewModel, range: LineRange, code: string, language: string | null): CodeQuote {
   const { owner, repo, baseSha, headSha } = model.bundle.pr;
   const sha = range.side === "old" ? baseSha : headSha;
+  // The old side of a moved file lives at its old path.
+  const file = model.bundle.files.find((f) => f.path === range.path);
+  const path = range.side === "old" ? (file?.previousPath ?? range.path) : range.path;
   const lines = range.startLine === range.endLine ? `L${range.startLine}` : `L${range.startLine}-L${range.endLine}`;
+  const plain = RENDERED.test(path) ? "?plain=1" : "";
   return {
     path: range.path,
     side: range.side,
@@ -58,7 +65,7 @@ function codeQuote(model: ReviewModel, range: LineRange, code: string, language:
     endLine: range.endLine,
     code,
     language,
-    url: `https://github.com/${owner}/${repo}/blob/${sha}/${range.path.split("/").map(encodeURIComponent).join("/")}#${lines}`,
+    url: `https://github.com/${owner}/${repo}/blob/${sha}/${path.split("/").map(encodeURIComponent).join("/")}${plain}#${lines}`,
     inDiff: inDiff(model, range),
   };
 }
@@ -75,12 +82,14 @@ function anchorQuote(model: ReviewModel, anchor: Anchor): CodeQuote | undefined 
     const code = linesInRange(snippetLines(anchor.snippet), { ...anchor, side: "new" })
       .map((l) => l.text)
       .join("\n");
-    return {
-      ...codeQuote(model, anchor, code, languageFor(anchor.snippet.path, anchor.snippet.language)),
-      inDiff: false,
-    };
+    // A snippet's lines are numbered in the version it comes from.
+    const side = anchor.snippet.ref === "base" ? "old" : "new";
+    const language = languageFor(anchor.snippet.path, anchor.snippet.language);
+    return { ...codeQuote(model, { ...anchor, side }, code, language), inDiff: false };
   }
-  return undefined;
+  // An anchor with only a path and lines: its code from wherever the review has it.
+  const file = model.bundle.files.find((f) => f.path === anchor.path);
+  return codeQuote(model, anchor, rangeText(model, anchor) ?? "", languageFor(anchor.path, file?.language));
 }
 
 function bodyFor(question: Question, answer: Answer): string {
@@ -187,10 +196,15 @@ export function draftToGitHubReview(model: ReviewModel, draft: ReviewDraft) {
   ]
     .filter(Boolean)
     .join("\n\n---\n\n");
+  // GitHub needs a body for a review that comments.
+  const fallback =
+    inline.length > 0
+      ? `${inline.length} comment${inline.length === 1 ? "" : "s"} on the code.`
+      : "Looks good to me: nothing to change.";
   return {
     commit_id: model.bundle.pr.headSha,
     event: "COMMENT" as const,
-    body,
+    body: body || fallback,
     comments: inline.map((c) => {
       const quote = c.quote!;
       const side = quote.side === "old" ? ("LEFT" as const) : ("RIGHT" as const);
