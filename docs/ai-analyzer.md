@@ -1,6 +1,6 @@
 # AI analyzer: design proposal
 
-> Status: **proposal for discussion**, nothing implemented yet. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: **design agreed, not implemented yet** (one point to confirm, see the end). It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
@@ -14,7 +14,7 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 ## Principles
 
 1. **Grounded, not generated.** The model points at code (path and line range); the engine checks that the range exists and copies the code itself. A claim whose anchor doesn't resolve is dropped. The model never writes code into the bundle, so it can't make up a "typical" snippet.
-2. **Few questions, ranked.** A hard budget per layer (proposal: 3 / 5 / 8). The editor pass cuts by priority. Noise is the enemy.
+2. **As many questions as the PR needs, no more.** There's no fixed number per layer: PRs differ in size, and skipping half of what matters helps no one. Zero questions is a valid outcome. Noise is still the enemy: the edit pass merges duplicates and drops questions that don't need a human, but never cuts by count.
 3. **Neutral framing.** Context states facts and both sides. "Is this fine?" isn't a question; options are concrete ("Add an idempotency key" / "Provider deduplicates").
 4. **Deterministic first.** Anything git or GitHub can answer is already a fact in the input; the model doesn't redo it.
 5. **Cheap rounds.** Unchanged groups (same `contentHash`) reuse last round's analysis without any call.
@@ -43,7 +43,7 @@ The only place the model explores the repository. Per group it answers:
 - What does the evidence (tests, CI) actually prove, and what not (blind spots)?
 - An outline of the group's structure (layer 2), and whether it is actually `routine`.
 
-Tools (read-only, executed by the engine without a shell, confined to the repository root):
+Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob` (the engine passes each changed file's recent history as a fact); on the API runtime these, executed by the engine without a shell, confined to the repository root:
 
 | Tool | What it does | Limits |
 |---|---|---|
@@ -56,21 +56,44 @@ A group gets at most ~20 tool calls (a task budget), then must answer. The answe
 
 ### 3 · Edit (one call, no tools)
 
-All candidate questions across groups: dedupe (same issue found from two groups), enforce the per-layer budget by priority, check neutral framing and concrete options, write the architecture and details explanations and blind spots. Deterministic checks first (anchor validation, budget), the model only for wording and ranking.
+All candidate questions across groups: dedupe (same issue found from two groups), drop what doesn't need a human, order by importance, check neutral framing and concrete options, write the architecture and details explanations and blind spots. Deterministic checks first (anchor validation), the model only for wording and ordering.
 
 ### 4 · Feedback checks (round ≥ 2)
 
 Per review thread from GitHub (the engine fetches threads and the code they were about, then and now): verdict `addressed / partially-addressed / not-addressed / addressed-differently / unclear` with an explanation. Small and independent, so cheap and parallel.
 
-## Using the Claude API
+## Where the model runs
 
-- **SDK:** `@anthropic-ai/sdk` (MIT). Our own tool loop, since we only need four read-only tools and full control over limits, rather than the Claude Agent SDK (Commercial Terms, which sit badly with AGPL, see ARCHITECTURE.md §8).
-- **Model:** `claude-opus-5-5` by default (thinking is always on; depth via `output_config.effort`, whose default is `medium` on this model). Proposal: `high` for investigate, `medium` for map and edit. Model and effort configurable per pass, so cheaper setups are a config change.
-- **JSON out:** structured outputs (`output_config.format` with a schema), not forced tool calls. On Opus 5.5 forced `tool_choice` returns a 400, and structured outputs are the documented way to get JSON back.
-- **Streaming** with `finalMessage()` for long turns; handle `stop_reason` `refusal` and `max_tokens` before reading content. Server-side refusal fallbacks (`fallbacks: "default"`) on by default.
-- **Prompt caching:** one stable prefix (system prompt, tool definitions, then the PR context: description, file list, diff) shared by every call of a round. The map pass writes the cache; the parallel investigations read it at a tenth of the price. Group-specific instructions go after the cache breakpoint. Verify with `usage.cache_read_input_tokens`.
-- **Token counting** (`messages.countTokens`) before a run to show the expected cost, and to refuse PRs whose diff doesn't fit sensibly (we can then fall back to per-group context).
-- **Credentials:** standard SDK resolution (`ANTHROPIC_API_KEY`, or an `ant auth login` profile); in CI a secret.
+The same analyzer (passes, prompts, schemas, anchor checks) runs on two **runtimes**, chosen per run:
+
+| Runtime | How it reaches Claude | Billed to | For |
+|---|---|---|---|
+| **Claude Code** (first) | Runs the user's own installed, unmodified `claude` CLI headless (`claude -p`) as a subprocess | Whatever that Claude Code is signed in with: the user's **subscription**, or an API key | Local runs, the standalone app, weltmaschine (all on the user's machine); CI with an API key |
+| **API** | Our own tool loop on `@anthropic-ai/sdk` (Apache-2.0) | An API key | Setups without Claude Code |
+
+Both work locally, in the standalone app, inside weltmaschine and as a CI step.
+
+### Claude Code runtime
+
+- `claude -p --output-format json --json-schema <schema>`: the validated result comes back as `structured_output`; the run's `total_cost_usd`, `usage` and `modelUsage` come with it.
+- **Read-only:** `--tools "Read,Grep,Glob"` (Grep and Glob named explicitly), `--permission-mode dontAsk`, run in the checkout. No shell, no edits.
+- **The checkout is untrusted** (it's someone's PR): its `.claude/settings.json` hooks and `.mcp.json` must not run. MCP: `--strict-mcp-config` with an empty config. Hooks: switched off through the settings we pass; `--bare` would do both but also ignores the subscription login, so it's only for API-key runs. A test with a hostile `.claude/` in the fixture repository proves nothing from it runs.
+- **Credentials:** onion-review never reads, stores or passes on Claude credentials and has no login of its own; Claude Code signs itself in. With `ANTHROPIC_API_KEY` set, `claude -p` uses the key, so subscription runs need it unset. In CI an API key secret (or the official `anthropics/claude-code-action`); Anthropic's docs recommend API keys over a personal subscription token for shared CI.
+- Licensing: the CLI isn't a dependency of onion-review (not bundled, not linked); each user installs Claude Code and accepts its terms. The Claude Agent SDK is proprietary and therefore not used.
+
+### API runtime
+
+- **SDK:** `@anthropic-ai/sdk` (Apache-2.0), our own tool loop with the four read-only tools above.
+- **JSON out:** structured outputs (`output_config.format` with a schema), not forced tool calls.
+- **Streaming** with `finalMessage()` for long turns; handle `stop_reason` `refusal` and `max_tokens` before reading content.
+- **Prompt caching:** one stable prefix (system prompt, tool definitions, then the PR context) shared by every call of a round; group-specific instructions after the cache breakpoint. Verify with `usage.cache_read_input_tokens`.
+- **Credentials:** standard SDK resolution (`ANTHROPIC_API_KEY`); in CI a secret.
+
+### Both runtimes
+
+- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map and edit.
+- **Cost recorded per run:** model, tokens and cost of every pass go into the round's state, so real runs answer the cost question. Claude Code's `total_cost_usd` is an estimate from a price table, not the bill (and may mean little on a subscription); the API runtime computes it from `usage`.
+- **Cost target** for a first run: up to about **$5 per 1,000 changed lines**. A run shows its estimate before it starts and can be capped (`--max-budget-usd` on Claude Code).
 
 ## Rough cost (to be measured, not promised)
 
@@ -84,25 +107,25 @@ A PR with ~1,500 changed lines: the diff is ~20k tokens, the shared prefix ~25k.
 | **Round 1** | | **~$2.50** |
 | Later rounds | only changed groups + feedback checks | typically well under $1 |
 
-Sonnet 5.5 costs half that per token. Whether it's good enough is a measurement question. Every number here gets replaced by real `usage` data in the first runs.
+Sonnet 5.5 costs half that per token. Whether it's good enough is a measurement question. Every number here gets replaced by the recorded cost of real runs.
 
 ## Quality: how we know it's good
 
 Following the Anthropic article: **incidents become evals.** Start with ~10 real PRs where we know what a reviewer should have asked (reverted PRs, bugs found later, review comments that mattered). For each: does the review ask the known question, how many questions in total (noise), are the anchors right, is the framing neutral. Graded by hand at first; every prompt change gets measured against this set.
 
-## Decisions needed
+## Decisions
 
-1. **Own tool loop on the MIT SDK** (recommended) **or the Claude Agent SDK?**
-2. **Sending code to the Anthropic API:** fine for the repositories you want to review? This needs a clear answer before the first run on company code.
-3. **Cost per review:** what's acceptable? This decides model and effort defaults.
-4. **Question budget per layer:** 3 / 5 / 8 as a start?
-5. **Where the AI runs:** locally with your key, in CI with a secret, or both (both work with the same code).
+- **Code may be sent to Anthropic** for the repositories under review.
+- **Runtimes:** Claude Code first (subscription or API key), the API runtime next; all modes supported in the end: local, standalone app, weltmaschine, CI.
+- **Model** configurable; **cost** recorded per run; up to ~$5 per 1,000 changed lines is acceptable for a first run.
+- **Questions:** no budget per layer; zero is a valid outcome.
+- **Open:** whether offering subscription runs in a published onion-review is within Anthropic's terms. Their docs allow a user signing in to the unmodified Claude Code with their own subscription, and don't allow third-party products to offer Claude.ai login or route requests through users' plans. To settle with Anthropic before publishing.
 
-## Implementation steps (once decided)
+## Implementation steps
 
-1. Tools + sandbox (path confinement, limits) with tests: no API needed.
-2. Anchor validation and snippet extraction (engine side) with tests.
-3. Map pass with structured output, against a recorded fixture.
-4. Investigate loop with task budget, then edit pass.
-5. Content-hash cache across rounds; feedback checks.
-6. First real runs: measure cost and quality on the eval PRs, then tune.
+1. Anchor validation and snippet extraction (engine side) with tests.
+2. Claude Code runtime: run `claude -p` read-only and isolated from the checkout's `.claude/` (with the hostile-fixture test), structured output, cost record. Against recorded fixtures, no live calls in tests.
+3. Map pass, then the investigate pass per group, then the edit pass.
+4. Content-hash cache across rounds; feedback checks.
+5. First real runs: measure cost and quality on the eval PRs, then tune.
+6. API runtime: tool sandbox (path confinement, limits) and our own loop, same passes.
