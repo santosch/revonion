@@ -1,7 +1,6 @@
 import { CircleCheck } from "lucide-react";
 import { findAnswer, isAnswered } from "../model/answers";
 import { groupDecisionSteps } from "../model/path";
-import { LAYER_INFO } from "../model/review-model";
 import { Page } from "../primitives/Page";
 import { SectionTitle } from "../primitives/Typography";
 import { GroupCode } from "../review/GroupCode";
@@ -49,14 +48,12 @@ function UpcomingDecisions({ groupId, layer }: { groupId: string; layer: "archit
 
 /** One group on one layer: what it is, its shape (layer 2) or its code (layer 3). */
 export function GroupPage({ groupId, layer }: { groupId: string; layer: "architecture" | "details" }) {
-  const { model, path } = useReview();
+  const { model } = useReview();
   const group = model.groupById.get(groupId);
   if (!group) return null;
-  const groupSteps = path.filter((s) => s.kind === "group" && s.layer === layer);
-  const number = groupSteps.findIndex((s) => s.kind === "group" && s.groupId === groupId) + 1;
   return (
     <Page>
-      <GroupHeader group={group} eyebrow={`${LAYER_INFO[layer].title} · group ${number} of ${groupSteps.length}`} />
+      <GroupHeader group={group} />
       <UpcomingDecisions groupId={groupId} layer={layer} />
       {layer === "architecture" && (
         <section className="or:space-y-3">

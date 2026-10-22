@@ -4,7 +4,7 @@ import { useState } from "react";
 import { findAnswer, groupVisit, isAnswered, layerStatus } from "../model/answers";
 import { LAYER_INFO, LAYERS } from "../model/review-model";
 import { Button } from "../primitives/Button";
-import { Eyebrow, Lead, PageTitle, SectionTitle } from "../primitives/Typography";
+import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { Page } from "../primitives/Page";
 import { StopForm } from "../review/StopForm";
 import { TriageDot } from "../review/tags";
@@ -29,11 +29,9 @@ export function CheckpointPage({ layer }: { layer: LayerId }) {
 
   return (
     <Page>
-      <header className="or:space-y-3">
-        <Eyebrow>Layer {info.number} of 3 · checkpoint</Eyebrow>
-        <PageTitle>
-          {status?.state === "stopped" ? "You stopped the review here" : `Done with ${info.title.toLowerCase()}?`}
-        </PageTitle>
+      <PageHeader
+        title={status?.state === "stopped" ? "You stopped the review here" : `Done with ${info.title.toLowerCase()}?`}
+      >
         <Lead>
           {status?.state === "stopped"
             ? status.note || "The approach needs another look before the deeper layers."
@@ -41,7 +39,7 @@ export function CheckpointPage({ layer }: { layer: LayerId }) {
               ? "Everything on this layer is decided."
               : "You can go on and come back to what's open."}
         </Lead>
-      </header>
+      </PageHeader>
 
       {open.length > 0 && (
         <section className="or:space-y-2">

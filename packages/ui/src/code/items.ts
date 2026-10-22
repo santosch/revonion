@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import type { CodeLine } from "../model/diff";
 
-/** A line of code, or a full-width row between lines (a gap to expand, a note). */
+/**
+ * A line of code, or a full-width row between lines: hidden lines (clickable to reveal them) or
+ * changes shown elsewhere. A row's icon sits in the line-number column.
+ */
 export type DiffItem =
   | { kind: "line"; line: CodeLine }
-  /** "gap" rows stand for hidden lines and are tinted; "note" rows are plain. */
-  | { kind: "row"; key: string; content: ReactNode; tone?: "gap" | "note" };
+  | { kind: "row"; key: string; content: ReactNode; icon?: ReactNode; onClick?: () => void };
 
 export const asItems = (lines: CodeLine[]): DiffItem[] => lines.map((line) => ({ kind: "line", line }));

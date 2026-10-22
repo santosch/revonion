@@ -2,7 +2,7 @@ import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
-import { buildPath, groupDecisionSteps, stepForQuestion, stepKey } from "../src/model/path";
+import { buildPath, groupDecisionSteps, stepForQuestion, stepKey, stepPosition } from "../src/model/path";
 import { buildModel } from "../src/model/review-model";
 import { resolveShortcut } from "../src/model/shortcuts";
 
@@ -58,6 +58,14 @@ describe("buildPath", () => {
     ]);
     const auth = model.questionById.get("q-risk-auth")!;
     expect(stepKey(path[stepForQuestion(path, auth)]!)).toBe("decision:q-risk-auth");
+  });
+
+  it("numbers groups among the layer's groups and decisions among their group's", () => {
+    const path = buildPath(buildModel(demo()));
+    const find = (key: string) => path.find((s) => stepKey(s) === key)!;
+    expect(stepPosition(path, find("group:details:g-job"))).toEqual({ number: 2, total: 6 });
+    expect(stepPosition(path, find("decision:q-atypical-errors"))).toEqual({ number: 2, total: 3 });
+    expect(stepPosition(path, find("summary"))).toBeUndefined();
   });
 });
 

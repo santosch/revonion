@@ -2,7 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import { LAYER_INFO } from "../model/review-model";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
-import { Eyebrow, Lead, PageTitle, SectionTitle } from "../primitives/Typography";
+import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { EvidenceList } from "../review/Evidence";
 import { GroupList } from "../review/GroupList";
 import { VerdictTag } from "../review/tags";
@@ -17,11 +17,9 @@ export function DetailsIntro() {
     model.bundle.questions.find((q) => q.kind === "feedback" && q.feedbackCheckId === checkId);
   return (
     <Page>
-      <header className="or:space-y-3">
-        <Eyebrow>Layer 3 of 3</Eyebrow>
-        <PageTitle>{LAYER_INFO.details.title}</PageTitle>
+      <PageHeader title={LAYER_INFO.details.title}>
         <Lead>{LAYER_INFO.details.purpose}</Lead>
-      </header>
+      </PageHeader>
       <Markdown className="or:text-[15px] or:leading-relaxed">{details.explanation}</Markdown>
       <div className="or:grid or:gap-10 or:md:grid-cols-2">
         {details.blindSpots.length > 0 && (

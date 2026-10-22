@@ -4,12 +4,13 @@ import { StepPage } from "../pages/StepPage";
 import { stepKey } from "../model/path";
 import { slide } from "../primitives/motion";
 import { useReview } from "../state/context";
+import { Breadcrumbs } from "./Breadcrumbs";
 import { PathNav } from "./PathNav";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StepFooter } from "./StepFooter";
 import { TopBar } from "./TopBar";
 
-/** Top bar, the layer's pages on the left, the current page, and back/next at the bottom. */
+/** Top bar, the layer's pages on the left, breadcrumbs over the current page, and back/next at the bottom. */
 export function ReviewLayout({ actions }: { actions?: ReactNode }) {
   const { position, step } = useReview();
   const main = useRef<HTMLElement>(null);
@@ -24,21 +25,24 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
       <TopBar actions={actions} />
       <div className="or:flex or:min-h-0 or:flex-1">
         <PathNav />
-        <main ref={main} className="or:min-w-0 or:flex-1 or:overflow-y-auto">
-          <AnimatePresence mode="wait" initial={false} custom={position.direction}>
-            <motion.div
-              key={stepKey(step)}
-              className="or:@container"
-              custom={position.direction}
-              variants={slide}
-              initial="enter"
-              animate="center"
-              exit="exit"
-            >
-              <StepPage />
-            </motion.div>
-          </AnimatePresence>
-        </main>
+        <div className="or:flex or:min-w-0 or:flex-1 or:flex-col">
+          <Breadcrumbs />
+          <main ref={main} className="or:min-h-0 or:flex-1 or:overflow-y-auto">
+            <AnimatePresence mode="wait" initial={false} custom={position.direction}>
+              <motion.div
+                key={stepKey(step)}
+                className="or:@container"
+                custom={position.direction}
+                variants={slide}
+                initial="enter"
+                animate="center"
+                exit="exit"
+              >
+                <StepPage />
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </div>
       </div>
       <StepFooter />
       <ShortcutsDialog />

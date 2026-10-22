@@ -1,7 +1,7 @@
 import { LAYER_INFO } from "../model/review-model";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
-import { Eyebrow, Lead, PageTitle, SectionTitle } from "../primitives/Typography";
+import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { GroupList } from "../review/GroupList";
 import { useReview } from "../state/context";
 
@@ -11,11 +11,9 @@ export function ArchitectureIntro() {
   const { architecture } = model.bundle.layers;
   return (
     <Page>
-      <header className="or:space-y-3">
-        <Eyebrow>Layer 2 of 3</Eyebrow>
-        <PageTitle>{LAYER_INFO.architecture.title}</PageTitle>
+      <PageHeader title={LAYER_INFO.architecture.title}>
         <Lead>{LAYER_INFO.architecture.purpose}</Lead>
-      </header>
+      </PageHeader>
       <Markdown className="or:text-[15px] or:leading-relaxed">{architecture.explanation}</Markdown>
       {architecture.dependencyChanges.length > 0 && (
         <section className="or:space-y-3">

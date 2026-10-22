@@ -4,6 +4,7 @@ import { SnippetBlock } from "../code/SnippetBlock";
 import { findAnswer } from "../model/answers";
 import { Kbd } from "../primitives/Kbd";
 import { Markdown } from "../primitives/Markdown";
+import { PageHeader } from "../primitives/Typography";
 import { useReview } from "../state/context";
 import { AnchorExcerpt } from "./AnchorExcerpt";
 import { EvidenceList, FeedbackCheckView } from "./Evidence";
@@ -47,8 +48,8 @@ function Background({ question }: { question: Question }) {
 }
 
 /**
- * One decision for the reviewer: the facts, the code, the question, the answer. Text stays in the
- * page's column, code takes the full width, and a hairline sets off the question.
+ * One decision for the reviewer, as a page: the facts, the code, the question, the answer. Text stays
+ * in the page's column, code takes the full width, and a hairline sets off the question.
  */
 export function Decision({ question }: { question: Question }) {
   const { answers, answer } = useReview();
@@ -59,11 +60,9 @@ export function Decision({ question }: { question: Question }) {
 
   return (
     <article data-current-decision aria-label={question.title} className="or:space-y-6">
-      <div className="or:space-y-3">
-        <KindTag question={question} />
-        <h2 className="or:text-xl or:leading-snug or:font-semibold or:tracking-tight">{question.title}</h2>
+      <PageHeader title={question.title} tags={<KindTag question={question} />}>
         <Markdown className="or:text-[15px] or:leading-relaxed">{question.context}</Markdown>
-      </div>
+      </PageHeader>
       {anchors.map((anchor) => (
         <AnchorExcerpt key={anchorKey(anchor)} anchor={anchor} />
       ))}

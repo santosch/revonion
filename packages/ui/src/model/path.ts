@@ -110,3 +110,18 @@ export function stepLabel(model: ReviewModel, step: Step): string {
       return model.questionById.get(step.questionId)?.title ?? step.questionId;
   }
 }
+
+/**
+ * Where a group or decision page sits among its siblings: groups among the layer's groups, a
+ * group's decisions among that group's decisions, other decisions among the layer's others.
+ */
+export function stepPosition(path: Step[], step: Step): { number: number; total: number } | undefined {
+  if (step.kind !== "group" && step.kind !== "decision") return undefined;
+  const siblings = path.filter((s) =>
+    step.kind === "group"
+      ? s.kind === "group" && s.layer === step.layer
+      : s.kind === "decision" && s.layer === step.layer && s.groupId === step.groupId
+  );
+  const number = siblings.findIndex((s) => stepKey(s) === stepKey(step)) + 1;
+  return number > 0 ? { number, total: siblings.length } : undefined;
+}

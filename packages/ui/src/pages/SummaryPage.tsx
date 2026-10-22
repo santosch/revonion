@@ -6,7 +6,7 @@ import { LAYERS } from "../model/review-model";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
-import { Eyebrow, Lead, PageTitle, SectionTitle } from "../primitives/Typography";
+import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { TriageDot } from "../review/tags";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
@@ -52,15 +52,13 @@ export function SummaryPage() {
 
   return (
     <Page>
-      <header className="or:space-y-3">
-        <Eyebrow>Summary</Eyebrow>
-        <PageTitle>Your review</PageTitle>
+      <PageHeader title="Your review">
         <Lead>
           {draft.comments.length === 0
             ? "Nothing goes back to the author yet."
             : `${plural(draft.comments.length, "comment")} for the author.`}
         </Lead>
-      </header>
+      </PageHeader>
 
       <div className="or:flex or:flex-wrap or:gap-x-12 or:gap-y-4 or:border-y or:border-line or:py-5">
         <Stat label="decisions made" value={counts.questions.answered} total={counts.questions.total} />

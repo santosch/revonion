@@ -2,7 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import { LAYER_INFO } from "../model/review-model";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
-import { Eyebrow, Lead, PageTitle, SectionTitle } from "../primitives/Typography";
+import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { Visuals } from "../review/Visuals";
 import { useReview } from "../state/context";
 import { plural } from "../util";
@@ -15,11 +15,9 @@ export function BigPictureIntro() {
   const decisions = model.questionsByLayer["big-picture"].length;
   return (
     <Page>
-      <header className="or:space-y-3">
-        <Eyebrow>Layer 1 of 3</Eyebrow>
-        <PageTitle>{LAYER_INFO["big-picture"].title}</PageTitle>
+      <PageHeader title={LAYER_INFO["big-picture"].title}>
         <Lead>{LAYER_INFO["big-picture"].purpose}</Lead>
-      </header>
+      </PageHeader>
       <Markdown className="or:text-[15px] or:leading-relaxed">{bigPicture.explanation}</Markdown>
       <div className="or:grid or:gap-10 or:md:grid-cols-2">
         <section className="or:space-y-2">

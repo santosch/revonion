@@ -1,13 +1,20 @@
 import type { ReactNode } from "react";
 import { cx } from "../util";
 
-/** The small line above a title that says where you are, e.g. "Layer 2 of 3". */
-export function Eyebrow({ children }: { children: ReactNode }) {
-  return <p className="or:text-xs or:font-medium or:tracking-wide or:text-accent or:uppercase">{children}</p>;
-}
-
-export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="or:text-[26px] or:leading-tight or:font-semibold or:tracking-tight">{children}</h1>;
+/**
+ * The top of every page: the title, with its labels (triage, kind) on the same line at the right,
+ * and what follows it (a lead, a summary) below.
+ */
+export function PageHeader({ title, tags, children }: { title: ReactNode; tags?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="or:space-y-3">
+      <div className="or:flex or:items-start or:justify-between or:gap-4">
+        <h1 className="or:text-[26px] or:leading-tight or:font-semibold or:tracking-tight">{title}</h1>
+        {tags && <div className="or:mt-1.5 or:flex or:shrink-0 or:items-center or:gap-2">{tags}</div>}
+      </div>
+      {children}
+    </header>
+  );
 }
 
 /** A heading inside a page; spacing above it does the separating, not a box. */

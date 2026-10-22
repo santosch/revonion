@@ -1,5 +1,5 @@
 import type { FileChange, Hunk } from "@onion-review/schema";
-import { ChevronDown, ChevronUp, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { parsePatch } from "../model/diff";
 import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
@@ -21,51 +21,19 @@ const STATUS: Partial<Record<FileChange["status"], string>> = {
   copied: "copied",
 };
 
-const link = "or:inline-flex or:items-center or:gap-1 or:text-accent or:transition-colors or:hover:text-fg";
-
-/** The row in place of hidden unchanged lines, with ways to reveal them. */
-function GapRow({
-  gap,
-  hidden,
-  revealable,
-  onReveal,
-}: {
-  gap: Gap;
-  hidden: number | null;
-  revealable: boolean;
-  onReveal: (change: (current: Revealed) => Revealed) => void;
-}) {
-  return (
-    <div className="or:flex or:h-7 or:items-center or:gap-4 or:text-[12px] or:text-muted">
-      <span>{hidden === null ? "More unchanged lines" : plural(hidden, "unchanged line")}</span>
-      {revealable && hidden !== null && (
-        <>
-          {gap.position !== "start" && (
-            <button type="button" className={link} onClick={() => onReveal((r) => ({ ...r, top: r.top + STEP }))}>
-              <ChevronDown className="or:size-3.5" aria-hidden />
-              {Math.min(STEP, hidden)} below
-            </button>
-          )}
-          {gap.position !== "end" && (
-            <button type="button" className={link} onClick={() => onReveal((r) => ({ ...r, bottom: r.bottom + STEP }))}>
-              <ChevronUp className="or:size-3.5" aria-hidden />
-              {Math.min(STEP, hidden)} above
-            </button>
-          )}
-          {hidden > STEP && (
-            <button type="button" className={link} onClick={() => onReveal((r) => ({ ...r, top: r.top + hidden }))}>
-              all {hidden}
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  );
+/** What one click on hidden lines reveals: all of them when there are few, else more context next to the changes. */
+function revealMore(gap: Gap, hidden: number, current: Revealed): Revealed {
+  if (hidden <= 2 * STEP) return { ...current, top: current.top + hidden };
+  if (gap.position === "start") return { ...current, bottom: current.bottom + STEP };
+  if (gap.position === "end") return { ...current, top: current.top + STEP };
+  return { top: current.top + STEP / 2, bottom: current.bottom + STEP / 2 };
 }
+
+const GAP_ICON = { start: ChevronUp, between: ChevronsUpDown, end: ChevronDown } as const;
 
 /**
  * One file of a change: the shown hunks, with the unchanged lines between them hidden behind rows
- * that reveal them, and the whole file in a full-size dialog. Hunks of the file that belong to
+ * that reveal them when clicked, and the whole file in a full-size dialog. Hunks of the file that belong to
  * something else (`describeOther`) stay collapsed in their place.
  */
 export function FileDiff({
@@ -93,11 +61,7 @@ export function FileDiff({
           items.push({
             kind: "row",
             key: segment.hunk.id,
-            content: (
-              <p className="or:flex or:h-7 or:items-center or:text-[12px] or:text-muted">
-                {describeOther?.(segment.hunk) ?? "Changed lines that belong elsewhere"}
-              </p>
-            ),
+            content: describeOther?.(segment.hunk) ?? "Changed lines that belong elsewhere",
           });
         }
         continue;
@@ -105,20 +69,22 @@ export function FileDiff({
       const { gap } = segment;
       const shown = revealGap(file, gap, revealed[gap.id] ?? { top: 0, bottom: 0 });
       items.push(...asItems(shown.top));
-      if (shown.hidden !== 0) {
+      const { hidden } = shown;
+      if (hidden !== 0) {
+        const Icon = GAP_ICON[gap.position];
         items.push({
           kind: "row",
           key: gap.id,
-          content: (
-            <GapRow
-              gap={gap}
-              hidden={shown.hidden}
-              revealable={revealable}
-              onReveal={(change) =>
-                setRevealed((all) => ({ ...all, [gap.id]: change(all[gap.id] ?? { top: 0, bottom: 0 }) }))
-              }
-            />
-          ),
+          content: hidden === null ? "More unchanged lines" : plural(hidden, "more unchanged line"),
+          ...(revealable &&
+            hidden !== null && {
+              icon: <Icon className="or:size-3.5" aria-hidden />,
+              onClick: () =>
+                setRevealed((all) => ({
+                  ...all,
+                  [gap.id]: revealMore(gap, hidden, all[gap.id] ?? { top: 0, bottom: 0 }),
+                })),
+            }),
         });
       }
       items.push(...asItems(shown.bottom));
@@ -138,9 +104,14 @@ export function FileDiff({
             <span className="or:text-del">−{file.deletions}</span>
           </span>
           {revealable && (
-            <button type="button" onClick={() => setWhole(true)} className={link}>
-              <Maximize2 className="or:size-3.5" aria-hidden />
-              Whole file
+            <button
+              type="button"
+              onClick={() => setWhole(true)}
+              aria-label="Show the whole file"
+              title="Show the whole file"
+              className="or:-m-1.5 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-surface or:hover:text-accent"
+            >
+              <Maximize2 className="or:size-4" aria-hidden />
             </button>
           )}
         </>
