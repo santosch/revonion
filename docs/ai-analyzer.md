@@ -1,6 +1,6 @@
 # AI analyzer: design proposal
 
-> Status: **design agreed, not implemented yet** (one point to confirm, see the end). It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: **design agreed, not implemented yet.** It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
