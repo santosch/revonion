@@ -12,7 +12,7 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
   const { pr, round } = model.bundle;
   const counts = progress(model, answers);
   return (
-    <header className="or:flex or:h-12 or:shrink-0 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
+    <header className="or:flex or:h-14 or:shrink-0 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
       <div className="or:flex or:min-w-0 or:flex-1 or:items-center or:gap-2 or:text-[13px]">
         <a
           href={pr.url}

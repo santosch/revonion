@@ -19,7 +19,7 @@ export function StepFooter() {
     step.kind === "checkpoint"
       ? LAYERS[LAYERS.indexOf(step.layer) + 1]
         ? `Continue to ${LAYER_INFO[LAYERS[LAYERS.indexOf(step.layer) + 1]!].title.toLowerCase()}`
-        : "See the summary"
+        : "Continue to submit"
       : nextStep?.kind === "decision" && nextStep.groupId && nextStep.groupId === groupOf(step)
         ? "Next decision"
         : "Next";

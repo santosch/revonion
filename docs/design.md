@@ -9,8 +9,8 @@ The philosophy combines **Calm Technology** (technology that informs without dem
 1. **One thing at a time.** Every page has one job: explain a layer, show a group, make one decision, check out of a layer. The next step is always obvious (one primary button, `→`).
 2. **Space, not boxes.** Hierarchy comes from size, weight and spacing; groups are separated by spacing first, then a hairline. A surface (border plus fill) only for a drop target or a dialog. A decision is page content, its question set off by a hairline. Code runs to the edges of the content column as a band, its file named in a slim header between hairlines, with line numbers aligned to the page's text. Never a box in a box.
 3. **Clear, awake colour.** Crisp neutral grays and saturated colours that keep you engaged without alarming you. Colour always means something: blue is "you are here / do this", green is approval only (answered, reviewed, done), rose-red asks for you, yellow is routine, gray is harmless. Semantic colours have a deeper text variant so they stay readable.
-4. **Progress you can feel.** Small, honest indicators: answered decisions get a green check, layers get a check in their tab, the map shows how many decisions are open per group. No percentages competing for attention, no red counters.
-5. **Motion that orients.** Pages and decisions slide in from the direction you're moving (~200 ms), the map's selection and the tab underline glide to their new place, every hover and selection change transitions. Nothing bounces; reduced-motion settings turn it off. States (selected, active, hover) differ in colour, background and markers only, never in font weight: a weight change shifts the text's width and can't transition.
+4. **Progress you can feel.** Small, honest indicators: answered decisions get a green check, finished layers fill green with a check in the flow on top, the map shows how many decisions are open per group. No percentages competing for attention, no red counters.
+5. **Motion that orients.** Pages slide in from the direction you're moving while the last one slides out, both at once (~240 ms), so there's never an empty moment between them; the map's selection glides to its new place, every hover and selection change transitions. Nothing bounces; reduced-motion settings turn it off. States (selected, active, hover) differ in colour, background and markers only, never in font weight: a weight change shifts the text's width and can't transition.
 6. **Keyboard first.** Everything works without the mouse: `→`/`←` (or `j`/`k`) move, `1`–`9` choose, `c` comments, `r`/`s` mark a group, `d` switches the diff view, `?` lists it all. Visible key hints (`<Kbd>`) teach the shortcuts in passing.
 7. **Room for code.** Pages are a left-aligned text column at a readable measure; only code runs across the full width of the content area, its line numbers starting where the text starts. Code lines never wrap. The chosen view is kept: side by side stays side by side, and a code column whose lines are longer than it is wide scrolls sideways, both halves together, while the line numbers stay in place; the scrollbars stick to the bottom of the screen while the code is in view. Only one-sided changes (new or deleted files) show in one column.
 8. **Code reads as one piece per file.** A tall tinted header with the file name set off from its folder (sticky while its code scrolls past), directly on the code, so a new file stands out from the lines before it; one hairline between files and nothing else. All hunks of a file share one grid, so columns line up across the file. Hidden unchanged lines are one quiet row, its caret in the line-number column: "13 more unchanged lines", clickable as a whole (a short gap opens fully, a long one by 20 lines next to the changes). An icon in the header opens the complete file with its changes in a full-size dialog.
@@ -18,15 +18,15 @@ The philosophy combines **Calm Technology** (technology that informs without dem
 
 ## Layout
 
-- One bar on top (48 px): the PR, the layer tabs, progress, diff view, help, host actions.
+- One bar on top (56 px): the PR, the review as a flow, progress, diff view, help, host actions. The flow is four arrow-shaped steps across the bar's full height (Big picture › Architecture › Details › Submit), traced by hairlines; the current step fills blue, finished layers green, a stopped one red.
 - On wide screens, the pages of the current layer on the left (288 px), on a slightly darker band; the current page's row is lighter. It's the map: where you are, what's seen and decided. Rows run edge to edge with hairlines between them. Each group shows its triage as a coloured left border and its size under the title, in columns that line up from row to row, so the layer reads at a glance. The current group opens up to list its decisions, so you can see and jump between them.
 - The page in the middle, scrolling on its own, under a breadcrumb bar (40 px).
 - One bar at the bottom (56 px): back, the page's action (e.g. "Reviewed, next"), next.
-- Sticky chrome stays below 20% of the height at 1280×800 (here: 144 px, 18%). Designs must work from 1280×800 up.
+- Sticky chrome stays below 20% of the height at 1280×800 (here: 152 px, 19%). Designs must work from 1280×800 up.
 
 ## Navigation
 
-A review is a path of pages: for each layer an overview, then each group's page followed by one page per decision of that group (layer 2: groups with structure or decisions; layer 3: all groups), the layer's other decisions, then a checkpoint where you continue or stop (the onion's gate); at the end the summary. `model/path.ts` builds the path; back/next, the left map and the tabs all work on it. The position is remembered per PR and round.
+A review is a path of pages: for each layer an overview, then each group's page followed by one page per decision of that group (layer 2: groups with structure or decisions; layer 3: all groups), the layer's other decisions, then a checkpoint where you continue or stop (the onion's gate); at the end submitting (the summary). `model/path.ts` builds the path; back/next, the left map and the flow on top all work on it. The position is remembered per PR and round.
 
 ## Tokens
 
@@ -52,6 +52,6 @@ Built bottom-up, so new screens reuse instead of reinvent:
 - `diagrams/`: flow and sequence diagrams, drawn in SVG; geometry is pure and separate.
 - `review/`: the review's building blocks: DecisionCard and DecisionDeck, group header/outline/code, tags, evidence, visuals.
 - `pages/`: one component per kind of page.
-- `shell/`: top bar, layer tabs, the left map, the footer, shortcuts, layout, skeleton.
+- `shell/`: top bar, the layer flow, breadcrumbs, the left map, the footer, shortcuts, layout, skeleton.
 
 Loading shows a skeleton of the real layout (`ReviewSkeleton`), never "Loading…" text.

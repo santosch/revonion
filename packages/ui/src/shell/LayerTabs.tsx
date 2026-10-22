@@ -1,75 +1,136 @@
 import { Check } from "lucide-react";
-import { LayoutGroup, motion } from "motion/react";
-import { useId } from "react";
-import { GLIDE } from "../primitives/motion";
+import type { CSSProperties, ReactNode } from "react";
 import { layerStatus } from "../model/answers";
 import { layerOf } from "../model/path";
 import { LAYER_INFO, LAYERS } from "../model/review-model";
 import { useReview } from "../state/context";
 import { cx } from "../util";
 
-/** The three layers and the summary, as tabs: where you are in the onion. */
-export function LayerTabs() {
-  const { answers, step, goToLayer } = useReview();
-  const current = layerOf(step) ?? "summary";
-  const id = useId();
-  const tab = (active: boolean) =>
-    cx(
-      "or:relative or:flex or:h-12 or:items-center or:gap-2 or:px-3 or:text-[13px] or:font-medium or:whitespace-nowrap or:transition-colors",
-      active ? "or:text-fg" : "or:text-muted or:hover:text-fg"
-    );
+// The review as a flow of arrow-shaped steps across the full height of the top bar: the three
+// layers, then submitting. Each step is notched on the left and pointed on the right, overlapping
+// the one before by the arrow's depth; hairlines trace the arrows. The current step and finished
+// layers are filled.
+
+/** How far an arrow's point reaches, in pixels. */
+const DEPTH = 14;
+
+const ARROW: CSSProperties = {
+  clipPath: `polygon(0 0, calc(100% - ${DEPTH}px) 0, 100% 50%, calc(100% - ${DEPTH}px) 100%, 0 100%, ${DEPTH}px 50%)`,
+  marginLeft: -DEPTH,
+  paddingLeft: DEPTH + 14,
+  paddingRight: DEPTH + 10,
+};
+
+type State = "current" | "done" | "stopped" | "open";
+
+const FILL: Record<State, string> = {
+  current: "or:bg-accent-soft or:text-accent",
+  done: "or:bg-approve-soft or:text-approve-text or:hover:text-fg",
+  stopped: "or:bg-needs-soft or:text-needs-text or:hover:text-fg",
+  open: "or:text-muted or:hover:bg-sunken or:hover:text-fg",
+};
+
+const BADGE: Record<State, string> = {
+  current: "or:bg-accent or:text-on-accent",
+  done: "or:bg-approve or:text-on-accent",
+  stopped: "or:bg-needs or:text-on-accent",
+  open: "or:bg-sunken or:text-muted",
+};
+
+/** A hairline along an arrow's edge, from top to bottom. */
+function Edge({ side }: { side: "left" | "right" }) {
   return (
-    <LayoutGroup id={id}>
-      <nav aria-label="Layers" className="or:flex or:items-stretch">
-        {LAYERS.map((layer) => {
-          const info = LAYER_INFO[layer];
-          const status = layerStatus(answers, layer)?.state;
-          return (
-            <button
-              key={layer}
-              type="button"
-              onClick={() => goToLayer(layer)}
-              aria-current={current === layer ? "page" : undefined}
-              className={tab(current === layer)}
-            >
-              <span
-                className={cx(
-                  "or:flex or:size-[18px] or:items-center or:justify-center or:rounded-full or:text-[11px] or:font-semibold",
-                  status === "done"
-                    ? "or:bg-approve-soft or:text-approve-text"
-                    : status === "stopped"
-                      ? "or:bg-needs-soft or:text-needs-text"
-                      : "or:bg-sunken"
-                )}
-              >
-                {status === "done" ? <Check className="or:size-3" aria-label="done" /> : info.number}
-              </span>
-              {info.title}
-              {current === layer && <Underline />}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => goToLayer("summary")}
-          aria-current={current === "summary" ? "page" : undefined}
-          className={tab(current === "summary")}
-        >
-          Summary
-          {current === "summary" && <Underline />}
-        </button>
-      </nav>
-    </LayoutGroup>
+    <svg
+      aria-hidden
+      viewBox={`0 0 ${DEPTH} 100`}
+      preserveAspectRatio="none"
+      className={cx(
+        "or:pointer-events-none or:absolute or:inset-y-0 or:z-10 or:h-full or:text-line-strong",
+        side === "right" ? "or:right-0" : "or:left-0"
+      )}
+      style={{ width: DEPTH, ...(side === "left" && { marginLeft: -DEPTH }) }}
+    >
+      <polyline
+        points={`0,0 ${DEPTH},50 0,100`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 
-/** The active tab's underline; it glides from tab to tab. */
-function Underline() {
+function FlowStep({
+  label,
+  badge,
+  state,
+  first,
+  onClick,
+}: {
+  label: string;
+  badge: ReactNode;
+  state: State;
+  first: boolean;
+  onClick: () => void;
+}) {
   return (
-    <motion.span
-      layoutId="layer-tab"
-      transition={GLIDE}
-      className="or:absolute or:inset-x-2 or:bottom-0 or:h-0.5 or:rounded-full or:bg-accent"
-    />
+    <div className="or:relative or:flex">
+      {first && <Edge side="left" />}
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={state === "current" ? "step" : undefined}
+        style={ARROW}
+        className={cx(
+          "or:flex or:h-full or:items-center or:gap-2 or:text-[13px] or:font-medium or:whitespace-nowrap or:transition-colors or:duration-200",
+          FILL[state]
+        )}
+      >
+        <span
+          className={cx(
+            "or:flex or:size-5 or:items-center or:justify-center or:rounded-full or:text-[11px] or:font-semibold or:transition-colors or:duration-200",
+            BADGE[state]
+          )}
+        >
+          {badge}
+        </span>
+        {label}
+      </button>
+      <Edge side="right" />
+    </div>
+  );
+}
+
+/** The three layers and submitting, as a flow: where you are in the onion, and what's done. */
+export function LayerTabs() {
+  const { answers, step, goToLayer } = useReview();
+  const current = layerOf(step) ?? "summary";
+  return (
+    <nav aria-label="Layers" className="or:flex or:self-stretch" style={{ paddingLeft: DEPTH }}>
+      {LAYERS.map((layer, index) => {
+        const info = LAYER_INFO[layer];
+        const status = layerStatus(answers, layer)?.state;
+        const state: State =
+          current === layer ? "current" : status === "done" ? "done" : status === "stopped" ? "stopped" : "open";
+        return (
+          <FlowStep
+            key={layer}
+            label={info.title}
+            badge={status === "done" ? <Check className="or:size-3" aria-label="done" /> : info.number}
+            state={state}
+            first={index === 0}
+            onClick={() => goToLayer(layer)}
+          />
+        );
+      })}
+      <FlowStep
+        label="Submit"
+        badge={LAYERS.length + 1}
+        state={current === "summary" ? "current" : "open"}
+        first={false}
+        onClick={() => goToLayer("summary")}
+      />
+    </nav>
   );
 }

@@ -103,7 +103,7 @@ export function stepLabel(model: ReviewModel, step: Step): string {
     case "checkpoint":
       return "Checkpoint";
     case "summary":
-      return "Summary";
+      return "Submit";
     case "group":
       return model.groupById.get(step.groupId)?.title ?? step.groupId;
     case "decision":

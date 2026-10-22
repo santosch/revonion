@@ -19,7 +19,7 @@ describe("OnionReview", () => {
     expect(html).toContain('data-theme="dark"');
     // top bar: the PR, the layers, the host's actions
     expect(html).toContain("Download invoices as PDF");
-    expect(html).toMatch(/aria-label="Layers"[\s\S]*Big picture[\s\S]*Architecture[\s\S]*Details[\s\S]*Summary/);
+    expect(html).toMatch(/aria-label="Layers"[\s\S]*Big picture[\s\S]*Architecture[\s\S]*Details[\s\S]*Submit/);
     expect(html).toContain("host action");
     // the map of layer 1: overview, its two decisions, the checkpoint
     expect(html).toMatch(

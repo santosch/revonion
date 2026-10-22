@@ -174,7 +174,7 @@ export function PathNav() {
         <p className="or:text-[11px] or:font-semibold or:tracking-wider or:text-accent or:uppercase">
           {layer ? `Layer ${LAYER_INFO[layer].number} of 3` : "The review"}
         </p>
-        <h2 className="or:text-lg or:font-semibold or:tracking-tight">{layer ? LAYER_INFO[layer].title : "Summary"}</h2>
+        <h2 className="or:text-lg or:font-semibold or:tracking-tight">{layer ? LAYER_INFO[layer].title : "Submit"}</h2>
       </header>
       <LayoutGroup id={id}>
         <ol className="or:border-t or:border-line">

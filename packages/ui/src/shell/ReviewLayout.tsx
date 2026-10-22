@@ -27,8 +27,8 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
         <PathNav />
         <div className="or:flex or:min-w-0 or:flex-1 or:flex-col">
           <Breadcrumbs />
-          <main ref={main} className="or:min-h-0 or:flex-1 or:overflow-y-auto">
-            <AnimatePresence mode="wait" initial={false} custom={position.direction}>
+          <main ref={main} className="or:relative or:min-h-0 or:flex-1 or:overflow-y-auto or:overflow-x-hidden">
+            <AnimatePresence mode="popLayout" initial={false} custom={position.direction}>
               <motion.div
                 key={stepKey(step)}
                 className="or:@container"

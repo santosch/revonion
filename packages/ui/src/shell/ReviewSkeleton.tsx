@@ -11,7 +11,7 @@ export function ReviewSkeleton({ theme = "system" }: { theme?: "light" | "dark" 
       aria-label="Loading the review"
       className="or-root or:flex or:h-full or:flex-col or:animate-pulse"
     >
-      <div className="or:flex or:h-12 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
+      <div className="or:flex or:h-14 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
         <div className={bar("or:w-64")} />
         <div className={cx(bar("or:w-80"), "or:mx-auto")} />
       </div>

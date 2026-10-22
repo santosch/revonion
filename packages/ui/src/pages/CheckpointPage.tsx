@@ -86,7 +86,7 @@ export function CheckpointPage({ layer }: { layer: LayerId }) {
             onClick={() => goToLayer("summary")}
             icon={<ArrowRight className="or:size-4" aria-hidden />}
           >
-            See the summary
+            Continue to submit
           </Button>
           <Button
             variant="quiet"
@@ -117,8 +117,7 @@ export function CheckpointPage({ layer }: { layer: LayerId }) {
               Stop the review here…
             </Button>
             <span className="or:text-[13px] or:text-muted">
-              Or continue to {nextLayer ? LAYER_INFO[nextLayer].title.toLowerCase() : "the summary"} with the button
-              below.
+              Or continue to {nextLayer ? LAYER_INFO[nextLayer].title.toLowerCase() : "submit"} with the button below.
             </span>
           </div>
         </div>
