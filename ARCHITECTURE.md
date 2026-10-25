@@ -68,7 +68,7 @@ Rules for questions:
 ## 3. Assumptions
 
 - **Always GitHub.** Every review is for a GitHub PR (if in doubt, a draft PR). Title, description, screenshots, linked issues, commits, CI checks and existing review threads come from GitHub.
-- **Always run inside the checked-out repo.** The engine can scan the whole repository (needed to know what "typical" looks like). Before generating, the engine verifies that local `HEAD` equals the PR's head SHA and that the working tree is clean; otherwise it refuses (or warns with `--force`).
+- **The analysis needs the code on disk, nothing else does.** The engine scans the whole repository (needed to know what "typical" looks like), at exactly the PR's head commit. Where that checkout comes from depends on where the analysis runs (see "Where the analysis runs"). Reviewing, syncing viewed files and submitting only need the bundle and a GitHub token, so no local checkout is ever required for them.
 - **The viewer never needs the repo.** Bundles are self-contained.
 
 ## 4. Package layout
@@ -95,10 +95,11 @@ Rules for questions:
 |---|---|---|
 | `@onion-review/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@onion-review/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
-| `onion-review` (cli) | `generate`, `html`, `post`, `serve`; JSON on stdout for integrations | yes |
+| `@onion-review/service` | What every front end needs around the engine: generate a PR's review (on this machine or in GitHub Actions), keep reviews and answers per PR, sync viewed files with GitHub, submit the review | its own cache |
+| `onion-review` (cli) | `generate`, `html`, `post`, `serve`; JSON on stdout for integrations | `generate` in a checkout |
 | `@onion-review/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@onion-review/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
-| `@onion-review/app` | Standalone app: list PRs, kick off generation, review, post comments | engine side yes, viewer no |
+| `@onion-review/app` | Standalone app (`onion-review serve`: a local server on the service, the UI in the browser): pick a PR, generate, review, viewed sync, submit | no |
 
 ### Design rules
 
@@ -158,9 +159,29 @@ PR #123
 
 ## 6. Integrations
 
+### Front ends on one service
+
+The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@onion-review/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
+
+### Where the analysis runs
+
+Every front end that uses the service can choose:
+
+- **On this machine:** the service keeps one slim clone per repository in its cache (`--filter=blob:none`), checks out exactly the PR's head commit in a temporary worktree per run and deletes it once the bundle is written. The user's own working copies are never touched, and the commit can't be wrong. Billed to the local Claude Code's sign-in (subscription) or an API key.
+- **In GitHub Actions:** the service starts a `workflow_dispatch` workflow (shipped with onion-review, to copy into the repository) with the PR, model and cost limit; it checks out the PR, runs `generate --ai` with an API key secret, fetches the previous round's artifact for round ≥ 2, and uploads the bundle as an artifact. The service follows the run and downloads the artifact. Nothing on the user's machine; the workflow runs from the default branch, and the PR's code is only read, never executed.
+
+The CLI's `generate` also still runs inside an existing checkout (for CI and scripts).
+
+### Reviews and answers
+
+The service keeps rounds and answers per PR in its own storage (not in a repository), so the next round carries answers forward and other tools (weltmaschine) can read the state ("round 2 · 3 open decisions").
+
 ### GitHub
 
-Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local). Posting answers creates one GitHub review with inline comments.
+Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
+
+- **Viewed files, both ways, on the fly:** marking a group reviewed or skimmed marks its files viewed on GitHub right away (GraphQL `markFileAsViewed` / `unmarkFileAsViewed`); a file split across groups once all of them are done. The app reads `viewerViewedState` while open, so files ticked on GitHub or in weltmaschine count as seen. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
+- **Submit:** the review goes out as one GitHub review with inline comments, after a preview, as Comment, Request changes or Approve (Approve only when nothing asks for a change). Posted answers and comments are marked (`postedUrl`) so later rounds don't send them twice.
 
 ### CI
 
@@ -170,7 +191,7 @@ Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local). Pos
 
 Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no routes, no React).
 
-- **Step A — plugin only:** an `onion-review` plugin adds an action to GitHub PR cards, runs the CLI in a configured checkout (`--state-dir` pointing into the plugin's data dir), stores round status in its kv store (badges like "round 2 · 3 open questions") and opens the standalone app via `openUrl`.
+- **Step A — plugin only:** an `onion-review` plugin adds an action to GitHub PR cards. It uses `@onion-review/service` directly: generation on this machine or in GitHub Actions (a background job follows the run), round status in its kv store (badges like "round 2 · analysing in GitHub Actions…", "3 open decisions"), and opens the standalone app via `openUrl` for the review itself.
 - **Step B — embedded:** weltmaschine gains a `/reviews/:id` page that renders `@onion-review/ui` directly, plus a route serving bundles/answers. Requires a generic "plugins contribute routes/pages" extension in weltmaschine core/web.
 
 ## 7. Engine
