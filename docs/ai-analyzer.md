@@ -56,7 +56,7 @@ A group gets at most ~20 tool calls (a task budget), then must answer. The answe
 
 ### 3 · Edit (one call, no tools)
 
-All candidate questions across groups and layers, and the scope notes: **one decision per underlying choice.** Candidates that look at the same choice from different sides (a scope note, a structural question, its consequences in the code) become one decision, on the outermost layer where a reviewer can make it, with options covering the variants and each consequence named in its context; it keeps all of their anchors. Scope notes a decision covers are dropped. Then drop what doesn't need a human, order by importance, and write the architecture and details explanations and blind spots. Deterministic checks first (anchor validation), the model for merging, wording and ordering.
+All candidate questions across groups and layers, and the scope notes: **one decision per underlying choice.** Candidates that look at the same choice from different sides (a scope note, a structural question, its consequences in the code) become one decision, on the outermost layer where a reviewer can make it, with options covering the variants and each consequence named in its context; it keeps all of their anchors. Decisions are independent, because the review is read once from start to finish: when answering one would settle another, they are merged, or only the deciding one is asked. Scope notes a decision covers are dropped. Then drop what doesn't need a human, order by importance, and write the architecture and details explanations and blind spots. Deterministic checks first (anchor validation), the model for merging, wording and ordering.
 
 ### 4 · Feedback checks (round ≥ 2)
 
