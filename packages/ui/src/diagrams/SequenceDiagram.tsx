@@ -8,7 +8,7 @@ import {
   type SequenceDiagram as SequenceDiagramData,
 } from "./geometry";
 import { Markers, NodeLink, NodeShape } from "./parts";
-import { LINK_STROKE } from "./styles";
+import { LINK_STROKE, MIN_SCALE } from "./styles";
 
 /** Participants across the top, messages down the page. Participants with a group open it. */
 export function SequenceDiagram({
@@ -23,7 +23,8 @@ export function SequenceDiagram({
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      style={{ maxWidth: width }}
+      // Never smaller than readable: a wide diagram scrolls sideways instead.
+      style={{ maxWidth: width, minWidth: width * MIN_SCALE }}
       className="or:h-auto or:w-full"
       role="img"
       aria-label={diagram.title}

@@ -215,6 +215,23 @@ export function SummaryPage() {
           </pre>
         )}
       </section>
+      <GeneratedBy />
     </Page>
+  );
+}
+
+/** How the review was made: the model, and what its runs cost as the runtime estimated it. */
+function GeneratedBy() {
+  const { model } = useReview();
+  const { generator } = model.bundle;
+  const cost = generator.runs.reduce((sum, run) => sum + run.costUsd, 0);
+  return (
+    <p className="or:text-[12px] or:text-subtle">
+      {generator.model ? `Explained by ${generator.model}` : "Sorted without AI"}
+      {generator.runtime === "claude-code" && " via Claude Code"}
+      {generator.runs.length > 0 &&
+        ` · about $${cost.toFixed(2)} in ${plural(generator.runs.length, "model run")} (estimated)`}
+      {` · onion-review ${generator.version}`}
+    </p>
   );
 }

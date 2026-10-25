@@ -9,7 +9,7 @@ Large PRs feel like a wall of code. onion-review turns them into a short, ordere
 - **Only what needs a human:** onion-review points you at risky code, patterns that others will copy, atypical code and the evidence, and asks you what you think.
 - **Rounds:** regenerate after changes, reuse what didn't change, and check whether feedback was actually addressed.
 
-> Status: the review UI, a standalone viewer app, a single-file HTML viewer and the engine + CLI work. Without AI analysis yet: real PRs are sorted and checked deterministically, but not explained and no questions are asked. The AI analyzer is next. See [ARCHITECTURE.md](./ARCHITECTURE.md).
+> Status: the review UI, a standalone viewer app, a single-file HTML viewer and the engine + CLI work. Real PRs are sorted and checked deterministically; with `--ai` they're also explained and the questions that need a human are asked, through your own Claude Code. See [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Try it
 
@@ -35,6 +35,8 @@ pnpm onion-review generate --html review.html   # from this repo, until it's pub
 ```
 
 The bundle is saved under `.onion-review/` in the repository (it ignores itself in git). `--json` prints it on stdout for other tools.
+
+With `--ai`, the review is explained and asks what needs a human. It runs your installed Claude Code, billed to what it's signed in with: your subscription, or an API key (`--billing subscription` ignores API keys). Claude Code only gets to read the checkout; nothing in the repository (its CLAUDE.md, hooks, MCP servers) runs or steers it. Each run reports its estimated cost; `--max-cost` limits it (default: $5 per 1,000 changed lines). Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
 
 ## Packages
 

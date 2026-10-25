@@ -2,7 +2,7 @@ import { useId, useMemo } from "react";
 import { cx } from "../util";
 import { basisPath, layoutFlow, type FlowDiagram as FlowDiagramData } from "./geometry";
 import { Markers, NodeLink, NodeShape } from "./parts";
-import { LINK_STROKE } from "./styles";
+import { LINK_STROKE, MIN_SCALE } from "./styles";
 
 /** Boxes and arrows, laid out by dagre. Nodes with a group open it on click. */
 export function FlowDiagram({
@@ -17,7 +17,8 @@ export function FlowDiagram({
   return (
     <svg
       viewBox={`0 0 ${result.width} ${result.height}`}
-      style={{ maxWidth: result.width }}
+      // Never smaller than readable: a wide diagram scrolls sideways instead.
+      style={{ maxWidth: result.width, minWidth: result.width * MIN_SCALE }}
       className="or:h-auto or:w-full"
       role="img"
       aria-label={diagram.title}

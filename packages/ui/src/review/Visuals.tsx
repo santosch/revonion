@@ -56,7 +56,7 @@ function DiagramFigure({
         <span className="or:block or:font-medium">{title}</span>
         {caption && <span className="or:block or:text-[13px] or:text-muted">{caption}</span>}
       </figcaption>
-      {children}
+      <div className="or:space-y-4 or:overflow-x-auto">{children}</div>
     </figure>
   );
 }

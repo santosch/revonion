@@ -1,6 +1,6 @@
 # AI analyzer: design proposal
 
-> Status: **design agreed, not implemented yet.** It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: the **Claude Code runtime** with the map, investigate and edit passes, anchor checks and cost records is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: feedback checks (round ≥ 2), the content-hash cache across rounds, the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
@@ -76,8 +76,8 @@ Both work locally, in the standalone app, inside weltmaschine and as a CI step.
 ### Claude Code runtime
 
 - `claude -p --output-format json --json-schema <schema>`: the validated result comes back as `structured_output`; the run's `total_cost_usd`, `usage` and `modelUsage` come with it.
-- **Read-only:** `--tools "Read,Grep,Glob"` (Grep and Glob named explicitly), `--permission-mode dontAsk`, run in the checkout. No shell, no edits.
-- **The checkout is untrusted** (it's someone's PR): its `.claude/settings.json` hooks and `.mcp.json` must not run. MCP: `--strict-mcp-config` with an empty config. Hooks: switched off through the settings we pass; `--bare` would do both but also ignores the subscription login, so it's only for API-key runs. A test with a hostile `.claude/` in the fixture repository proves nothing from it runs.
+- **Read-only:** `--tools "Read,Grep,Glob"` for the investigate pass and no tools at all for map and edit, `--permission-mode dontAsk`, run in the checkout. No shell, no edits.
+- **The checkout is untrusted** (it's someone's PR), so nothing in it may run or steer the model: `--safe-mode` skips its CLAUDE.md, hooks, skills, agents and MCP servers (and keeps the sign-in, unlike `--bare`); `--restricted` removes every tool that runs code and confines file access to the checkout; `--strict-mcp-config` loads no MCP servers. A live test (`ONION_REVIEW_LIVE=1`) runs against a checkout with a hook, an MCP server and a hijacking CLAUDE.md and proves none of them ran or steered the answer.
 - **Credentials:** onion-review never reads, stores or passes on Claude credentials and has no login of its own; Claude Code signs itself in. With `ANTHROPIC_API_KEY` set, `claude -p` uses the key, so subscription runs need it unset. In CI an API key secret (or the official `anthropics/claude-code-action`); Anthropic's docs recommend API keys over a personal subscription token for shared CI.
 - Licensing: the CLI isn't a dependency of onion-review (not bundled, not linked); each user installs Claude Code and accepts its terms. The Claude Agent SDK is proprietary and therefore not used.
 
@@ -121,11 +121,12 @@ Following the Anthropic article: **incidents become evals.** Start with ~10 real
 - **Questions:** no budget per layer; zero is a valid outcome.
 - **Open:** whether offering subscription runs in a published onion-review is within Anthropic's terms. Their docs allow a user signing in to the unmodified Claude Code with their own subscription, and don't allow third-party products to offer Claude.ai login or route requests through users' plans. To settle with Anthropic before publishing.
 
-## Implementation steps
+## First real run
 
-1. Anchor validation and snippet extraction (engine side) with tests.
-2. Claude Code runtime: run `claude -p` read-only and isolated from the checkout's `.claude/` (with the hostile-fixture test), structured output, cost record. Against recorded fixtures, no live calls in tests.
-3. Map pass, then the investigate pass per group, then the edit pass.
-4. Content-hash cache across rounds; feedback checks.
-5. First real runs: measure cost and quality on the eval PRs, then tune.
-6. API runtime: tool sandbox (path confinement, limits) and our own loop, same passes.
+Commit `78dae17` (line comments, ~980 changed lines, written by AI): 7 groups, 3 investigated, 13 candidate questions edited down to 10, about 3 minutes and an estimated $1.66 on Opus 5.5. The questions included the bugs a later review found by hand: comments on the old side vanishing in unified view, drafts discarded without warning, drags crossing into another view, missing tests for the side mapping. Every anchor resolved.
+
+## Remaining steps
+
+1. First real runs: measure cost and quality on the eval PRs, then tune the prompts.
+2. Content-hash cache across rounds; feedback checks.
+3. API runtime: tool sandbox (path confinement, limits) and our own loop, same passes.
