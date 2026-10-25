@@ -81,6 +81,8 @@ function candidatesIn(prompt: string) {
 function keeping(request: ModelRequest, ids?: string[]): EditOutput {
   const all = candidatesIn(request.prompt);
   return {
+    choices: [],
+    notes: [],
     questions: (ids ?? all.map((c) => c.id)).map((id, i) => {
       const candidate = all.find((c) => c.id === id);
       return {
@@ -101,6 +103,8 @@ function keeping(request: ModelRequest, ids?: string[]): EditOutput {
 }
 
 const NO_EDIT: EditOutput = {
+  choices: [],
+  notes: [],
   questions: [],
   scopeNotes: [],
   architectureExplanation: "",
@@ -391,6 +395,22 @@ describe("the AI analyzer", () => {
     const editPrompt = requests.find((r) => r.pass === "edit")!.prompt;
     expect(editPrompt).toContain("- Comments move to the body.");
     expect(editPrompt).toContain("Options: Fine (fine) / Change (change)");
+  });
+
+  it("lists the small things that need no decision under the details explanation", async () => {
+    const { runtime } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () => emptyInvestigation(),
+      edit: () => ({
+        ...NO_EDIT,
+        detailsExplanation: "Look at the route.",
+        notes: ["`invoice.ts` ends drags only on pointerup.", " "],
+      }),
+    });
+    const { bundle } = await run(runtime);
+    expect(bundle.layers.details.explanation).toBe(
+      "Look at the route.\n\n**Worth a glance**, no decision needed:\n\n- `invoice.ts` ends drags only on pointerup."
+    );
   });
 
   it("keeps going when a pass fails: an uninvestigated group stays flagged, an unedited review keeps every question", async () => {

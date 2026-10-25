@@ -215,6 +215,14 @@ function buildDiagrams(map: MapOutput, groupIdOfKey: ReadonlyMap<string, string>
   });
 }
 
+/** The details explanation, followed by the small things worth a glance that need no decision. */
+function withNotes(explanation: string, notes: string[]): string {
+  const listed = notes.map((n) => n.trim()).filter(Boolean);
+  if (listed.length === 0) return explanation;
+  const list = `**Worth a glance**, no decision needed:\n\n${listed.map((n) => `- ${n}`).join("\n")}`;
+  return explanation.trim() ? `${explanation.trim()}\n\n${list}` : list;
+}
+
 /** Options in the bundle's shape. */
 const optionsOf = (options: MapOutput["scopeQuestions"][number]["options"]): QuestionOption[] =>
   options.map((o, i) => ({
@@ -413,6 +421,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       } catch (error) {
         warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
         edit = {
+          choices: [],
+          notes: [],
           questions: pending.map(({ candidateId, question }) => ({
             from: [candidateId],
             layer: question.layer,
@@ -522,7 +532,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             visuals: [...input.screenshots, ...buildDiagrams(map, groupIdOfKey)],
           },
           architecture: { explanation: edit.architectureExplanation, dependencyChanges: input.dependencyChanges },
-          details: { explanation: edit.detailsExplanation, blindSpots: edit.blindSpots },
+          details: { explanation: withNotes(edit.detailsExplanation, edit.notes), blindSpots: edit.blindSpots },
         },
         questions: unique,
         feedbackChecks: [],

@@ -138,13 +138,27 @@ export const InvestigateOutputSchema = z.object({
 export type InvestigateOutput = z.infer<typeof InvestigateOutputSchema>;
 
 export const EditOutputSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        name: z.string().describe("The underlying choice in a few words, e.g. 'Where comments outside the diff go'"),
+        candidates: z.array(z.string()).describe("The ids of the candidates about this choice"),
+        settledBy: z
+          .string()
+          .describe("The name of another choice whose answer settles or changes this one, or an empty string"),
+        needsHuman: z
+          .boolean()
+          .describe("Would an experienced reviewer stop and ask a human about this? false for small things"),
+      })
+    )
+    .describe("First: the distinct choices behind the candidates, before any decision is written"),
   questions: z
     .array(
       z.object({
         from: z
           .array(z.string())
           .min(1)
-          .describe("The candidate ids this decision is made of: one, or several that are about the same choice"),
+          .describe("The candidate ids of the choice (and the choices it settles) this decision is made of"),
         layer: z
           .enum(["big-picture", "architecture", "details"])
           .describe("The outermost layer where a reviewer can make this decision"),
@@ -158,8 +172,11 @@ export const EditOutputSchema = z.object({
       })
     )
     .describe(
-      "The decisions to ask, most important first; each candidate in at most one; leave out what needs no human"
+      "One decision per choice that needs a human and isn't settled by another, most important first; each candidate in at most one"
     ),
+  notes: z
+    .array(z.string())
+    .describe("Small things worth a glance that need no decision, one sentence each, naming the file"),
   scopeNotes: z.array(z.string()).describe("The big picture's scope notes, without those a decision already covers"),
   architectureExplanation: z.string().describe("Markdown: how the change is built, for layer 2"),
   detailsExplanation: z.string().describe("Markdown: where in the code the risk sits, for layer 3"),
