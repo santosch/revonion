@@ -149,6 +149,11 @@ export const EditOutputSchema = z.object({
           .enum(["big-picture", "architecture", "details"])
           .describe("The outermost layer where a reviewer can make this decision"),
         title: z.string(),
+        topic: z
+          .string()
+          .describe(
+            "A short name shared by decisions about the same area, e.g. 'Comments outside the diff'; empty when it stands alone"
+          ),
         context: z
           .string()
           .describe("Markdown: the facts, including the specific consequences of each merged candidate"),

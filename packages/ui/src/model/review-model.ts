@@ -56,7 +56,18 @@ export interface ReviewModel {
   feedbackById: Map<string, FeedbackCheck>;
 }
 
-const byPriority = (a: Question, b: Question) => b.priority - a.priority;
+/**
+ * Highest priority first, with the decisions of a topic kept together (at the rank of their most
+ * important one), so related decisions are asked one after another.
+ */
+function inAskingOrder(questions: Question[]): Question[] {
+  const topicRank = new Map<string, number>();
+  for (const q of questions) if (q.topic) topicRank.set(q.topic, Math.max(topicRank.get(q.topic) ?? 0, q.priority));
+  const rank = (q: Question) => (q.topic ? topicRank.get(q.topic)! : q.priority);
+  return [...questions].sort(
+    (a, b) => rank(b) - rank(a) || (a.topic ?? a.id).localeCompare(b.topic ?? b.id) || b.priority - a.priority
+  );
+}
 
 export function buildModel(bundle: ReviewBundle): ReviewModel {
   const groups = [...bundle.groups].sort((a, b) => a.order - b.order);
@@ -65,7 +76,7 @@ export function buildModel(bundle: ReviewBundle): ReviewModel {
     for (const hunk of file.hunks) hunkById.set(hunk.id, { hunk, file });
   }
 
-  const questions = [...bundle.questions].sort(byPriority);
+  const questions = inAskingOrder(bundle.questions);
   const questionsByLayer: Record<LayerId, Question[]> = { "big-picture": [], "architecture": [], "details": [] };
   const questionsByGroup = new Map<string, Question[]>();
   for (const question of questions) {
@@ -131,4 +142,12 @@ export function layerQuestions(model: ReviewModel, layer: LayerId): Question[] {
 /** Questions of one layer that belong to the given group. */
 export function groupQuestions(model: ReviewModel, groupId: string, layer: LayerId): Question[] {
   return (model.questionsByGroup.get(groupId) ?? []).filter((q) => q.layer === layer);
+}
+
+/** The other decisions on the same topic, in asking order across the layers. */
+export function relatedQuestions(model: ReviewModel, question: Question): Question[] {
+  if (!question.topic) return [];
+  return LAYERS.flatMap((layer) =>
+    model.questionsByLayer[layer].filter((q) => q.topic === question.topic && q.id !== question.id)
+  );
 }

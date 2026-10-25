@@ -790,6 +790,7 @@ export const demoBundle: ReviewBundleInput = {
       layer: "architecture",
       groupId: "g-job",
       title: "A second way to run background work",
+      topic: "Where the invoice job runs",
       context:
         "Background work in this repo goes through the job queue in `src/jobs/queue.ts`: retries, one worker per job, visible in the admin. This PR starts a `setInterval` loop inside the web server process instead. Whichever pattern people see last is the one they copy.",
       question: "Which pattern should background work follow?",
@@ -891,6 +892,7 @@ export const demoBundle: ReviewBundleInput = {
       layer: "details",
       groupId: "g-job",
       title: "Every server instance runs the job",
+      topic: "Where the invoice job runs",
       context:
         "The job starts in `server.ts`, so each web instance runs its own loop. With two or more instances, they pick up the same pending orders and render and upload the same invoice twice. The existing queue prevents this by running one worker per job.",
       question: "How many instances does this service run in production?",

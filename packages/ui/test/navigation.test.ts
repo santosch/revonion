@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
 import { buildPath, groupDecisionSteps, stepForQuestion, stepKey, stepPosition } from "../src/model/path";
-import { buildModel } from "../src/model/review-model";
+import { buildModel, relatedQuestions } from "../src/model/review-model";
 import { resolveShortcut } from "../src/model/shortcuts";
 
 function demo(): ReviewBundle {
@@ -125,5 +125,37 @@ describe("resolveShortcut", () => {
   it("ignores keys with modifiers, so browser shortcuts keep working", () => {
     expect(key("ArrowLeft", { altKey: true })).toBeNull();
     expect(key("r", { ctrlKey: true })).toBeNull();
+  });
+});
+
+describe("topics", () => {
+  it("keeps the decisions of a topic together, at the rank of the most important one", () => {
+    const bundle = demo();
+    const at = (id: string, priority: number, topic?: string) => {
+      const q = bundle.questions.find((x) => x.id === id)!;
+      Object.assign(q, { priority, layer: "details", groupId: "g-job" }, topic ? { topic } : {});
+      if (!topic) delete (q as { topic?: string }).topic;
+    };
+    at("q-risk-instances", 75, "T");
+    at("q-atypical-errors", 70);
+    at("q-evidence-job", 20, "T");
+    const model = buildModel(bundle);
+    const order = model.questionsByGroup
+      .get("g-job")!
+      .filter((q) => q.layer === "details")
+      .map((q) => q.id);
+    expect(order.indexOf("q-evidence-job")).toBe(order.indexOf("q-risk-instances") + 1);
+    expect(order.indexOf("q-atypical-errors")).toBeGreaterThan(order.indexOf("q-evidence-job"));
+    expect(relatedQuestions(model, model.questionById.get("q-risk-instances")!).map((q) => q.id)).toEqual([
+      "q-evidence-job",
+    ]);
+  });
+
+  it("links the decisions of a topic across layers", () => {
+    const model = buildModel(demo());
+    expect(relatedQuestions(model, model.questionById.get("q-risk-instances")!).map((q) => q.id)).toEqual([
+      "q-pattern-job",
+    ]);
+    expect(relatedQuestions(model, model.questionById.get("q-risk-auth")!)).toEqual([]);
   });
 });

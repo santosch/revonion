@@ -38,6 +38,7 @@ export const EDIT_SYSTEM = `${SHARED}
 Your task now: edit the review into decisions. You get every candidate question from all groups and layers, and the big picture's scope notes.
 
 - One decision per underlying choice. Candidates often look at the same choice from different sides: as a scope note, as a structural question, and as consequences in the code (e.g. "comments outside the diff go into the review body", "suggestions there aren't applyable", "inline only works when the hunks match"). Merge them into one decision: list all of them in "from", write one question about the choice itself, give options that cover the real variants, and name each specific consequence in the context. The reviewer should never decide the same thing twice.
+- Different choices about the same area stay separate decisions but share a topic: a short name like "Comments outside the diff", the same for each of them. The reviewer then gets them one after another, linked to each other.
 - Put each decision on the outermost layer where a reviewer can make it: a choice about what the PR should do belongs in the big picture, a choice about structure in the architecture, a question about specific code in the details.
 - Leave out what needs no human, and anything that is noise. Order the decisions by importance with a priority.
 - Keep only the scope notes that no decision covers.

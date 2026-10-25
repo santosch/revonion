@@ -87,6 +87,7 @@ function keeping(request: ModelRequest, ids?: string[]): EditOutput {
         from: [id],
         layer: candidate?.layer ?? "details",
         title: candidate?.title ?? id,
+        topic: "",
         context: "…",
         question: "?",
         options: options(["Fine", "Change"]),
@@ -368,6 +369,7 @@ describe("the AI analyzer", () => {
             from: ["c1", "c2"],
             layer: "architecture",
             title: "Where comments outside the diff go",
+            topic: "Comments outside the diff",
             context: "Inline is rejected; the body loses applyable suggestions.",
             question: "Body, or file-level comments?",
             options: options(["The body is fine", "Use file-level comments"]),
@@ -387,10 +389,40 @@ describe("the AI analyzer", () => {
       anchors: [{ startLine: 1 }, { startLine: 2 }],
     });
     expect(bundle.layers.bigPicture.scopeNotes).toEqual(["Unrelated note."]);
+    // A topic only one decision has links nothing.
+    expect(bundle.questions[0]!.topic).toBeUndefined();
     // The edit pass saw the scope notes and each candidate's options.
     const editPrompt = requests.find((r) => r.pass === "edit")!.prompt;
     expect(editPrompt).toContain("- Comments move to the body.");
     expect(editPrompt).toContain("Options: Fine (fine) / Change (change)");
+  });
+
+  it("gives decisions about the same area a shared topic", async () => {
+    const { runtime } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () =>
+        emptyInvestigation({
+          questions: ["First choice", "Second choice"].map((title, i) => ({
+            kind: "risk" as const,
+            layer: "details" as const,
+            category: "other" as const,
+            title,
+            context: "…",
+            question: "?",
+            options: options(["Fine", "Change"]),
+            anchors: [{ path: "src/api/invoice.ts", side: "new" as const, startLine: i + 1, endLine: i + 1 }],
+            priority: 50,
+            related: [],
+            evidenceIds: [],
+          })),
+        }),
+      edit: (request) => {
+        const edited = keeping(request);
+        return { ...edited, questions: edited.questions.map((q) => ({ ...q, topic: " Comments outside the diff " })) };
+      },
+    });
+    const { bundle } = await run(runtime);
+    expect(bundle.questions.map((q) => q.topic)).toEqual(["Comments outside the diff", "Comments outside the diff"]);
   });
 
   it("keeps going when a pass fails: an uninvestigated group stays flagged, an unedited review keeps every question", async () => {
