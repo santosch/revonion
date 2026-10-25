@@ -5,6 +5,8 @@ import { DiagramLegend } from "../diagrams/DiagramLegend";
 import { FlowDiagram } from "../diagrams/FlowDiagram";
 import { SequenceDiagram } from "../diagrams/SequenceDiagram";
 import { useReview } from "../state/context";
+import { FULL_BLEED, PAGE_INSET } from "../primitives/layout";
+import { cx } from "../util";
 
 type Screenshot = Extract<Visual, { kind: "screenshot" }>;
 
@@ -41,13 +43,16 @@ function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
   );
 }
 
+/** A diagram across the full width of the content area; its title, caption and legend stay in the column. */
 function DiagramFigure({
   title,
   caption,
+  legend,
   children,
 }: {
   title: string;
   caption?: string | undefined;
+  legend: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -56,7 +61,8 @@ function DiagramFigure({
         <span className="or:block or:font-medium">{title}</span>
         {caption && <span className="or:block or:text-[13px] or:text-muted">{caption}</span>}
       </figcaption>
-      <div className="or:space-y-4 or:overflow-x-auto">{children}</div>
+      <div className={cx(FULL_BLEED, PAGE_INSET, "or:overflow-x-auto")}>{children}</div>
+      {legend}
     </figure>
   );
 }
@@ -73,16 +79,24 @@ export function Visuals({ visuals }: { visuals: Visual[] }) {
             return <ScreenshotFigure key={visual.id} screenshot={visual} />;
           case "flow-diagram":
             return (
-              <DiagramFigure key={visual.id} title={visual.title} caption={visual.caption}>
+              <DiagramFigure
+                key={visual.id}
+                title={visual.title}
+                caption={visual.caption}
+                legend={<DiagramLegend nodes={visual.nodes} />}
+              >
                 <FlowDiagram diagram={visual} onOpenGroup={openGroup} />
-                <DiagramLegend nodes={visual.nodes} />
               </DiagramFigure>
             );
           case "sequence-diagram":
             return (
-              <DiagramFigure key={visual.id} title={visual.title} caption={visual.caption}>
+              <DiagramFigure
+                key={visual.id}
+                title={visual.title}
+                caption={visual.caption}
+                legend={<DiagramLegend nodes={visual.participants} />}
+              >
                 <SequenceDiagram diagram={visual} onOpenGroup={openGroup} />
-                <DiagramLegend nodes={visual.participants} />
               </DiagramFigure>
             );
           default:

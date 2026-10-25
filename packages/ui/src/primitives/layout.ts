@@ -1,4 +1,4 @@
-// Every page is a left-aligned text column; only code runs across the full width of the content
+// Every page is a left-aligned text column; only code and diagrams run across the full width of the content
 // area. The page (inside the scrolling area, so without its scrollbar) is a CSS container, so
 // full-width elements can break out of the column from any depth, as long as nothing in between
 // adds horizontal padding.
