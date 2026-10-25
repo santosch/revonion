@@ -35,7 +35,14 @@ Then answer:
 
 export const EDIT_SYSTEM = `${SHARED}
 
-Your task now: edit the review. You get every candidate question from all groups. Keep the ones a human needs to answer, drop duplicates (the same issue seen from two groups: keep the clearer one) and anything that is noise, and order them by importance with a priority. Then write the explanation for the architecture layer (how the change is built: its parts, how they connect, what's new in the structure) and for the details layer (where in the code the attention belongs), and list what automated checks would not catch in this PR.`;
+Your task now: edit the review into decisions. You get every candidate question from all groups and layers, and the big picture's scope notes.
+
+- One decision per underlying choice. Candidates often look at the same choice from different sides: as a scope note, as a structural question, and as consequences in the code (e.g. "comments outside the diff go into the review body", "suggestions there aren't applyable", "inline only works when the hunks match"). Merge them into one decision: list all of them in "from", write one question about the choice itself, give options that cover the real variants, and name each specific consequence in the context. The reviewer should never decide the same thing twice.
+- Put each decision on the outermost layer where a reviewer can make it: a choice about what the PR should do belongs in the big picture, a choice about structure in the architecture, a question about specific code in the details.
+- Leave out what needs no human, and anything that is noise. Order the decisions by importance with a priority.
+- Keep only the scope notes that no decision covers.
+
+Then write the explanation for the architecture layer (how the change is built: its parts, how they connect, what's new in the structure) and for the details layer (where in the code the attention belongs), and list what automated checks would not catch in this PR.`;
 
 function hunkHeader(hunk: Hunk): string {
   const range = (start: number, count: number) => (count === 0 ? `none` : `${start}-${start + count - 1}`);
@@ -167,6 +174,8 @@ export interface Candidate {
   title: string;
   question: string;
   context: string;
+  /** Labels with their outcome. */
+  options: string[];
   priority: number;
 }
 
@@ -174,6 +183,7 @@ export interface Candidate {
 export function editPrompt(
   input: AnalysisInput,
   delivered: string,
+  scopeNotes: string[],
   groups: { title: string; summary: string; triage: string }[],
   candidates: Candidate[],
   blindSpots: string[]
@@ -183,6 +193,9 @@ export function editPrompt(
     "",
     "## What the PR delivers",
     delivered,
+    "",
+    "## Scope notes",
+    scopeNotes.length === 0 ? "(none)" : scopeNotes.map((n) => `- ${n}`).join("\n"),
     "",
     "## Groups, in reading order",
     ...groups.map((g) => `- ${g.title} (${g.triage}): ${g.summary.replace(/\s+/g, " ")}`),
@@ -196,6 +209,7 @@ export function editPrompt(
               `### ${c.id}: ${c.title}`,
               `${c.kind}, ${c.layer} layer, group "${c.group}", priority ${c.priority}`,
               `Question: ${c.question}`,
+              `Options: ${c.options.join(" / ")}`,
               c.context,
             ].join("\n")
           )

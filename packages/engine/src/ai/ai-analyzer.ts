@@ -345,9 +345,9 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       });
 
-      const sources = new SourceFiles(new Git(input.root), input.pr.baseSha, input.pr.headSha, input.files);
+      const code = new SourceFiles(new Git(input.root), input.pr.baseSha, input.pr.headSha, input.files);
       const resolveAll = async (raw: RawAnchor[]) =>
-        (await Promise.all(raw.map((a) => resolveAnchor(a, sources)))).filter((a): a is Anchor => a !== null);
+        (await Promise.all(raw.map((a) => resolveAnchor(a, code)))).filter((a): a is Anchor => a !== null);
 
       // What each investigation says about its group: triage, outline.
       for (const { draft, found } of findings) {
@@ -355,7 +355,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
         const outline: OutlineEntry[] = [];
         for (const entry of found.outline) {
-          const anchor = await resolveAnchor(entry.anchor, sources);
+          const anchor = await resolveAnchor(entry.anchor, code);
           if (!anchor) continue;
           outline.push({
             kind: entry.kind,
@@ -387,6 +387,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         title: question.title,
         question: question.question,
         context: question.context,
+        options: question.options.map((o) => `${o.label} (${o.outcome})`),
         priority: question.priority,
       }));
       progress(`Editing ${candidates.length} candidate question(s) with ${modelFor("edit")}…`);
@@ -397,6 +398,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           prompt: editPrompt(
             input,
             map.bigPicture.delivered,
+            map.bigPicture.scopeNotes,
             drafts.map((d) => ({ title: d.group.title, summary: d.group.summary, triage: d.group.triage.level })),
             candidates,
             groupBlindSpots
@@ -406,49 +408,75 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       } catch (error) {
         warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
         edit = {
-          keep: candidates.map((c) => ({ id: c.id, priority: c.priority })),
+          questions: pending.map(({ candidateId, question }) => ({
+            from: [candidateId],
+            layer: question.layer,
+            title: question.title,
+            context: question.context,
+            question: question.question,
+            options: question.options,
+            priority: question.priority,
+          })),
+          scopeNotes: map.bigPicture.scopeNotes,
           architectureExplanation: drafts.map((d) => `- **${d.group.title}**: ${d.group.summary}`).join("\n"),
           detailsExplanation: "The questions below point at the code that needs a human.",
           blindSpots: groupBlindSpots,
         };
       }
 
-      // Questions in the bundle's shape, every anchor checked; a question about code that isn't there is dropped.
+      // Decisions in the bundle's shape: each made of one or more candidates (merged by the edit
+      // pass), every anchor checked. A decision about code that isn't there is dropped.
       const byCandidate = new Map(pending.map((p) => [p.candidateId, p]));
       const evidenceIds = new Set(input.evidence.map((e) => e.id));
       const questions: Question[] = [];
       let dropped = 0;
-      for (const { id, priority } of edit.keep) {
-        const item = byCandidate.get(id);
-        if (!item) continue;
-        byCandidate.delete(id); // kept once, even if listed twice
-        const { question, draft } = item;
-        const anchors = await resolveAll(question.anchors);
-        if (question.anchors.length > 0 && anchors.length === 0) {
+      for (const decision of edit.questions) {
+        // Each candidate counts once, in the first decision that lists it.
+        const sources = decision.from.flatMap((id) => {
+          const item = byCandidate.get(id);
+          byCandidate.delete(id);
+          return item ? [item] : [];
+        });
+        const [lead] = sources;
+        if (!lead) continue;
+        const raw = sources.flatMap((s) => s.question.anchors);
+        const anchors = (await resolveAll(raw)).filter(
+          (a, i, all) =>
+            all.findIndex(
+              (b) => b.path === a.path && b.side === a.side && b.startLine === a.startLine && b.endLine === a.endLine
+            ) === i
+        );
+        if (raw.length > 0 && anchors.length === 0) {
           dropped++;
           continue;
         }
+        const { kind } = lead.question;
         const base = {
-          id: `q-${hash(question.kind, draft?.key ?? "", question.title)}`,
-          layer: question.layer,
-          ...(draft ? { groupId: draft.group.id } : {}),
-          title: question.title,
-          context: question.context,
-          question: question.question,
-          options: optionsOf(question.options),
+          id: `q-${hash(kind, lead.draft?.key ?? "", decision.title)}`,
+          // Scope is decided in the big picture; anything else on the layer the edit pass chose.
+          layer: kind === "scope" ? ("big-picture" as const) : decision.layer,
+          ...(lead.draft ? { groupId: lead.draft.group.id } : {}),
+          title: decision.title,
+          context: decision.context,
+          question: decision.question,
+          options: optionsOf(decision.options),
           anchors,
-          priority,
+          priority: decision.priority,
         };
-        if (question.kind === "scope") {
+        if (lead.question.kind === "scope") {
           questions.push({ ...base, kind: "scope" });
           continue;
         }
-        const related = (await Promise.all(question.related.map((a) => resolveSnippet(a, sources)))).filter(
-          (s): s is CodeSnippet => s !== null
-        );
-        switch (question.kind) {
+        const related = (
+          await Promise.all(
+            sources
+              .flatMap((s) => ("related" in s.question ? s.question.related : []))
+              .map((a) => resolveSnippet(a, code))
+          )
+        ).filter((snippet): snippet is CodeSnippet => snippet !== null);
+        switch (lead.question.kind) {
           case "risk":
-            questions.push({ ...base, kind: "risk", category: question.category });
+            questions.push({ ...base, kind: "risk", category: lead.question.category });
             break;
           case "pattern":
             questions.push({ ...base, kind: "pattern", existing: related });
@@ -461,7 +489,9 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             questions.push({
               ...base,
               kind: "evidence",
-              evidenceIds: question.evidenceIds.filter((e) => evidenceIds.has(e)),
+              evidenceIds: [
+                ...new Set(sources.flatMap((s) => ("evidenceIds" in s.question ? s.question.evidenceIds : []))),
+              ].filter((e) => evidenceIds.has(e)),
             });
             break;
         }
@@ -483,7 +513,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             explanation: map.bigPicture.explanation,
             statedIntent: map.bigPicture.statedIntent || input.pr.body.trim() || "_The PR has no description._",
             delivered: map.bigPicture.delivered,
-            scopeNotes: map.bigPicture.scopeNotes,
+            scopeNotes: edit.scopeNotes,
             visuals: [...input.screenshots, ...buildDiagrams(map, groupIdOfKey)],
           },
           architecture: { explanation: edit.architectureExplanation, dependencyChanges: input.dependencyChanges },

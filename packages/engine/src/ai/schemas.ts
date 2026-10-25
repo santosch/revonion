@@ -138,9 +138,29 @@ export const InvestigateOutputSchema = z.object({
 export type InvestigateOutput = z.infer<typeof InvestigateOutputSchema>;
 
 export const EditOutputSchema = z.object({
-  keep: z
-    .array(z.object({ id: z.string(), priority: z.number().int().min(0).max(100) }))
-    .describe("The questions to ask, most important first; leave out duplicates and what needs no human"),
+  questions: z
+    .array(
+      z.object({
+        from: z
+          .array(z.string())
+          .min(1)
+          .describe("The candidate ids this decision is made of: one, or several that are about the same choice"),
+        layer: z
+          .enum(["big-picture", "architecture", "details"])
+          .describe("The outermost layer where a reviewer can make this decision"),
+        title: z.string(),
+        context: z
+          .string()
+          .describe("Markdown: the facts, including the specific consequences of each merged candidate"),
+        question: z.string(),
+        options: z.array(OptionSchema).min(2),
+        priority: z.number().int().min(0).max(100),
+      })
+    )
+    .describe(
+      "The decisions to ask, most important first; each candidate in at most one; leave out what needs no human"
+    ),
+  scopeNotes: z.array(z.string()).describe("The big picture's scope notes, without those a decision already covers"),
   architectureExplanation: z.string().describe("Markdown: how the change is built, for layer 2"),
   detailsExplanation: z.string().describe("Markdown: where in the code the risk sits, for layer 3"),
   blindSpots: z.array(z.string()).describe("What automated checks would not catch in this PR"),

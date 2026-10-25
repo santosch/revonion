@@ -68,6 +68,46 @@ const emptyInvestigation = (patch: Partial<InvestigateOutput> = {}): Investigate
   ...patch,
 });
 
+/** The candidates the edit prompt shows: id, title, layer. */
+function candidatesIn(prompt: string) {
+  return [...prompt.matchAll(/^### (c\d+): (.*)\n\w+, ([\w-]+) layer/gm)].map(([, id, title, layer]) => ({
+    id: id!,
+    title: title!,
+    layer: layer as "big-picture" | "architecture" | "details",
+  }));
+}
+
+/** An edit that keeps the listed candidates as they are, each its own decision. */
+function keeping(request: ModelRequest, ids?: string[]): EditOutput {
+  const all = candidatesIn(request.prompt);
+  return {
+    questions: (ids ?? all.map((c) => c.id)).map((id, i) => {
+      const candidate = all.find((c) => c.id === id);
+      return {
+        from: [id],
+        layer: candidate?.layer ?? "details",
+        title: candidate?.title ?? id,
+        context: "…",
+        question: "?",
+        options: options(["Fine", "Change"]),
+        priority: 90 - i * 10,
+      };
+    }),
+    scopeNotes: [],
+    architectureExplanation: "",
+    detailsExplanation: "",
+    blindSpots: [],
+  };
+}
+
+const NO_EDIT: EditOutput = {
+  questions: [],
+  scopeNotes: [],
+  architectureExplanation: "",
+  detailsExplanation: "",
+  blindSpots: [],
+};
+
 describe("the AI analyzer", () => {
   let repo: TestRepo;
   let pr: PullRequest;
@@ -200,15 +240,12 @@ describe("the AI analyzer", () => {
             },
           ],
         }),
-      edit: (request) => {
-        const ids = [...request.prompt.matchAll(/^### (c\d+):/gm)].map((m) => m[1]!);
-        return {
-          keep: ids.map((id, i) => ({ id, priority: 90 - i * 10 })),
-          architectureExplanation: "One new route.",
-          detailsExplanation: "Look at the route.",
-          blindSpots: ["No test calls the route without a session."],
-        };
-      },
+      edit: (request) => ({
+        ...keeping(request),
+        architectureExplanation: "One new route.",
+        detailsExplanation: "Look at the route.",
+        blindSpots: ["No test calls the route without a session."],
+      }),
     });
     const { bundle, warnings } = await run(runtime);
 
@@ -260,7 +297,7 @@ describe("the AI analyzer", () => {
         };
       },
       investigate: () => emptyInvestigation(),
-      edit: () => ({ keep: [], architectureExplanation: "", detailsExplanation: "", blindSpots: [] }),
+      edit: () => NO_EDIT,
     });
     const { bundle } = await run(runtime);
     expect(findReferenceProblems(bundle)).toEqual([]);
@@ -294,21 +331,66 @@ describe("the AI analyzer", () => {
             question("Made up", { startLine: 400, endLine: 410 }),
           ],
         }),
-      edit: () => ({
-        keep: [
-          { id: "c1", priority: 80 },
-          { id: "c2", priority: 70 },
-          { id: "c1", priority: 10 },
-          { id: "c99", priority: 10 },
-        ],
-        architectureExplanation: "",
-        detailsExplanation: "",
-        blindSpots: [],
-      }),
+      edit: (request) => keeping(request, ["c1", "c2", "c1", "c99"]),
     });
     const { bundle, warnings } = await run(runtime);
     expect(bundle.questions.map((q) => q.title)).toEqual(["Real"]);
     expect(warnings).toEqual(["1 question(s) dropped: the code they pointed at wasn't there."]);
+  });
+
+  it("merges candidates about the same choice into one decision, with all their code", async () => {
+    const candidate = (title: string, startLine: number) => ({
+      kind: "risk" as const,
+      layer: "details" as const,
+      category: "external-api" as const,
+      title,
+      context: "…",
+      question: "?",
+      options: options(["Fine", "Change"]),
+      anchors: [{ path: "src/api/invoice.ts", side: "new" as const, startLine, endLine: startLine }],
+      priority: 40,
+      related: [],
+      evidenceIds: [],
+    });
+    const { runtime, requests } = scripted({
+      map: (hunks) => ({
+        ...map(hunks),
+        bigPicture: { ...map(hunks).bigPicture, scopeNotes: ["Comments move to the body.", "Unrelated note."] },
+      }),
+      investigate: () =>
+        emptyInvestigation({
+          questions: [candidate("Body instead of inline", 1), candidate("Suggestions in the body", 2)],
+        }),
+      edit: () => ({
+        ...NO_EDIT,
+        questions: [
+          {
+            from: ["c1", "c2"],
+            layer: "architecture",
+            title: "Where comments outside the diff go",
+            context: "Inline is rejected; the body loses applyable suggestions.",
+            question: "Body, or file-level comments?",
+            options: options(["The body is fine", "Use file-level comments"]),
+            priority: 70,
+          },
+        ],
+        scopeNotes: ["Unrelated note."],
+      }),
+    });
+    const { bundle } = await run(runtime);
+    expect(bundle.questions).toHaveLength(1);
+    expect(bundle.questions[0]).toMatchObject({
+      kind: "risk",
+      layer: "architecture",
+      title: "Where comments outside the diff go",
+      groupId: "g-invoice-route",
+      anchors: [{ startLine: 1 }, { startLine: 2 }],
+    });
+    expect(bundle.layers.bigPicture.scopeNotes).toEqual(["Unrelated note."]);
+    // The edit pass saw the scope notes and each candidate's options.
+    const editPrompt = requests.find((r) => r.pass === "edit")!.prompt;
+    expect(editPrompt).toContain("- Comments move to the body.");
+    expect(editPrompt).toContain("Options: Fine (fine) / Change (change)");
   });
 
   it("keeps going when a pass fails: an uninvestigated group stays flagged, an unedited review keeps every question", async () => {
@@ -351,7 +433,7 @@ describe("the AI analyzer", () => {
       {
         map: (hunks) => map(hunks),
         investigate: () => emptyInvestigation(),
-        edit: () => ({ keep: [], architectureExplanation: "", detailsExplanation: "", blindSpots: [] }),
+        edit: () => NO_EDIT,
       },
       0.3
     );
@@ -396,7 +478,7 @@ describe("the AI analyzer", () => {
         ],
       }),
       investigate: () => emptyInvestigation(),
-      edit: () => ({ keep: [], architectureExplanation: "", detailsExplanation: "", blindSpots: [] }),
+      edit: () => NO_EDIT,
     });
     const { bundle } = await run(runtime);
     const visuals = bundle.layers.bigPicture.visuals;
