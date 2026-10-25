@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import { generate, GenerateError, VERSION } from "@onion-review/engine";
+import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@onion-review/engine";
 import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { renderReviewHtml } from "@onion-review/viewer";
 
@@ -24,6 +24,14 @@ generate options:
   --state-dir <dir>    Where rounds are kept (default: .onion-review/ in the repository)
   --force              Review even if the checkout isn't at the PR's head commit
 
+  --ai                 Explain the PR and ask the questions that need a human, using your
+                       Claude Code (it must be installed and signed in, or have an API key)
+  --model <id>         The model (default: ${DEFAULT_MODEL})
+  --billing <mode>     auto: as Claude Code decides (an ANTHROPIC_API_KEY wins over the
+                       sign-in); subscription: ignore API keys, use the signed-in account
+                       (default: auto)
+  --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed lines)
+
 html options:
   --out <file>         Where to write the HTML (default: next to the bundle)
 
@@ -43,9 +51,15 @@ function parsePr(value: string | undefined): number | undefined {
 
 function summary(bundle: ReviewBundle, path: string, cwd: string): string {
   const harmless = bundle.groups.filter((g) => g.triage.level === "verified-harmless").length;
-  const { pr, round } = bundle;
+  const { pr, round, generator } = bundle;
+  const cost = generator.runs.reduce((sum, r) => sum + r.costUsd, 0);
   return [
     `Round ${round.number} of ${pr.owner}/${pr.repo}#${pr.number}: ${bundle.files.length} file(s), ${bundle.groups.length} group(s), ${harmless} proven harmless, ${bundle.questions.length} question(s)`,
+    ...(generator.runs.length > 0
+      ? [
+          `  cost   about $${cost.toFixed(2)} in ${generator.runs.length} model run(s) (estimated by ${generator.runtime ?? "the runtime"})`,
+        ]
+      : []),
     `  saved  ${relative(cwd, path) || path}`,
     `  view   onion-review html ${relative(cwd, path) || path}`,
   ].join("\n");
@@ -60,12 +74,33 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
       "html": { type: "string" },
       "state-dir": { type: "string" },
       "force": { type: "boolean", default: false },
+      "ai": { type: "boolean", default: false },
+      "model": { type: "string" },
+      "billing": { type: "string", default: "auto" },
+      "max-cost": { type: "string" },
     },
     strict: true,
   });
   const pr = parsePr(values.pr);
+  const billing = values.billing;
+  if (billing !== "auto" && billing !== "subscription") {
+    throw new UsageError(`--billing must be "auto" or "subscription", got "${billing}"`);
+  }
+  const maxCost = values["max-cost"] === undefined ? undefined : Number(values["max-cost"].replace(/^\$/, ""));
+  if (maxCost !== undefined && !(maxCost > 0)) throw new UsageError(`--max-cost must be an amount in dollars`);
+  if (!values.ai && (values.model || values["max-cost"] || billing !== "auto")) {
+    throw new UsageError("--model, --billing and --max-cost only apply with --ai");
+  }
+  const analyzer = values.ai
+    ? aiAnalyzer({
+        runtime: claudeCodeRuntime({ billing }),
+        ...(values.model ? { model: values.model } : {}),
+        ...(maxCost !== undefined ? { maxCostUsd: maxCost } : {}),
+      })
+    : undefined;
   const { bundle, path, warnings } = await generate({
     cwd: io.cwd,
+    ...(analyzer ? { analyzer } : {}),
     ...(pr !== undefined ? { pr } : {}),
     ...(values["state-dir"] ? { stateDir: values["state-dir"] } : {}),
     force: values.force,

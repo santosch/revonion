@@ -112,12 +112,20 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     screenshots: screenshotsFrom(pr.body),
     root,
     ...(previous ? { previous } : {}),
+    progress,
   });
+  warnings.push(...(analysis.warnings ?? []));
 
   const input: ReviewBundleInput = {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: (options.now ?? new Date()).toISOString(),
-    generator: { name: "onion-review", version: VERSION, ...(analysis.model ? { model: analysis.model } : {}) },
+    generator: {
+      name: "onion-review",
+      version: VERSION,
+      ...(analysis.model ? { model: analysis.model } : {}),
+      ...(analysis.runtime ? { runtime: analysis.runtime } : {}),
+      runs: analysis.runs ?? [],
+    },
     pr,
     round: nextRound(previous, pr.headSha),
     files,

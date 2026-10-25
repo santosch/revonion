@@ -1,0 +1,497 @@
+import { createHash } from "node:crypto";
+import {
+  Visual,
+  type Anchor,
+  type CodeSnippet,
+  type FileChange,
+  type Group,
+  type Hunk,
+  type ModelRun,
+  type OutlineEntry,
+  type Question,
+  type QuestionOption,
+} from "@onion-review/schema";
+import type { z } from "zod";
+import {
+  basicAnalyzer,
+  contentHash,
+  provenGroups,
+  slug,
+  type Analysis,
+  type AnalysisInput,
+  type Analyzer,
+} from "../analyzer.ts";
+import { Git } from "../git.ts";
+import { resolveAnchor, resolveSnippet, SourceFiles, type RawAnchor } from "./anchors.ts";
+import {
+  EDIT_SYSTEM,
+  editPrompt,
+  INVESTIGATE_SYSTEM,
+  investigatePrompt,
+  MAP_SYSTEM,
+  mapPrompt,
+  type Candidate,
+  type GroupBrief,
+} from "./prompts.ts";
+import { ModelError, type Effort, type ModelRequest, type Runtime } from "./runtime.ts";
+import {
+  EditOutputSchema,
+  InvestigateOutputSchema,
+  jsonSchema,
+  MapOutputSchema,
+  type EditOutput,
+  type InvestigateOutput,
+  type MapOutput,
+} from "./schemas.ts";
+
+// The AI analyzer: map the PR (groups, big picture), investigate every group that needs a human
+// (reading the repository), then edit the questions into one review. The model only points at
+// code; every pointer is checked against the code before it goes into the review.
+
+export type Pass = "map" | "investigate" | "edit";
+
+export const DEFAULT_MODEL = "claude-opus-5-5";
+
+const EFFORT: Record<Pass, Effort> = { map: "medium", investigate: "high", edit: "medium" };
+
+export interface AiAnalyzerOptions {
+  runtime: Runtime;
+  /** The model for every pass, unless set per pass (default: Opus 5.5). */
+  model?: string;
+  models?: Partial<Record<Pass, string>>;
+  /** Groups investigated at the same time (default: 4). */
+  concurrency?: number;
+  /** Stops spending past this estimated total in dollars (default: $5 per 1,000 changed lines, at least $2). */
+  maxCostUsd?: number;
+}
+
+/** A group as the AI analyzer builds it, with what the passes need along the way. */
+interface Draft {
+  group: Group;
+  key: string;
+  brief: GroupBrief;
+  files: { file: FileChange; hunks: Hunk[] }[];
+}
+
+const hash = (...parts: string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 12);
+
+/** Runs `work` over `items`, at most `limit` at a time, in order of the results. */
+async function inBatches<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/** The groups the map proposes, made whole: every hunk in exactly one group, every file placed. */
+function buildGroups(map: MapOutput, toGroup: FileChange[]): Draft[] {
+  const fileOfHunk = new Map(toGroup.flatMap((file) => file.hunks.map((hunk) => [hunk.id, { file, hunk }] as const)));
+  const hunkless = new Set(toGroup.filter((f) => f.hunks.length === 0).map((f) => f.path));
+  const claimed = new Set<string>();
+  const ids = new Set<string>();
+  const uniqueId = (base: string) => {
+    let id = base;
+    for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
+    ids.add(id);
+    return id;
+  };
+
+  const drafts = map.groups.flatMap((proposed) => {
+    const hunkIds = proposed.hunkIds.filter((id) => fileOfHunk.has(id) && !claimed.has(id));
+    const paths = proposed.paths.filter((p) => hunkless.has(p) && !claimed.has(p));
+    if (hunkIds.length === 0 && paths.length === 0) return [];
+    for (const id of [...hunkIds, ...paths]) claimed.add(id);
+    return [{ proposed, hunkIds, paths, id: uniqueId(`g-${slug(proposed.key || proposed.title)}`) }];
+  });
+
+  // What the map left out goes to the group that has the rest of its file, else to "Other changes".
+  const leftover: string[] = [];
+  for (const id of fileOfHunk.keys()) {
+    if (claimed.has(id)) continue;
+    const path = fileOfHunk.get(id)!.file.path;
+    const home = drafts.find((d) => d.hunkIds.some((h) => fileOfHunk.get(h)!.file.path === path));
+    if (home) home.hunkIds.push(id);
+    else leftover.push(id);
+  }
+  const leftoverPaths = [...hunkless].filter((p) => !claimed.has(p));
+  if (leftover.length > 0 || leftoverPaths.length > 0) {
+    drafts.push({
+      proposed: {
+        key: "other",
+        title: "Other changes",
+        summary: "Changes the analysis didn't sort into a group.",
+        hunkIds: [],
+        paths: [],
+        triage: "needs-you",
+        triageReason: "Not sorted by the analysis, so nothing here was judged.",
+        dependsOn: [],
+      },
+      hunkIds: leftover,
+      paths: leftoverPaths,
+      id: uniqueId("g-other"),
+    });
+  }
+
+  const idOfKey = new Map(drafts.map((d) => [d.proposed.key, d.id]));
+  return drafts.map(({ proposed, hunkIds, paths, id }, order) => {
+    const byFile = new Map<FileChange, Hunk[]>();
+    for (const hunkId of hunkIds) {
+      const { file, hunk } = fileOfHunk.get(hunkId)!;
+      byFile.set(file, [...(byFile.get(file) ?? []), hunk]);
+    }
+    const files = toGroup.filter((f) => byFile.has(f)).map((file) => ({ file, hunks: byFile.get(file)! }));
+    const reason = proposed.triageReason.trim() || "Flagged by the analysis.";
+    return {
+      key: proposed.key,
+      brief: { key: proposed.key, title: proposed.title, summary: proposed.summary, triageReason: reason },
+      files,
+      group: {
+        id,
+        title: proposed.title,
+        summary: proposed.summary,
+        order,
+        triage: { level: proposed.triage, reason },
+        hunkIds,
+        paths,
+        outline: [],
+        dependsOn: proposed.dependsOn.flatMap((key) => {
+          const dep = idOfKey.get(key);
+          return dep && dep !== id ? [dep] : [];
+        }),
+        contentHash: contentHash(toGroup, new Set(hunkIds)),
+      },
+    };
+  });
+}
+
+/** The map's diagrams as visuals, keeping only nodes and links that hold together. */
+function buildDiagrams(map: MapOutput, groupIdOfKey: ReadonlyMap<string, string>): Visual[] {
+  return map.diagrams.flatMap((diagram, index) => {
+    const nodes = diagram.nodes.map((node) => {
+      const groupId = groupIdOfKey.get(node.groupKey);
+      return {
+        id: node.id,
+        label: node.label,
+        shape: node.shape,
+        change: node.change,
+        ...(groupId ? { groupId } : {}),
+      };
+    });
+    const nodeIds = new Set(nodes.map((n) => n.id));
+    const links = diagram.links.filter((l) => nodeIds.has(l.from) && nodeIds.has(l.to));
+    const caption = diagram.caption.trim() ? { caption: diagram.caption } : {};
+    const candidate =
+      diagram.kind === "flow"
+        ? {
+            kind: "flow-diagram",
+            id: `d-${index + 1}`,
+            title: diagram.title,
+            ...caption,
+            direction: diagram.direction,
+            nodes,
+            edges: links.map((l) => ({
+              from: l.from,
+              to: l.to,
+              change: l.change,
+              ...(l.label ? { label: l.label } : {}),
+            })),
+          }
+        : {
+            kind: "sequence-diagram",
+            id: `d-${index + 1}`,
+            title: diagram.title,
+            ...caption,
+            participants: nodes,
+            messages: links.map((l) => ({ from: l.from, to: l.to, label: l.label, style: l.style, change: l.change })),
+          };
+    const parsed = Visual.safeParse(candidate);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+/** Options in the bundle's shape. */
+const optionsOf = (options: MapOutput["scopeQuestions"][number]["options"]): QuestionOption[] =>
+  options.map((o, i) => ({
+    id: `o${i + 1}`,
+    label: o.label,
+    ...(o.description.trim() ? { description: o.description } : {}),
+    outcome: o.outcome,
+    stopsReview: o.stopsReview,
+  }));
+
+type ScopeQuestion = MapOutput["scopeQuestions"][number];
+type GroupQuestion = InvestigateOutput["questions"][number];
+
+/** A question on its way into the review: what the model said, with its group. */
+interface Pending {
+  candidateId: string;
+  draft?: Draft;
+  question: (ScopeQuestion & { kind: "scope"; layer: "big-picture" }) | GroupQuestion;
+}
+
+export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
+  const { runtime } = options;
+  const modelFor = (pass: Pass) => options.models?.[pass] ?? options.model ?? DEFAULT_MODEL;
+  return {
+    name: `ai: ${modelFor("investigate")} via ${runtime.name}`,
+    async analyze(input: AnalysisInput): Promise<Analysis> {
+      const progress = input.progress ?? (() => {});
+      const runs: ModelRun[] = [];
+      const warnings: string[] = [];
+      const spent = () => runs.reduce((sum, r) => sum + r.costUsd, 0);
+      const toGroup = input.files.filter((f) => !input.proofs.has(f.path));
+      const changedLines = toGroup.reduce((n, f) => n + f.additions + f.deletions, 0);
+      const cap = options.maxCostUsd ?? Math.max(2, (5 * changedLines) / 1000);
+      const dollars = (n: number) => `$${n.toFixed(2)}`;
+
+      /** Runs a pass and parses its answer; the cost is recorded either way. */
+      const call = async <T>(
+        pass: Pass,
+        schema: z.ZodType<T>,
+        request: Omit<ModelRequest, "pass" | "schema" | "model" | "effort" | "maxBudgetUsd">,
+        share = 1
+      ): Promise<T> => {
+        const remaining = cap - spent();
+        if (remaining <= 0.01) throw new ModelError(`the cost limit of ${dollars(cap)} is reached`);
+        try {
+          const { output, run } = await runtime.run(
+            {
+              ...request,
+              pass,
+              schema: jsonSchema(schema),
+              model: modelFor(pass),
+              effort: EFFORT[pass],
+              maxBudgetUsd: Math.round((remaining / share) * 100) / 100,
+            },
+            input.root
+          );
+          runs.push(run);
+          const parsed = schema.safeParse(output);
+          if (!parsed.success) throw new ModelError(`the ${pass} answer doesn't have the expected shape`);
+          return parsed.data;
+        } catch (error) {
+          if (error instanceof ModelError && error.run) runs.push(error.run);
+          throw error;
+        }
+      };
+
+      if (toGroup.length === 0) {
+        const basic = await basicAnalyzer.analyze(input);
+        const all = "Everything in this PR is proven harmless by the tooling; there was nothing for the AI to judge.";
+        return {
+          ...basic,
+          layers: {
+            ...basic.layers,
+            bigPicture: { ...basic.layers.bigPicture, explanation: all },
+            architecture: { ...basic.layers.architecture, explanation: all },
+            details: { ...basic.layers.details, explanation: all },
+          },
+        };
+      }
+
+      // 1 · Map
+      progress(`Mapping the PR with ${modelFor("map")} (limit ${dollars(cap)})…`);
+      let map: MapOutput;
+      try {
+        map = await call("map", MapOutputSchema, {
+          system: MAP_SYSTEM,
+          prompt: mapPrompt(input, toGroup),
+          explore: false,
+        });
+      } catch (error) {
+        const basic = await basicAnalyzer.analyze(input);
+        return {
+          ...basic,
+          runtime: runtime.name,
+          runs,
+          warnings: [`The AI analysis failed, so this review is sorted without it: ${(error as Error).message}`],
+        };
+      }
+      const drafts = buildGroups(map, toGroup);
+      const groupIdOfKey = new Map(drafts.map((d) => [d.key, d.group.id]));
+      progress(`  ${drafts.length} group(s), ${dollars(spent())} so far`);
+
+      // 2 · Investigate every group that needs a human, a few at a time.
+      const toInvestigate = drafts.filter((d) => d.group.triage.level === "needs-you");
+      progress(`Investigating ${toInvestigate.length} group(s) with ${modelFor("investigate")}…`);
+      let open = toInvestigate.length;
+      const findings = await inBatches(toInvestigate, options.concurrency ?? 4, async (draft) => {
+        try {
+          const others = drafts.filter((d) => d !== draft).map((d) => d.brief);
+          const found = await call(
+            "investigate",
+            InvestigateOutputSchema,
+            {
+              label: draft.group.title,
+              system: INVESTIGATE_SYSTEM,
+              prompt: investigatePrompt(input, draft.brief, draft.files, others, map.bigPicture.delivered),
+              explore: true,
+            },
+            Math.max(1, open)
+          );
+          progress(`  ${draft.group.title}: ${found.questions.length} question(s)`);
+          return { draft, found };
+        } catch (error) {
+          warnings.push(`Couldn't investigate "${draft.group.title}": ${(error as Error).message}`);
+          return { draft, found: undefined };
+        } finally {
+          open--;
+        }
+      });
+
+      const sources = new SourceFiles(new Git(input.root), input.pr.baseSha, input.pr.headSha, input.files);
+      const resolveAll = async (raw: RawAnchor[]) =>
+        (await Promise.all(raw.map((a) => resolveAnchor(a, sources)))).filter((a): a is Anchor => a !== null);
+
+      // What each investigation says about its group: triage, outline.
+      for (const { draft, found } of findings) {
+        if (!found) continue;
+        draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
+        const outline: OutlineEntry[] = [];
+        for (const entry of found.outline) {
+          const anchor = await resolveAnchor(entry.anchor, sources);
+          if (!anchor) continue;
+          outline.push({
+            kind: entry.kind,
+            name: entry.name,
+            change: entry.change,
+            anchor,
+            ...(entry.signature.trim() ? { signature: entry.signature } : {}),
+          });
+        }
+        draft.group.outline = outline;
+      }
+
+      // 3 · Edit: one review out of all candidate questions.
+      const pending: Pending[] = [
+        ...map.scopeQuestions.map((q, i) => ({
+          candidateId: `c${i + 1}`,
+          question: { ...q, kind: "scope" as const, layer: "big-picture" as const },
+        })),
+        ...findings
+          .flatMap(({ draft, found }) => (found?.questions ?? []).map((question) => ({ draft, question })))
+          .map((p, i) => ({ ...p, candidateId: `c${map.scopeQuestions.length + i + 1}` })),
+      ];
+      const groupBlindSpots = findings.flatMap(({ found }) => found?.blindSpots ?? []);
+      const candidates: Candidate[] = pending.map(({ candidateId, draft, question }) => ({
+        id: candidateId,
+        kind: question.kind,
+        layer: question.layer,
+        group: draft?.group.title ?? "(the PR as a whole)",
+        title: question.title,
+        question: question.question,
+        context: question.context,
+        priority: question.priority,
+      }));
+      progress(`Editing ${candidates.length} candidate question(s) with ${modelFor("edit")}…`);
+      let edit: EditOutput;
+      try {
+        edit = await call("edit", EditOutputSchema, {
+          system: EDIT_SYSTEM,
+          prompt: editPrompt(
+            input,
+            map.bigPicture.delivered,
+            drafts.map((d) => ({ title: d.group.title, summary: d.group.summary, triage: d.group.triage.level })),
+            candidates,
+            groupBlindSpots
+          ),
+          explore: false,
+        });
+      } catch (error) {
+        warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
+        edit = {
+          keep: candidates.map((c) => ({ id: c.id, priority: c.priority })),
+          architectureExplanation: drafts.map((d) => `- **${d.group.title}**: ${d.group.summary}`).join("\n"),
+          detailsExplanation: "The questions below point at the code that needs a human.",
+          blindSpots: groupBlindSpots,
+        };
+      }
+
+      // Questions in the bundle's shape, every anchor checked; a question about code that isn't there is dropped.
+      const byCandidate = new Map(pending.map((p) => [p.candidateId, p]));
+      const evidenceIds = new Set(input.evidence.map((e) => e.id));
+      const questions: Question[] = [];
+      let dropped = 0;
+      for (const { id, priority } of edit.keep) {
+        const item = byCandidate.get(id);
+        if (!item) continue;
+        byCandidate.delete(id); // kept once, even if listed twice
+        const { question, draft } = item;
+        const anchors = await resolveAll(question.anchors);
+        if (question.anchors.length > 0 && anchors.length === 0) {
+          dropped++;
+          continue;
+        }
+        const base = {
+          id: `q-${hash(question.kind, draft?.key ?? "", question.title)}`,
+          layer: question.layer,
+          ...(draft ? { groupId: draft.group.id } : {}),
+          title: question.title,
+          context: question.context,
+          question: question.question,
+          options: optionsOf(question.options),
+          anchors,
+          priority,
+        };
+        if (question.kind === "scope") {
+          questions.push({ ...base, kind: "scope" });
+          continue;
+        }
+        const related = (await Promise.all(question.related.map((a) => resolveSnippet(a, sources)))).filter(
+          (s): s is CodeSnippet => s !== null
+        );
+        switch (question.kind) {
+          case "risk":
+            questions.push({ ...base, kind: "risk", category: question.category });
+            break;
+          case "pattern":
+            questions.push({ ...base, kind: "pattern", existing: related });
+            break;
+          case "atypical":
+            if (related.length === 0) dropped++;
+            else questions.push({ ...base, kind: "atypical", typical: related });
+            break;
+          case "evidence":
+            questions.push({
+              ...base,
+              kind: "evidence",
+              evidenceIds: question.evidenceIds.filter((e) => evidenceIds.has(e)),
+            });
+            break;
+        }
+      }
+      if (dropped > 0) warnings.push(`${dropped} question(s) dropped: the code they pointed at wasn't there.`);
+      // The same question twice (same kind, group, title) is asked once.
+      const unique = questions.filter((q, i) => questions.findIndex((o) => o.id === q.id) === i);
+
+      progress(`Done: ${unique.length} question(s), ${dollars(spent())} in ${runs.length} run(s).`);
+      const groups = [...drafts.map((d) => d.group), ...provenGroups(input, drafts.length)];
+      return {
+        model: modelFor("investigate"),
+        runtime: runtime.name,
+        runs,
+        warnings,
+        groups,
+        layers: {
+          bigPicture: {
+            explanation: map.bigPicture.explanation,
+            statedIntent: map.bigPicture.statedIntent || input.pr.body.trim() || "_The PR has no description._",
+            delivered: map.bigPicture.delivered,
+            scopeNotes: map.bigPicture.scopeNotes,
+            visuals: [...input.screenshots, ...buildDiagrams(map, groupIdOfKey)],
+          },
+          architecture: { explanation: edit.architectureExplanation, dependencyChanges: input.dependencyChanges },
+          details: { explanation: edit.detailsExplanation, blindSpots: edit.blindSpots },
+        },
+        questions: unique,
+        feedbackChecks: [],
+      };
+    },
+  };
+}

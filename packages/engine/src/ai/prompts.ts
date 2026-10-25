@@ -1,0 +1,207 @@
+import type { Evidence, FileChange, Hunk } from "@onion-review/schema";
+import type { AnalysisInput } from "../analyzer.ts";
+
+// The words the model works from. The system prompts say what a good review is (the onion's
+// layers, and asking a human only where a human is needed); the prompts carry the PR's facts.
+
+/** The longest hunk shown in full; the rest is cut with a note, the model can read the file. */
+const MAX_HUNK_LINES = 300;
+
+const SHARED = `You help a human review a large pull request, much of it often written by AI. The reviewer works from the outside in, like peeling an onion: the big picture (should this exist, does it do what it says), then the architecture (structure, patterns, dependencies), then the details (the code itself).
+
+A human is needed only for what automated checks can't settle: whether the change should be built this way at all, risky code (security, auth, money, data loss, migrations, concurrency, performance, external APIs, CI), code that sets a pattern others will copy, code that is atypical for this repository, and whether the evidence (tests, CI) really shows that it works. Everything else is noise: don't ask about style, naming, formatting or anything a linter would catch.
+
+Questions:
+- Ask as many as the PR needs and no more. None at all is a fine outcome.
+- Context states facts neutrally and gives both sides; it never leads towards an answer.
+- Options are concrete answers ("Add an idempotency key", "The provider deduplicates"), never just "yes/no". Mark each option's outcome: "fine" when nothing needs telling the author, "change" when it asks the author for something.
+- Point at code with anchors: a repository-relative path, the side ("new" for the code after the change, "old" for before it) and the line numbers on that side as shown in the diff or in files you read. Never guess a line number; an anchor that doesn't match the code is thrown away.
+
+Write in plain, concrete English. Markdown is fine in summaries and context.`;
+
+export const MAP_SYSTEM = `${SHARED}
+
+Your task now: map the pull request. You see its description, checks and complete diff (files proven harmless by the tooling are only listed). Sort every hunk into groups: slices a reviewer can understand one at a time, across files, with tests next to the code they test, in an order that tells the story. Every hunk id belongs to exactly one group. A group is "routine" when it needs no human judgment, otherwise "needs-you" with the reason. Explain the big picture: the stated intent, what the code delivers, and where they differ. Add a diagram only when it makes the change easier to grasp than words (a flow of the parts involved, or the sequence of one request), with nodes linked to groups by key. Ask scope questions only for real doubts about what is built: changes the description doesn't cover, or intent the code doesn't deliver.`;
+
+export const INVESTIGATE_SYSTEM = `${SHARED}
+
+Your task now: investigate one group of the pull request. You can read the repository at the PR's head with Read, Grep and Glob (ignore .git/). Look beyond the diff where it matters: callers and callees, how the repository does the same thing elsewhere, the tests and what they really check. Stay focused: around 20 tool calls are plenty for one group.
+
+Then answer:
+- triage: "routine" if nothing here needs a human, else "needs-you", with the reason.
+- outline: the structure the group adds or changes (modules, classes, functions, routes, tables…), one entry each, anchored at its declaration.
+- questions, each with a kind: "risk" (with its category), "pattern" (this introduces a way of doing something others will copy; anchor related code that shows the existing way, if any), "atypical" (this differs from how the repository usually does it; related code must show the usual way), "evidence" (what the tests or checks prove and what not; list the check ids). Put questions about structure and patterns on the "architecture" layer, questions about the code itself on "details".
+- blindSpots: what tests and CI would not catch here.`;
+
+export const EDIT_SYSTEM = `${SHARED}
+
+Your task now: edit the review. You get every candidate question from all groups. Keep the ones a human needs to answer, drop duplicates (the same issue seen from two groups: keep the clearer one) and anything that is noise, and order them by importance with a priority. Then write the explanation for the architecture layer (how the change is built: its parts, how they connect, what's new in the structure) and for the details layer (where in the code the attention belongs), and list what automated checks would not catch in this PR.`;
+
+function hunkHeader(hunk: Hunk): string {
+  const range = (start: number, count: number) => (count === 0 ? `none` : `${start}-${start + count - 1}`);
+  return `#### hunk ${hunk.id} (old ${range(hunk.oldStart, hunk.oldLines)}, new ${range(hunk.newStart, hunk.newLines)}, ${hunk.role})`;
+}
+
+/** A hunk with every line numbered: old number, new number, sign, text. */
+export function renderHunk(hunk: Hunk): string {
+  const out = [hunkHeader(hunk)];
+  let oldNo = hunk.oldStart;
+  let newNo = hunk.newStart;
+  const lines = hunk.patch.split("\n").filter((line) => !line.startsWith("\\"));
+  for (const [index, line] of lines.entries()) {
+    if (index === MAX_HUNK_LINES) {
+      out.push(`… ${lines.length - MAX_HUNK_LINES} more lines (read the file for them)`);
+      break;
+    }
+    const sign = line[0];
+    const text = line.slice(1);
+    const pad = (n: number | "") => String(n).padStart(5);
+    if (sign === "+") out.push(`${pad("")} ${pad(newNo++)} + ${text}`);
+    else if (sign === "-") out.push(`${pad(oldNo++)} ${pad("")} - ${text}`);
+    else out.push(`${pad(oldNo++)} ${pad(newNo++)}   ${text}`);
+  }
+  return out.join("\n");
+}
+
+function fileHeading(file: FileChange): string {
+  const moved = file.previousPath ? ` (moved from ${file.previousPath})` : "";
+  return `### ${file.path}: ${file.status}${moved}, +${file.additions} −${file.deletions}`;
+}
+
+function evidenceList(evidence: Evidence[]): string {
+  if (evidence.length === 0) return "No CI checks reported.";
+  return evidence
+    .map((e) => `- ${e.id}: ${e.title}: ${e.status}${e.summary ? `. ${e.summary.replace(/\s+/g, " ")}` : ""}`)
+    .join("\n");
+}
+
+function prFacts(input: AnalysisInput): string {
+  const { pr } = input;
+  const issues = pr.linkedIssues.map((i) => `- #${i.number} ${i.title}`).join("\n");
+  return [
+    `# Pull request #${pr.number}: ${pr.title}`,
+    `By ${pr.author}, ${pr.baseRef} ← ${pr.headRef}${pr.labels.length > 0 ? `, labels: ${pr.labels.join(", ")}` : ""}.`,
+    "",
+    "## Description",
+    pr.body.trim() || "(no description)",
+    ...(issues ? ["", "## Linked issues", issues] : []),
+  ].join("\n");
+}
+
+/** The map pass: the whole PR, every hunk to sort. */
+export function mapPrompt(input: AnalysisInput, toGroup: FileChange[]): string {
+  const proven = input.files.filter((f) => input.proofs.has(f.path));
+  const deps = input.dependencyChanges.map(
+    (d) => `- ${d.name} (${d.ecosystem}): ${d.change}${d.from ? ` from ${d.from}` : ""}${d.to ? ` to ${d.to}` : ""}`
+  );
+  const hunkless = toGroup.filter((f) => f.hunks.length === 0).map((f) => `- ${f.path} (${f.status}, no diff shown)`);
+  return [
+    prFacts(input),
+    "",
+    "## CI checks",
+    evidenceList(input.evidence),
+    ...(deps.length > 0 ? ["", "## Dependency changes", ...deps] : []),
+    ...(input.screenshots.length > 0 ? ["", `The description has ${input.screenshots.length} screenshot(s).`] : []),
+    ...(proven.length > 0
+      ? [
+          "",
+          "## Proven harmless (already grouped, not for you)",
+          ...proven.map((f) => `- ${f.path}: ${input.proofs.get(f.path)}`),
+        ]
+      : []),
+    ...(hunkless.length > 0
+      ? ["", "## Files without a diff to group (list them in a group's paths)", ...hunkless]
+      : []),
+    "",
+    "## The diff to group",
+    "Each line: old line number, new line number, sign, text.",
+    "",
+    ...toGroup.filter((f) => f.hunks.length > 0).flatMap((f) => [fileHeading(f), ...f.hunks.map(renderHunk), ""]),
+  ].join("\n");
+}
+
+export interface GroupBrief {
+  key: string;
+  title: string;
+  summary: string;
+  triageReason: string;
+}
+
+/** The investigate pass: one group, with enough of the PR around it. */
+export function investigatePrompt(
+  input: AnalysisInput,
+  group: GroupBrief,
+  files: { file: FileChange; hunks: Hunk[] }[],
+  others: GroupBrief[],
+  delivered: string
+): string {
+  return [
+    prFacts(input),
+    "",
+    "## What the PR delivers",
+    delivered,
+    "",
+    "## The other groups of this PR",
+    ...others.map((g) => `- ${g.title}`),
+    "",
+    "## CI checks",
+    evidenceList(input.evidence),
+    "",
+    `# The group to investigate: ${group.title}`,
+    group.summary,
+    "",
+    `Flagged because: ${group.triageReason}`,
+    "",
+    "## Its diff",
+    "Each line: old line number, new line number, sign, text.",
+    "",
+    ...files.flatMap(({ file, hunks }) => [fileHeading(file), ...hunks.map(renderHunk), ""]),
+  ].join("\n");
+}
+
+export interface Candidate {
+  id: string;
+  kind: string;
+  layer: string;
+  group: string;
+  title: string;
+  question: string;
+  context: string;
+  priority: number;
+}
+
+/** The edit pass: every candidate question, the groups, the big picture. */
+export function editPrompt(
+  input: AnalysisInput,
+  delivered: string,
+  groups: { title: string; summary: string; triage: string }[],
+  candidates: Candidate[],
+  blindSpots: string[]
+): string {
+  return [
+    prFacts(input),
+    "",
+    "## What the PR delivers",
+    delivered,
+    "",
+    "## Groups, in reading order",
+    ...groups.map((g) => `- ${g.title} (${g.triage}): ${g.summary.replace(/\s+/g, " ")}`),
+    "",
+    "## Candidate questions",
+    candidates.length === 0
+      ? "(none)"
+      : candidates
+          .map((c) =>
+            [
+              `### ${c.id}: ${c.title}`,
+              `${c.kind}, ${c.layer} layer, group "${c.group}", priority ${c.priority}`,
+              `Question: ${c.question}`,
+              c.context,
+            ].join("\n")
+          )
+          .join("\n\n"),
+    "",
+    "## Blind spots noted per group",
+    blindSpots.length === 0 ? "(none)" : blindSpots.map((b) => `- ${b}`).join("\n"),
+  ].join("\n");
+}

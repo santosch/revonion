@@ -1,0 +1,152 @@
+import { z } from "zod";
+
+// What each pass answers with. One zod schema per answer gives both the JSON Schema the model has
+// to match and the parser for its answer. Every field is required (empty strings and lists where
+// there's nothing to say), so the shape never leaves the model guessing.
+
+export const RawAnchorSchema = z.object({
+  path: z.string().describe("Repository-relative path, e.g. src/orders/invoice.ts"),
+  side: z.enum(["old", "new"]).describe('"new" for the code after the change (usual), "old" for code before it'),
+  startLine: z.number().int().min(1),
+  endLine: z.number().int().min(1),
+});
+
+const OptionSchema = z.object({
+  label: z.string().describe("A concrete answer, e.g. 'Add an idempotency key'"),
+  description: z.string().describe("What choosing this means, or an empty string"),
+  outcome: z
+    .enum(["fine", "change"])
+    .describe('"fine": nothing to tell the author; "change": asks the author for something (becomes a review comment)'),
+  stopsReview: z.boolean().describe("Choosing it means the deeper layers aren't worth reviewing yet"),
+});
+
+const QuestionFields = {
+  title: z.string().describe("Short label for lists, a few words"),
+  context: z.string().describe("Markdown. The neutral facts: what the code does, both sides of the trade-off"),
+  question: z.string().describe("The actual question to the reviewer"),
+  options: z.array(OptionSchema).min(2),
+  anchors: z.array(RawAnchorSchema).describe("The code the question is about"),
+  priority: z.number().int().min(0).max(100).describe("How much it matters; higher is asked earlier"),
+};
+
+const DiagramNodeSchema = z.object({
+  id: z.string().describe("Short id, unique in the diagram"),
+  label: z.string(),
+  groupKey: z.string().describe("The key of the group this node stands for, or an empty string"),
+  shape: z.enum(["box", "store", "actor", "external"]),
+  change: z.enum(["added", "modified", "unchanged"]),
+});
+
+const DiagramSchema = z.object({
+  kind: z.enum(["flow", "sequence"]),
+  title: z.string(),
+  caption: z.string(),
+  direction: z.enum(["LR", "TB"]).describe("Flow diagrams only"),
+  nodes: z.array(DiagramNodeSchema).describe("Boxes (flow) or participants (sequence)"),
+  links: z
+    .array(
+      z.object({
+        from: z.string(),
+        to: z.string(),
+        label: z.string(),
+        style: z.enum(["call", "return", "async"]).describe("Sequence diagrams only"),
+        change: z.enum(["added", "removed", "unchanged"]),
+      })
+    )
+    .describe("Edges (flow) or messages in order (sequence)"),
+});
+
+export const MapOutputSchema = z.object({
+  groups: z.array(
+    z.object({
+      key: z.string().describe("Short kebab-case id, unique, e.g. invoice-job"),
+      title: z.string().describe("What the slice does, e.g. 'Background job renders invoice PDFs'"),
+      summary: z.string().describe("Markdown, 1-3 sentences: what it changes and why"),
+      hunkIds: z.array(z.string()),
+      paths: z.array(z.string()).describe("Listed files without hunks that belong here"),
+      triage: z.enum(["routine", "needs-you"]),
+      triageReason: z.string().describe("One sentence why"),
+      dependsOn: z.array(z.string()).describe("Keys of groups this one builds on"),
+    })
+  ),
+  bigPicture: z.object({
+    explanation: z.string().describe("Markdown: what this PR is about, for someone who hasn't seen it"),
+    statedIntent: z.string().describe("Markdown: what the description and linked issues say it's for"),
+    delivered: z.string().describe("Markdown: what the code actually does, in the same terms"),
+    scopeNotes: z.array(z.string()).describe("Mismatches between stated intent and delivered change"),
+  }),
+  diagrams: z.array(DiagramSchema),
+  scopeQuestions: z.array(z.object(QuestionFields)),
+});
+export type MapOutput = z.infer<typeof MapOutputSchema>;
+
+const OUTLINE_KINDS = [
+  "module",
+  "class",
+  "interface",
+  "type",
+  "function",
+  "method",
+  "component",
+  "route",
+  "table",
+  "config",
+  "other",
+] as const;
+
+const RISK_CATEGORIES = [
+  "security",
+  "auth",
+  "money",
+  "data-loss",
+  "migration",
+  "concurrency",
+  "performance",
+  "ci",
+  "external-api",
+  "other",
+] as const;
+
+export const InvestigateOutputSchema = z.object({
+  triage: z.enum(["routine", "needs-you"]),
+  triageReason: z.string(),
+  outline: z.array(
+    z.object({
+      kind: z.enum(OUTLINE_KINDS),
+      name: z.string(),
+      signature: z.string().describe("e.g. 'enqueue(job: Job): Promise<Result>', or an empty string"),
+      change: z.enum(["added", "modified", "removed"]),
+      anchor: RawAnchorSchema,
+    })
+  ),
+  questions: z.array(
+    z.object({
+      kind: z.enum(["risk", "pattern", "atypical", "evidence"]),
+      layer: z
+        .enum(["architecture", "details"])
+        .describe('"architecture": structure, patterns, dependencies; "details": the code itself'),
+      category: z.enum(RISK_CATEGORIES).describe("Risk questions; for the others 'other'"),
+      ...QuestionFields,
+      related: z
+        .array(RawAnchorSchema)
+        .describe("pattern: existing code doing the same thing; atypical: how the repository usually does it"),
+      evidenceIds: z.array(z.string()).describe("evidence: the checks the question is about"),
+    })
+  ),
+  blindSpots: z.array(z.string()).describe("What tests and CI would not catch in this group"),
+});
+export type InvestigateOutput = z.infer<typeof InvestigateOutputSchema>;
+
+export const EditOutputSchema = z.object({
+  keep: z
+    .array(z.object({ id: z.string(), priority: z.number().int().min(0).max(100) }))
+    .describe("The questions to ask, most important first; leave out duplicates and what needs no human"),
+  architectureExplanation: z.string().describe("Markdown: how the change is built, for layer 2"),
+  detailsExplanation: z.string().describe("Markdown: where in the code the risk sits, for layer 3"),
+  blindSpots: z.array(z.string()).describe("What automated checks would not catch in this PR"),
+});
+export type EditOutput = z.infer<typeof EditOutputSchema>;
+
+/** The JSON Schema a pass's answer must match. */
+export const jsonSchema = (schema: z.ZodType) =>
+  z.toJSONSchema(schema, { target: "draft-7", io: "output" }) as Record<string, unknown>;

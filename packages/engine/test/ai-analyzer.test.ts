@@ -1,0 +1,411 @@
+import { findReferenceProblems, type Evidence, type PullRequest } from "@onion-review/schema";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { aiAnalyzer, type Pass } from "../src/ai/ai-analyzer.ts";
+import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
+import type { EditOutput, InvestigateOutput, MapOutput } from "../src/ai/schemas.ts";
+import { generate } from "../src/generate.ts";
+import type { GitHubSource } from "../src/github.ts";
+import { TestRepo } from "./helpers.ts";
+
+/** The hunk ids the map prompt shows, per file, as the model would read them. */
+function hunksIn(prompt: string): Map<string, string[]> {
+  const files = new Map<string, string[]>();
+  let file = "";
+  for (const line of prompt.split("\n")) {
+    const heading = /^### (\S+):/.exec(line);
+    if (heading) file = heading[1]!;
+    const hunk = /^#### hunk (h-[0-9a-f]+)/.exec(line);
+    if (hunk) files.set(file, [...(files.get(file) ?? []), hunk[1]!]);
+  }
+  return files;
+}
+
+type Script = {
+  map: (hunks: Map<string, string[]>) => MapOutput;
+  investigate?: (request: ModelRequest) => InvestigateOutput;
+  edit?: (request: ModelRequest) => EditOutput;
+};
+
+/** A runtime that answers each pass from a script and records what it was asked. */
+function scripted(script: Script, cost = 0.1) {
+  const requests: ModelRequest[] = [];
+  const runtime: Runtime = {
+    name: "scripted",
+    async run(request) {
+      requests.push(request);
+      const run = {
+        pass: request.pass,
+        model: request.model,
+        costUsd: cost,
+        inputTokens: 1,
+        outputTokens: 1,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        durationMs: 1,
+      };
+      const answer = (script as Record<Pass, ((arg: never) => unknown) | undefined>)[request.pass as Pass];
+      if (!answer) throw new ModelError(`no answer for ${request.pass}`, run);
+      return { output: answer((request.pass === "map" ? hunksIn(request.prompt) : request) as never), run };
+    },
+  };
+  return { runtime, requests };
+}
+
+const options = (labels: string[]) =>
+  labels.map((label, i) => ({
+    label,
+    description: "",
+    outcome: i === 0 ? ("fine" as const) : ("change" as const),
+    stopsReview: false,
+  }));
+
+const emptyInvestigation = (patch: Partial<InvestigateOutput> = {}): InvestigateOutput => ({
+  triage: "needs-you",
+  triageReason: "Serves customer documents.",
+  outline: [],
+  questions: [],
+  blindSpots: [],
+  ...patch,
+});
+
+describe("the AI analyzer", () => {
+  let repo: TestRepo;
+  let pr: PullRequest;
+
+  beforeEach(() => {
+    repo = new TestRepo();
+    repo.git("remote", "add", "origin", "https://github.com/acme/shop.git");
+    repo.write({
+      "src/api/router.ts": "export const routes = [];\n",
+      "src/api/auth.ts": "export function withAuth(handler) {\n  return handler;\n}\n",
+      "src/util/format.ts": "export const money = (cents) => `${cents / 100}`;\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+    });
+    const base = repo.commit("base");
+    repo.git("checkout", "--quiet", "-b", "feat/invoices");
+    repo.write({
+      "src/api/router.ts": "import { invoice } from './invoice';\nexport const routes = [invoice];\n",
+      "src/api/invoice.ts": "export function invoice(req) {\n  return render(req.params.id);\n}\n",
+      "src/util/format.ts": "export const money = (cents) => `${(cents / 100).toFixed(2)}`;\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\npackages: {}\n",
+    });
+    const head = repo.commit("Invoice route");
+    pr = {
+      owner: "acme",
+      repo: "shop",
+      number: 7,
+      url: "https://github.com/acme/shop/pull/7",
+      title: "Download invoices",
+      body: "Adds the invoice route.",
+      author: "a-colleague",
+      isDraft: false,
+      baseRef: "main",
+      headRef: "feat/invoices",
+      baseSha: base,
+      headSha: head,
+      labels: [],
+      linkedIssues: [],
+    };
+  });
+  afterEach(() => repo.remove());
+
+  const github: GitHubSource = {
+    pullRequest: async () => pr,
+    pullRequestForBranch: async () => 7,
+    checks: async (): Promise<Evidence[]> => [
+      { id: "check-1", kind: "ci-check", title: "test", status: "pass", groupIds: [] },
+    ],
+  };
+  const run = (runtime: Runtime, maxCostUsd?: number) =>
+    generate({
+      cwd: repo.dir,
+      github,
+      analyzer: aiAnalyzer({ runtime, model: "test-model", ...(maxCostUsd ? { maxCostUsd } : {}) }),
+    });
+
+  const map = (hunks: Map<string, string[]>, patch: Partial<MapOutput> = {}): MapOutput => ({
+    groups: [
+      {
+        key: "invoice-route",
+        title: "Invoice route",
+        summary: "A new route renders invoices.",
+        hunkIds: [...(hunks.get("src/api/invoice.ts") ?? []), ...(hunks.get("src/api/router.ts") ?? [])],
+        paths: [],
+        triage: "needs-you",
+        triageReason: "New endpoint.",
+        dependsOn: ["money-format"],
+      },
+      {
+        key: "money-format",
+        title: "Money with two decimals",
+        summary: "Formats cents.",
+        hunkIds: hunks.get("src/util/format.ts") ?? [],
+        paths: [],
+        triage: "routine",
+        triageReason: "A formatting fix.",
+        dependsOn: [],
+      },
+    ],
+    bigPicture: {
+      explanation: "Invoices can be downloaded.",
+      statedIntent: "Adds the invoice route.",
+      delivered: "A route and a money formatter.",
+      scopeNotes: [],
+    },
+    diagrams: [],
+    scopeQuestions: [],
+    ...patch,
+  });
+
+  it("builds a valid review from the passes, with every hunk in exactly one group", async () => {
+    const { runtime, requests } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () =>
+        emptyInvestigation({
+          outline: [
+            {
+              kind: "function",
+              name: "invoice",
+              signature: "invoice(req)",
+              change: "added",
+              anchor: { path: "src/api/invoice.ts", side: "new", startLine: 1, endLine: 3 },
+            },
+          ],
+          questions: [
+            {
+              kind: "risk",
+              layer: "details",
+              category: "auth",
+              title: "Invoice route isn't behind withAuth",
+              context: "Other routes wrap their handler in `withAuth`.",
+              question: "Should the invoice route require a signed-in customer?",
+              options: options(["Public on purpose", "Wrap it in withAuth"]),
+              anchors: [{ path: "src/api/invoice.ts", side: "new", startLine: 1, endLine: 3 }],
+              priority: 90,
+              related: [],
+              evidenceIds: [],
+            },
+            {
+              kind: "atypical",
+              layer: "details",
+              category: "other",
+              title: "Different auth helper",
+              context: "Elsewhere auth goes through withAuth.",
+              question: "Keep it?",
+              options: options(["Keep", "Use withAuth"]),
+              anchors: [{ path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 2 }],
+              priority: 40,
+              related: [{ path: "src/api/auth.ts", side: "new", startLine: 1, endLine: 3 }],
+              evidenceIds: ["check-1", "check-404"],
+            },
+          ],
+        }),
+      edit: (request) => {
+        const ids = [...request.prompt.matchAll(/^### (c\d+):/gm)].map((m) => m[1]!);
+        return {
+          keep: ids.map((id, i) => ({ id, priority: 90 - i * 10 })),
+          architectureExplanation: "One new route.",
+          detailsExplanation: "Look at the route.",
+          blindSpots: ["No test calls the route without a session."],
+        };
+      },
+    });
+    const { bundle, warnings } = await run(runtime);
+
+    expect(warnings).toEqual([]);
+    expect(findReferenceProblems(bundle)).toEqual([]);
+    // Only the group that needs a human is investigated; the routine one isn't.
+    expect(requests.map((r) => r.pass)).toEqual(["map", "investigate", "edit"]);
+    expect(requests[1]!.explore).toBe(true);
+    expect(requests.filter((r) => r.pass !== "investigate").every((r) => !r.explore)).toBe(true);
+
+    expect(bundle.groups.map((g) => [g.id, g.triage.level])).toEqual([
+      ["g-invoice-route", "needs-you"],
+      ["g-money-format", "routine"],
+      ["g-proof-lockfile-only", "verified-harmless"],
+    ]);
+    expect(bundle.groups[0]!.dependsOn).toEqual(["g-money-format"]);
+    expect(bundle.groups[0]!.outline[0]).toMatchObject({
+      name: "invoice",
+      anchor: { hunkId: expect.stringMatching(/^h-/) },
+    });
+
+    const [risk, atypical] = bundle.questions;
+    expect(risk).toMatchObject({ kind: "risk", category: "auth", groupId: "g-invoice-route", priority: 90 });
+    expect(risk!.options.map((o) => [o.id, o.outcome])).toEqual([
+      ["o1", "fine"],
+      ["o2", "change"],
+    ]);
+    expect(atypical).toMatchObject({
+      kind: "atypical",
+      typical: [{ path: "src/api/auth.ts", code: expect.stringContaining("withAuth") }],
+    });
+
+    expect(bundle.layers.details.blindSpots).toEqual(["No test calls the route without a session."]);
+    expect(bundle.generator).toMatchObject({ model: "test-model", runtime: "scripted" });
+    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "edit"]);
+  });
+
+  it("places hunks the map left out, ignores made-up ones, and gives each hunk one group", async () => {
+    const { runtime } = scripted({
+      map: (hunks) => {
+        const base = map(hunks);
+        const [invoiceHunk] = hunks.get("src/api/invoice.ts")!;
+        return {
+          ...base,
+          groups: [
+            { ...base.groups[0]!, hunkIds: [invoiceHunk!, "h-000000000000"] }, // router.ts left out, one made up
+            { ...base.groups[1]!, hunkIds: [invoiceHunk!] }, // claimed twice; format.ts left out
+          ],
+        };
+      },
+      investigate: () => emptyInvestigation(),
+      edit: () => ({ keep: [], architectureExplanation: "", detailsExplanation: "", blindSpots: [] }),
+    });
+    const { bundle } = await run(runtime);
+    expect(findReferenceProblems(bundle)).toEqual([]);
+    expect(bundle.groups.map((g) => [g.title, g.hunkIds.length])).toEqual([
+      ["Invoice route", 1],
+      ["Other changes", 2],
+      ["Lockfiles", 1],
+    ]);
+  });
+
+  it("drops questions about code that isn't there, and keeps what the edit pass keeps once", async () => {
+    const question = (title: string, anchor: { startLine: number; endLine: number }) => ({
+      kind: "risk" as const,
+      layer: "details" as const,
+      category: "other" as const,
+      title,
+      context: "…",
+      question: "?",
+      options: options(["Fine", "Change"]),
+      anchors: [{ path: "src/api/invoice.ts", side: "new" as const, ...anchor }],
+      priority: 50,
+      related: [],
+      evidenceIds: [],
+    });
+    const { runtime } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () =>
+        emptyInvestigation({
+          questions: [
+            question("Real", { startLine: 1, endLine: 1 }),
+            question("Made up", { startLine: 400, endLine: 410 }),
+          ],
+        }),
+      edit: () => ({
+        keep: [
+          { id: "c1", priority: 80 },
+          { id: "c2", priority: 70 },
+          { id: "c1", priority: 10 },
+          { id: "c99", priority: 10 },
+        ],
+        architectureExplanation: "",
+        detailsExplanation: "",
+        blindSpots: [],
+      }),
+    });
+    const { bundle, warnings } = await run(runtime);
+    expect(bundle.questions.map((q) => q.title)).toEqual(["Real"]);
+    expect(warnings).toEqual(["1 question(s) dropped: the code they pointed at wasn't there."]);
+  });
+
+  it("keeps going when a pass fails: an uninvestigated group stays flagged, an unedited review keeps every question", async () => {
+    const { runtime } = scripted({
+      map: (hunks) => ({
+        ...map(hunks),
+        scopeQuestions: [
+          {
+            title: "Unrelated formatter change",
+            context: "…",
+            question: "Belongs here?",
+            options: options(["Yes", "Split it out"]),
+            anchors: [],
+            priority: 30,
+          },
+        ],
+      }),
+    });
+    const { bundle, warnings } = await run(runtime);
+    expect(bundle.groups[0]!.triage).toEqual({ level: "needs-you", reason: "New endpoint." });
+    expect(bundle.questions.map((q) => [q.kind, q.layer])).toEqual([["scope", "big-picture"]]);
+    expect(warnings).toEqual([
+      'Couldn\'t investigate "Invoice route": no answer for investigate',
+      "Couldn't edit the questions, so all of them are kept: no answer for edit",
+    ]);
+    // Failed runs still count towards the cost.
+    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "edit"]);
+  });
+
+  it("falls back to sorting without AI when the map fails", async () => {
+    const { runtime } = scripted({ map: () => ({ nonsense: true }) as never });
+    const { bundle, warnings } = await run(runtime);
+    expect(warnings[0]).toMatch(/^The AI analysis failed, so this review is sorted without it/);
+    expect(bundle.groups.some((g) => g.triage.reason.startsWith("Not analysed"))).toBe(true);
+    expect(bundle.generator.runs).toHaveLength(1);
+  });
+
+  it("stops spending at the cost limit and hands each run what's left", async () => {
+    const { runtime, requests } = scripted(
+      {
+        map: (hunks) => map(hunks),
+        investigate: () => emptyInvestigation(),
+        edit: () => ({ keep: [], architectureExplanation: "", detailsExplanation: "", blindSpots: [] }),
+      },
+      0.3
+    );
+    const { warnings } = await run(runtime, 0.5);
+    expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
+      ["map", 0.5],
+      ["investigate", 0.2],
+    ]);
+    expect(warnings).toContain(
+      "Couldn't edit the questions, so all of them are kept: the cost limit of $0.50 is reached"
+    );
+  });
+
+  it("keeps diagram nodes and links that hold together and links nodes to groups", async () => {
+    const { runtime } = scripted({
+      map: (hunks) => ({
+        ...map(hunks),
+        diagrams: [
+          {
+            kind: "flow",
+            title: "Download",
+            caption: "",
+            direction: "LR",
+            nodes: [
+              { id: "ui", label: "Order page", groupKey: "", shape: "actor", change: "unchanged" },
+              { id: "route", label: "Invoice route", groupKey: "invoice-route", shape: "box", change: "added" },
+              { id: "x", label: "Unknown group", groupKey: "nope", shape: "box", change: "added" },
+            ],
+            links: [
+              { from: "ui", to: "route", label: "GET", style: "call", change: "added" },
+              { from: "route", to: "ghost", label: "", style: "call", change: "added" },
+            ],
+          },
+          {
+            kind: "sequence",
+            title: "Too small",
+            caption: "",
+            direction: "LR",
+            nodes: [{ id: "a", label: "A", groupKey: "", shape: "box", change: "unchanged" }],
+            links: [],
+          },
+        ],
+      }),
+      investigate: () => emptyInvestigation(),
+      edit: () => ({ keep: [], architectureExplanation: "", detailsExplanation: "", blindSpots: [] }),
+    });
+    const { bundle } = await run(runtime);
+    const visuals = bundle.layers.bigPicture.visuals;
+    expect(visuals).toHaveLength(1);
+    expect(visuals[0]).toMatchObject({
+      kind: "flow-diagram",
+      nodes: [{ id: "ui" }, { id: "route", groupId: "g-invoice-route" }, { id: "x" }],
+      edges: [{ from: "ui", to: "route", label: "GET" }],
+    });
+    expect(findReferenceProblems(bundle)).toEqual([]);
+  });
+});

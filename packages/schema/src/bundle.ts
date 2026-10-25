@@ -240,7 +240,7 @@ const QuestionBase = z.object({
   question: z.string(),
   options: z.array(QuestionOption).min(1),
   anchors: z.array(Anchor).default([]),
-  /** Higher = asked earlier. Used to rank and to cut at the per-layer budget. */
+  /** Higher = asked earlier. */
   priority: z.number().int().min(0).max(100),
   /** The previous round's answer, when the question returns because its code changed. */
   previousAnswer: z
@@ -343,10 +343,36 @@ export const DetailsLayer = z.object({
 
 // ─── Bundle ──────────────────────────────────────────────────────────────────
 
+/** One call to a model while generating: what it was for and what it cost. */
+export const ModelRun = z.object({
+  /** The analysis pass, e.g. "map", "investigate", "edit". */
+  pass: z.string(),
+  /** What the run was about, e.g. the group it investigated. */
+  label: z.string().optional(),
+  model: z.string(),
+  /** As the runtime reports it: an estimate from list prices, not a bill. */
+  costUsd: z.number().nonnegative(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative().default(0),
+  cacheWriteTokens: z.number().int().nonnegative().default(0),
+  durationMs: z.number().nonnegative(),
+  turns: z.number().int().nonnegative().optional(),
+});
+export type ModelRun = z.infer<typeof ModelRun>;
+
 export const ReviewBundle = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   generatedAt: z.iso.datetime(),
-  generator: z.object({ name: z.string(), version: z.string(), model: z.string().optional() }),
+  generator: z.object({
+    name: z.string(),
+    version: z.string(),
+    model: z.string().optional(),
+    /** How the analysis reached the model, e.g. "claude-code". */
+    runtime: z.string().optional(),
+    /** Every model call of this round, with its cost. */
+    runs: z.array(ModelRun).default([]),
+  }),
   pr: PullRequest,
   round: z.object({
     number: z.number().int().positive(),

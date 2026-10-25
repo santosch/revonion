@@ -5,6 +5,7 @@ import type {
   FileChange,
   Group,
   HarmlessProof,
+  ModelRun,
   OmittedFile,
   PullRequest,
   Question,
@@ -28,11 +29,19 @@ export interface AnalysisInput {
   root: string;
   /** The previous round's bundle, if there is one. */
   previous?: ReviewBundle;
+  /** Tells the user what's happening, for long analyses. */
+  progress?: (message: string) => void;
 }
 
 /** The judgment part of a bundle: groups, explanations, questions. */
 export interface Analysis {
   model?: string;
+  /** How the analysis reached the model, e.g. "claude-code". */
+  runtime?: string;
+  /** Every model call, with its cost. */
+  runs?: ModelRun[];
+  /** What didn't go as planned, for the user (e.g. a group that couldn't be investigated). */
+  warnings?: string[];
   groups: ReviewBundleInput["groups"];
   layers: ReviewBundleInput["layers"];
   questions: Question[];
@@ -90,11 +99,54 @@ export function areaOf(path: string): string {
   return area.length === 0 ? "(root)" : area.slice(0, 2).join("/");
 }
 
-const slug = (text: string) =>
+export const slug = (text: string) =>
   text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "root";
+
+/** A group of whole files. */
+export function groupOf(
+  id: string,
+  title: string,
+  files: FileChange[],
+  triage: Group["triage"],
+  summary: string,
+  order: number
+): Group {
+  const hunkIds = files.flatMap((f) => f.hunks.map((h) => h.id));
+  return {
+    id,
+    title,
+    summary,
+    order,
+    triage,
+    hunkIds,
+    paths: files.filter((f) => f.hunks.length === 0).map((f) => f.path),
+    outline: [],
+    dependsOn: [],
+    contentHash: contentHash(files, new Set(hunkIds)),
+  };
+}
+
+/** One group per kind of proof, for the files the engine proved harmless; numbered from `order`. */
+export function provenGroups(input: AnalysisInput, order: number): Group[] {
+  const proven = new Map<HarmlessProof, FileChange[]>();
+  for (const file of input.files) {
+    const proof = input.proofs.get(file.path);
+    if (proof) proven.set(proof, [...(proven.get(proof) ?? []), file]);
+  }
+  return [...proven].map(([proof, files], i) =>
+    groupOf(
+      `g-proof-${proof}`,
+      PROOF_TITLES[proof],
+      files,
+      { level: "verified-harmless", proof, reason: PROOF_REASONS[proof] },
+      `${files.length} file(s).`,
+      order + i
+    )
+  );
+}
 
 /**
  * Sorts a PR without judging it: proven-harmless files by proof, everything else by area. No
@@ -103,54 +155,26 @@ const slug = (text: string) =>
 export const basicAnalyzer: Analyzer = {
   name: "basic",
   async analyze(input) {
-    const proven = new Map<HarmlessProof, FileChange[]>();
     const areas = new Map<string, FileChange[]>();
     for (const file of input.files) {
-      const proof = input.proofs.get(file.path);
-      const map = proof ? proven : areas;
-      const key = (proof ?? areaOf(file.path)) as never;
-      map.set(key, [...(map.get(key) ?? []), file]);
+      if (input.proofs.has(file.path)) continue;
+      const area = areaOf(file.path);
+      areas.set(area, [...(areas.get(area) ?? []), file]);
     }
-
-    const groups: Group[] = [];
-    const add = (id: string, title: string, files: FileChange[], triage: Group["triage"], summary: string) => {
-      const hunkIds = files.flatMap((f) => f.hunks.map((h) => h.id));
-      groups.push({
-        id,
-        title,
-        summary,
-        order: groups.length,
-        triage,
-        hunkIds,
-        paths: files.filter((f) => f.hunks.length === 0).map((f) => f.path),
-        outline: [],
-        dependsOn: [],
-        contentHash: contentHash(files, new Set(hunkIds)),
-      });
-    };
-
-    const bySize = [...areas].sort(
-      ([, a], [, b]) =>
-        b.reduce((n, f) => n + f.additions + f.deletions, 0) - a.reduce((n, f) => n + f.additions + f.deletions, 0)
-    );
-    for (const [area, files] of bySize) {
-      add(
-        `g-${slug(area)}`,
-        area,
-        files,
-        { level: "needs-you", reason: "Not analysed: nothing here was judged." },
-        `${files.length} changed file(s) in \`${area}\`.`
+    const size = (files: FileChange[]) => files.reduce((n, f) => n + f.additions + f.deletions, 0);
+    const groups: Group[] = [...areas]
+      .sort(([, a], [, b]) => size(b) - size(a))
+      .map(([area, files], order) =>
+        groupOf(
+          `g-${slug(area)}`,
+          area,
+          files,
+          { level: "needs-you", reason: "Not analysed: nothing here was judged." },
+          `${files.length} changed file(s) in \`${area}\`.`,
+          order
+        )
       );
-    }
-    for (const [proof, files] of proven) {
-      add(
-        `g-proof-${proof}`,
-        PROOF_TITLES[proof],
-        files,
-        { level: "verified-harmless", proof, reason: PROOF_REASONS[proof] },
-        `${files.length} file(s).`
-      );
-    }
+    groups.push(...provenGroups(input, groups.length));
 
     const notice =
       "This review was generated **without AI analysis**: changes are sorted by directory, and only what git can prove harmless is marked as such. There are no explanations or questions yet.";
