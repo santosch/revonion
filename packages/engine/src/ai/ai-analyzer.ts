@@ -412,7 +412,6 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             from: [candidateId],
             layer: question.layer,
             title: question.title,
-            topic: "",
             context: question.context,
             question: question.question,
             options: question.options,
@@ -463,7 +462,6 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           options: optionsOf(decision.options),
           anchors,
           priority: decision.priority,
-          ...(decision.topic.trim() ? { topic: decision.topic.trim() } : {}),
         };
         if (lead.question.kind === "scope") {
           questions.push({ ...base, kind: "scope" });
@@ -499,15 +497,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       }
       if (dropped > 0) warnings.push(`${dropped} question(s) dropped: the code they pointed at wasn't there.`);
-      // The same question twice (same kind, group, title) is asked once; a topic only one decision
-      // has links nothing, so it goes.
-      const unique = questions
-        .filter((q, i) => questions.findIndex((o) => o.id === q.id) === i)
-        .map((q) => {
-          if (!q.topic || questions.filter((o) => o.topic === q.topic).length > 1) return q;
-          const { topic: _, ...alone } = q;
-          return alone;
-        });
+      // The same question twice (same kind, group, title) is asked once.
+      const unique = questions.filter((q, i) => questions.findIndex((o) => o.id === q.id) === i);
 
       progress(`Done: ${unique.length} question(s), ${dollars(spent())} in ${runs.length} run(s).`);
       const groups = [...drafts.map((d) => d.group), ...provenGroups(input, drafts.length)];

@@ -242,11 +242,6 @@ const QuestionBase = z.object({
   anchors: z.array(Anchor).default([]),
   /** Higher = asked earlier. */
   priority: z.number().int().min(0).max(100),
-  /**
-   * Decisions about the same area share a topic, e.g. "Comments outside the diff": they are asked
-   * one after another and link to each other, also across layers.
-   */
-  topic: z.string().min(1).optional(),
   /** The previous round's answer, when the question returns because its code changed. */
   previousAnswer: z
     .object({ round: z.number().int().positive(), optionId: Id.optional(), comment: z.string().optional() })

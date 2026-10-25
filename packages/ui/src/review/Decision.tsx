@@ -1,8 +1,7 @@
 import type { Question } from "@onion-review/schema";
-import { CircleCheck, History, Link2 } from "lucide-react";
+import { History } from "lucide-react";
 import { SnippetBlock } from "../code/SnippetBlock";
-import { findAnswer, isAnswered } from "../model/answers";
-import { LAYER_INFO, relatedQuestions } from "../model/review-model";
+import { findAnswer } from "../model/answers";
 import { Kbd } from "../primitives/Kbd";
 import { Markdown } from "../primitives/Markdown";
 import { PageHeader } from "../primitives/Typography";
@@ -48,37 +47,6 @@ function Background({ question }: { question: Question }) {
   }
 }
 
-/** The other decisions on the same topic, one link each: asked next to this one, or on another layer. */
-function RelatedDecisions({ question }: { question: Question }) {
-  const { model, answers, goToQuestion } = useReview();
-  const related = relatedQuestions(model, question);
-  if (related.length === 0) return null;
-  return (
-    <div className="or:flex or:flex-wrap or:items-baseline or:gap-x-2 or:gap-y-1 or:text-[13px] or:text-muted">
-      <span className="or:inline-flex or:items-center or:gap-1.5">
-        <Link2 className="or:size-3.5 or:self-center" aria-hidden />
-        {question.topic}, also:
-      </span>
-      {related.map((q, i) => (
-        <span key={q.id} className="or:inline-flex or:items-baseline or:gap-1">
-          <button
-            type="button"
-            onClick={() => goToQuestion(q.id)}
-            className="or:inline-flex or:items-center or:gap-1 or:text-fg or:underline or:decoration-line-strong or:underline-offset-2 or:transition-colors or:hover:text-accent or:hover:decoration-accent"
-          >
-            {isAnswered(findAnswer(answers, q.id)) && (
-              <CircleCheck className="or:size-3.5 or:text-approve-text" aria-label="answered" />
-            )}
-            {q.title}
-          </button>
-          {q.layer !== question.layer && <span className="or:text-subtle">({LAYER_INFO[q.layer].title})</span>}
-          {i < related.length - 1 && <span aria-hidden>·</span>}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 /**
  * One decision for the reviewer, as a page: the facts, the code, the question, the answer. Text stays
  * in the page's column, code takes the full width, and a hairline sets off the question.
@@ -94,7 +62,6 @@ export function Decision({ question }: { question: Question }) {
     <article data-current-decision aria-label={question.title} className="or:space-y-6">
       <PageHeader title={question.title} tags={<KindTag question={question} />}>
         <Markdown className="or:text-[15px] or:leading-relaxed">{question.context}</Markdown>
-        <RelatedDecisions question={question} />
       </PageHeader>
       {anchors.map((anchor) => (
         <AnchorExcerpt key={anchorKey(anchor)} anchor={anchor} />
