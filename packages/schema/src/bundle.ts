@@ -11,8 +11,14 @@ export const PullRequest = PrRef.extend({
   isDraft: z.boolean(),
   baseRef: z.string(),
   headRef: z.string(),
+  /** The tip of the base branch. */
   baseSha: z.string().min(7),
   headSha: z.string().min(7),
+  /**
+   * Where the branch left its base: the diff starts here, like GitHub's, so old line numbers refer
+   * to this commit (not to baseSha, which may have moved on).
+   */
+  mergeBaseSha: z.string().min(7).optional(),
   labels: z.array(z.string()).default([]),
   linkedIssues: z.array(z.object({ number: z.number().int().positive(), title: z.string(), url: WebUrl })).default([]),
 });

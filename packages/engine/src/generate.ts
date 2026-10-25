@@ -59,19 +59,19 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   }
 
   progress(`Reading ${remote.owner}/${remote.repo}#${number} from GitHub…`);
-  const pr = await github.pullRequest(remote.owner, remote.repo, number);
+  const fetched = await github.pullRequest(remote.owner, remote.repo, number);
 
   // The review is about the PR's code, so the checkout has to be exactly that commit.
   const head = await repo.head();
-  if (head !== pr.headSha) {
-    const message = `The checkout is at ${head.slice(0, 7)}, but the PR's head is ${pr.headSha.slice(0, 7)}. Check out ${pr.headRef} and pull (or push your local commits).`;
+  if (head !== fetched.headSha) {
+    const message = `The checkout is at ${head.slice(0, 7)}, but the PR's head is ${fetched.headSha.slice(0, 7)}. Check out ${fetched.headRef} and pull (or push your local commits).`;
     if (!options.force) throw new GenerateError(message);
     warnings.push(`${message} Continuing because of --force; the review shows the PR's commits.`);
   }
-  for (const sha of [pr.baseSha, pr.headSha]) {
+  for (const sha of [fetched.baseSha, fetched.headSha]) {
     if (!(await repo.hasCommit(sha))) {
       throw new GenerateError(
-        `Commit ${sha.slice(0, 7)} isn't available locally. Run: git fetch origin ${pr.baseRef} ${pr.headRef}`
+        `Commit ${sha.slice(0, 7)} isn't available locally. Run: git fetch origin ${fetched.baseRef} ${fetched.headRef}`
       );
     }
   }
@@ -84,7 +84,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
 
   // Like GitHub: the changes since the branch left its base.
   progress("Reading the diff…");
-  const base = await repo.mergeBase(pr.baseSha, pr.headSha);
+  const base = await repo.mergeBase(fetched.baseSha, fetched.headSha);
+  const pr = { ...fetched, mergeBaseSha: base };
   const { files, omitted } = await collectDiff(repo, base, pr.headSha);
   const whitespaceOnly = await whitespaceOnlyFiles(repo, base, pr.headSha, files);
   const proofs = new Map(

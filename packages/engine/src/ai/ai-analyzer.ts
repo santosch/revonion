@@ -345,7 +345,12 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       });
 
-      const code = new SourceFiles(new Git(input.root), input.pr.baseSha, input.pr.headSha, input.files);
+      const code = new SourceFiles(
+        new Git(input.root),
+        input.pr.mergeBaseSha ?? input.pr.baseSha,
+        input.pr.headSha,
+        input.files
+      );
       const resolveAll = async (raw: RawAnchor[]) =>
         (await Promise.all(raw.map((a) => resolveAnchor(a, code)))).filter((a): a is Anchor => a !== null);
 

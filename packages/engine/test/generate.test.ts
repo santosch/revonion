@@ -61,6 +61,20 @@ describe("generate", () => {
   const run = (options: Partial<Parameters<typeof generate>[0]> = {}) =>
     generate({ cwd: repo.dir, github: fakeGitHub(() => pr), now: new Date("2026-10-21T08:00:00Z"), ...options });
 
+  it("diffs from where the branch left its base, even after the base moved on", async () => {
+    const branched = pr.baseSha;
+    repo.git("checkout", "--quiet", "main");
+    repo.write({ "src/api/other.ts": "export const later = 1;\n" });
+    const moved = repo.commit("Later work on main");
+    repo.git("checkout", "--quiet", "feat/invoices");
+    pr = { ...pr, baseSha: moved };
+
+    const { bundle } = await run();
+    expect(bundle.pr).toMatchObject({ baseSha: moved, mergeBaseSha: branched });
+    // The later work on main isn't part of the PR's diff.
+    expect(bundle.files.map((f) => f.path)).not.toContain("src/api/other.ts");
+  });
+
   it("builds a valid bundle from the PR and the checkout", async () => {
     const { bundle, path, warnings } = await run();
 

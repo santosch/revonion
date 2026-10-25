@@ -51,8 +51,9 @@ export function needsComment(question: Question, answer: Answer | undefined): bo
 const RENDERED = /\.(md|mdx|markdown)$/i;
 
 function codeQuote(model: ReviewModel, range: LineRange, code: string, language: string | null): CodeQuote {
-  const { owner, repo, baseSha, headSha } = model.bundle.pr;
-  const sha = range.side === "old" ? baseSha : headSha;
+  const { owner, repo, baseSha, mergeBaseSha, headSha } = model.bundle.pr;
+  // Old line numbers come from the diff, which starts at the merge base.
+  const sha = range.side === "old" ? (mergeBaseSha ?? baseSha) : headSha;
   // The old side of a moved file lives at its old path.
   const file = model.bundle.files.find((f) => f.path === range.path);
   const path = range.side === "old" ? (file?.previousPath ?? range.path) : range.path;

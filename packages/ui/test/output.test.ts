@@ -1,7 +1,7 @@
 import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
-import { emptyAnswers, setAnswer, setLayerStatus } from "../src/model/answers";
+import { emptyAnswers, putLineComment, setAnswer, setLayerStatus } from "../src/model/answers";
 import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../src/model/output";
 import { buildModel } from "../src/model/review-model";
 
@@ -57,6 +57,22 @@ describe("buildReviewDraft", () => {
         url: `https://github.com/acme/shop/blob/${bundle.pr.headSha}/src/api/router.ts#L15`,
       },
     });
+  });
+
+  it("links old-side lines at the merge base, where the diff's old line numbers come from", () => {
+    const bundle = { ...demo() };
+    bundle.pr = { ...bundle.pr, mergeBaseSha: "aaaaaaa1111111" };
+    const answers = putLineComment(emptyAnswers(bundle), {
+      id: "c1",
+      path: "src/db/schema.ts",
+      side: "old",
+      startLine: 18,
+      endLine: 18,
+      body: "Here.",
+      createdAt: now.toISOString(),
+    });
+    const [comment] = buildReviewDraft(buildModel(bundle), answers).comments;
+    expect(comment?.quote?.url).toBe("https://github.com/acme/shop/blob/aaaaaaa1111111/src/db/schema.ts#L18");
   });
 });
 
