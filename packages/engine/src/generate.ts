@@ -66,6 +66,9 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   if (head !== fetched.headSha) {
     const message = `The checkout is at ${head.slice(0, 7)}, but the PR's head is ${fetched.headSha.slice(0, 7)}. Check out ${fetched.headRef} and pull (or push your local commits).`;
     if (!options.force) throw new GenerateError(message);
+    if (options.analyzer?.readsCheckout) {
+      throw new GenerateError(`${message} The AI analysis reads the checkout, so --force can't be used with it.`);
+    }
     warnings.push(`${message} Continuing because of --force; the review shows the PR's commits.`);
   }
   for (const sha of [fetched.baseSha, fetched.headSha]) {

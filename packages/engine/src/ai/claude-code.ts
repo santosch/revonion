@@ -6,9 +6,10 @@ import { ModelError, type ModelRequest, type ModelResponse, type Runtime } from 
 // signed in with: the user's subscription, or an API key. onion-review never touches credentials.
 //
 // The checkout is someone's PR, so nothing in it may run or steer the model: --safe-mode skips the
-// repository's CLAUDE.md, hooks, skills, agents and MCP servers; --restricted removes every tool
-// that runs code and confines file access to the checkout; --strict-mcp-config loads no MCP
-// servers; the only tools are Read, Grep and Glob, and nothing asks for permission.
+// repository's CLAUDE.md, hooks, skills, agents and MCP servers; --restricted ignores settings
+// files (the checkout's included), removes every tool that runs code and confines file access to
+// the checkout; --strict-mcp-config loads no MCP servers; the only tools are Read, Grep and Glob,
+// and nothing asks for permission.
 
 export interface ClaudeCodeOptions {
   /** The Claude Code executable (default: `claude` on the PATH). */
@@ -19,7 +20,7 @@ export interface ClaudeCodeOptions {
    * the account it's signed in with.
    */
   billing?: "auto" | "subscription";
-  /** Gives up on a run after this long (default: 20 minutes). */
+  /** Gives up on a run after this long (default: 20 minutes); its cost then counts as its whole budget. */
   timeoutMs?: number;
   /** The environment Claude Code starts from (default: this process's). */
   env?: NodeJS.ProcessEnv;
@@ -58,8 +59,17 @@ export function claudeCodeEnv(base: NodeJS.ProcessEnv, billing: "auto" | "subscr
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_ENTRYPOINT;
   if (billing === "subscription") {
-    delete env.ANTHROPIC_API_KEY;
-    delete env.ANTHROPIC_AUTH_TOKEN;
+    // Only the signed-in account: no API key, no cloud provider, no other endpoint.
+    for (const name of [
+      "ANTHROPIC_API_KEY",
+      "ANTHROPIC_AUTH_TOKEN",
+      "ANTHROPIC_BASE_URL",
+      "CLAUDE_CODE_USE_BEDROCK",
+      "CLAUDE_CODE_USE_VERTEX",
+      "CLAUDE_CODE_USE_FOUNDRY",
+    ]) {
+      delete env[name];
+    }
   }
   return env;
 }
@@ -143,6 +153,8 @@ export function claudeCodeRuntime(options: ClaudeCodeOptions = {}): Runtime {
         child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
         const timer = setTimeout(() => {
           child.kill("SIGTERM");
+          // One that doesn't stop is killed, so it can't keep onion-review from exiting.
+          setTimeout(() => child.kill("SIGKILL"), 5000).unref();
           reject(new ModelError(`The ${request.pass} run took longer than ${Math.round(timeoutMs / 60000)} minutes`));
         }, timeoutMs);
         child.on("error", (error: NodeJS.ErrnoException) => {

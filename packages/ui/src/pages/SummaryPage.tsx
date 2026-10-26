@@ -227,8 +227,11 @@ function GeneratedBy() {
   const cost = generator.runs.reduce((sum, run) => sum + run.costUsd, 0);
   return (
     <p className="or:text-[12px] or:text-subtle">
-      {generator.model ? `Explained by ${generator.model}` : "Sorted without AI"}
-      {generator.runtime === "claude-code" && " via Claude Code"}
+      {generator.model
+        ? `Explained by ${generator.model}${generator.runtime === "claude-code" ? " via Claude Code" : ""}`
+        : generator.runs.length > 0
+          ? "Sorted without AI (the AI analysis failed)"
+          : "Sorted without AI"}
       {generator.runs.length > 0 &&
         ` · about $${cost.toFixed(2)} in ${plural(generator.runs.length, "model run")} (estimated)`}
       {` · onion-review ${generator.version}`}

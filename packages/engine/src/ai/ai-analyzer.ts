@@ -54,6 +54,9 @@ export const DEFAULT_MODEL = "claude-opus-5-5";
 
 const EFFORT: Record<Pass, Effort> = { map: "medium", investigate: "high", edit: "medium" };
 
+/** The share of the cost limit kept for the edit pass, so the map and investigations can't use it up. */
+const EDIT_RESERVE = 0.15;
+
 export interface AiAnalyzerOptions {
   runtime: Runtime;
   /** The model for every pass, unless set per pass (default: Opus 5.5). */
@@ -85,16 +88,29 @@ async function inBatches<T, R>(items: T[], limit: number, work: (item: T) => Pro
       results[index] = await work(items[index]!);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
   return results;
 }
 
-/** The groups the map proposes, made whole: every hunk in exactly one group, every file placed. */
-function buildGroups(map: MapOutput, toGroup: FileChange[]): Draft[] {
+/** The key of the group for what the map left out; no key the model gives can look like it. */
+const OTHER_KEY = "(other changes)";
+
+/** The first id given to each key, for links by key (a key the model repeats links to its first group). */
+const byKey = (drafts: Draft[]) => {
+  const ids = new Map<string, string>();
+  for (const d of drafts) if (!ids.has(d.key)) ids.set(d.key, d.group.id);
+  return ids;
+};
+
+/**
+ * The groups the map proposes, made whole: every hunk in exactly one group, every file placed.
+ * `reserved` are group ids already taken (the proven-harmless groups).
+ */
+function buildGroups(map: MapOutput, toGroup: FileChange[], reserved: Iterable<string>): Draft[] {
   const fileOfHunk = new Map(toGroup.flatMap((file) => file.hunks.map((hunk) => [hunk.id, { file, hunk }] as const)));
   const hunkless = new Set(toGroup.filter((f) => f.hunks.length === 0).map((f) => f.path));
   const claimed = new Set<string>();
-  const ids = new Set<string>();
+  const ids = new Set<string>(reserved);
   const uniqueId = (base: string) => {
     let id = base;
     for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
@@ -103,8 +119,8 @@ function buildGroups(map: MapOutput, toGroup: FileChange[]): Draft[] {
   };
 
   const drafts = map.groups.flatMap((proposed) => {
-    const hunkIds = proposed.hunkIds.filter((id) => fileOfHunk.has(id) && !claimed.has(id));
-    const paths = proposed.paths.filter((p) => hunkless.has(p) && !claimed.has(p));
+    const hunkIds = [...new Set(proposed.hunkIds)].filter((id) => fileOfHunk.has(id) && !claimed.has(id));
+    const paths = [...new Set(proposed.paths)].filter((p) => hunkless.has(p) && !claimed.has(p));
     if (hunkIds.length === 0 && paths.length === 0) return [];
     for (const id of [...hunkIds, ...paths]) claimed.add(id);
     return [{ proposed, hunkIds, paths, id: uniqueId(`g-${slug(proposed.key || proposed.title)}`) }];
@@ -123,7 +139,7 @@ function buildGroups(map: MapOutput, toGroup: FileChange[]): Draft[] {
   if (leftover.length > 0 || leftoverPaths.length > 0) {
     drafts.push({
       proposed: {
-        key: "other",
+        key: OTHER_KEY,
         title: "Other changes",
         summary: "Changes the analysis didn't sort into a group.",
         hunkIds: [],
@@ -138,7 +154,8 @@ function buildGroups(map: MapOutput, toGroup: FileChange[]): Draft[] {
     });
   }
 
-  const idOfKey = new Map(drafts.map((d) => [d.proposed.key, d.id]));
+  const idOfKey = new Map<string, string>();
+  for (const d of drafts) if (!idOfKey.has(d.proposed.key)) idOfKey.set(d.proposed.key, d.id);
   return drafts.map(({ proposed, hunkIds, paths, id }, order) => {
     const byFile = new Map<FileChange, Hunk[]>();
     for (const hunkId of hunkIds) {
@@ -248,11 +265,15 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
   const modelFor = (pass: Pass) => options.models?.[pass] ?? options.model ?? DEFAULT_MODEL;
   return {
     name: `ai: ${modelFor("investigate")} via ${runtime.name}`,
+    readsCheckout: true,
     async analyze(input: AnalysisInput): Promise<Analysis> {
       const progress = input.progress ?? (() => {});
       const runs: ModelRun[] = [];
       const warnings: string[] = [];
+      // Runs that ended without reporting a cost (a timeout) count with the most they were allowed.
+      let unreported = 0;
       const spent = () => runs.reduce((sum, r) => sum + r.costUsd, 0);
+      const committed = () => spent() + unreported;
       const toGroup = input.files.filter((f) => !input.proofs.has(f.path));
       const changedLines = toGroup.reduce((n, f) => n + f.additions + f.deletions, 0);
       const cap = options.maxCostUsd ?? Math.max(2, (5 * changedLines) / 1000);
@@ -265,8 +286,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         request: Omit<ModelRequest, "pass" | "schema" | "model" | "effort" | "maxBudgetUsd">,
         share = 1
       ): Promise<T> => {
-        const remaining = cap - spent();
-        if (remaining <= 0.01) throw new ModelError(`the cost limit of ${dollars(cap)} is reached`);
+        const remaining = cap - committed() - (pass === "edit" ? 0 : cap * EDIT_RESERVE);
+        if (remaining < 0.01) throw new ModelError(`the cost limit of ${dollars(cap)} is reached`);
+        // Whole cents, rounded down (with room for floating-point error, so 0.55 stays 0.55).
+        const maxBudgetUsd = Math.max(0.01, Math.floor((remaining / share) * 100 + 1e-6) / 100);
         try {
           const { output, run } = await runtime.run(
             {
@@ -275,7 +298,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
               schema: jsonSchema(schema),
               model: modelFor(pass),
               effort: EFFORT[pass],
-              maxBudgetUsd: Math.round((remaining / share) * 100) / 100,
+              maxBudgetUsd,
             },
             input.root
           );
@@ -285,6 +308,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           return parsed.data;
         } catch (error) {
           if (error instanceof ModelError && error.run) runs.push(error.run);
+          else unreported += maxBudgetUsd;
           throw error;
         }
       };
@@ -321,8 +345,13 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           warnings: [`The AI analysis failed, so this review is sorted without it: ${(error as Error).message}`],
         };
       }
-      const drafts = buildGroups(map, toGroup);
-      const groupIdOfKey = new Map(drafts.map((d) => [d.key, d.group.id]));
+      const proven = provenGroups(input, 0);
+      const drafts = buildGroups(
+        map,
+        toGroup,
+        proven.map((g) => g.id)
+      );
+      const groupIdOfKey = byKey(drafts);
       progress(`  ${drafts.length} group(s), ${dollars(spent())} so far`);
 
       // 2 · Investigate every group that needs a human, a few at a time.
@@ -465,7 +494,15 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           dropped++;
           continue;
         }
-        const { kind } = lead.question;
+        // An atypical question needs the usual code to compare with; without it, it's asked as a risk.
+        const related = (
+          await Promise.all(
+            sources
+              .flatMap((s) => ("related" in s.question ? s.question.related : []))
+              .map((a) => resolveSnippet(a, code))
+          )
+        ).filter((snippet): snippet is CodeSnippet => snippet !== null);
+        const kind = lead.question.kind === "atypical" && related.length === 0 ? "risk" : lead.question.kind;
         const base = {
           id: `q-${hash(kind, lead.draft?.key ?? "", decision.title)}`,
           // Scope is decided in the big picture; anything else on the layer the edit pass chose.
@@ -478,27 +515,19 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           anchors,
           priority: decision.priority,
         };
-        if (lead.question.kind === "scope") {
-          questions.push({ ...base, kind: "scope" });
-          continue;
-        }
-        const related = (
-          await Promise.all(
-            sources
-              .flatMap((s) => ("related" in s.question ? s.question.related : []))
-              .map((a) => resolveSnippet(a, code))
-          )
-        ).filter((snippet): snippet is CodeSnippet => snippet !== null);
-        switch (lead.question.kind) {
+        const lq = lead.question;
+        switch (kind) {
+          case "scope":
+            questions.push({ ...base, kind: "scope" });
+            break;
           case "risk":
-            questions.push({ ...base, kind: "risk", category: lead.question.category });
+            questions.push({ ...base, kind: "risk", category: lq.kind === "risk" ? lq.category : "other" });
             break;
           case "pattern":
             questions.push({ ...base, kind: "pattern", existing: related });
             break;
           case "atypical":
-            if (related.length === 0) dropped++;
-            else questions.push({ ...base, kind: "atypical", typical: related });
+            questions.push({ ...base, kind: "atypical", typical: related });
             break;
           case "evidence":
             questions.push({
@@ -516,7 +545,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const unique = questions.filter((q, i) => questions.findIndex((o) => o.id === q.id) === i);
 
       progress(`Done: ${unique.length} question(s), ${dollars(spent())} in ${runs.length} run(s).`);
-      const groups = [...drafts.map((d) => d.group), ...provenGroups(input, drafts.length)];
+      const groups = [...drafts.map((d) => d.group), ...proven.map((g, i) => ({ ...g, order: drafts.length + i }))];
       return {
         model: modelFor("investigate"),
         runtime: runtime.name,

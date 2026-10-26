@@ -3,8 +3,8 @@ import { cx } from "../util";
 import { PAGE_INSET } from "./layout";
 
 /**
- * A page: one left-aligned column at a readable width. Code inside breaks out to the full width
- * of the content area (see FULL_BLEED).
+ * A page: one left-aligned column at a readable width. Code and diagrams inside break out to the
+ * full width of the content area (see FULL_BLEED).
  */
 export function Page({ children }: { children: ReactNode }) {
   return (

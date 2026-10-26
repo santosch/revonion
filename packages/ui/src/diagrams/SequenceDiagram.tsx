@@ -26,7 +26,7 @@ export function SequenceDiagram({
       // Never smaller than readable: a wide diagram scrolls sideways instead.
       style={{ maxWidth: width, minWidth: width * MIN_SCALE }}
       className="or:h-auto or:w-full"
-      role="img"
+      role="group"
       aria-label={diagram.title}
     >
       <Markers id={id} />

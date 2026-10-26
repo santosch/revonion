@@ -7,7 +7,7 @@ Large PRs feel like a wall of code. onion-review turns them into a short, ordere
 - **Outside in, like an onion:** big picture → architecture → details. Each layer is explained first, then you answer that layer's questions, then you move on.
 - **Grouped, not alphabetical:** changes are grouped into meaningful slices across files. Harmless groups are marked so you can skim them quickly.
 - **Only what needs a human:** onion-review points you at risky code, patterns that others will copy, atypical code and the evidence, and asks you what you think.
-- **Rounds:** regenerate after changes, reuse what didn't change, and check whether feedback was actually addressed.
+- **Rounds:** regenerating after a push starts the next round. Reusing what didn't change and checking whether earlier feedback was addressed are planned.
 
 > Status: the review UI, a standalone viewer app, a single-file HTML viewer and the engine + CLI work. Real PRs are sorted and checked deterministically; with `--ai` they're also explained and the questions that need a human are asked, through your own Claude Code. See [ARCHITECTURE.md](./ARCHITECTURE.md).
 

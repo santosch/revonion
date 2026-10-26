@@ -61,7 +61,19 @@ function DiagramFigure({
         <span className="or:block or:font-medium">{title}</span>
         {caption && <span className="or:block or:text-[13px] or:text-muted">{caption}</span>}
       </figcaption>
-      <div className={cx(FULL_BLEED, PAGE_INSET, "or:overflow-x-auto")}>{children}</div>
+      {/* Focusable, so a diagram wider than the page can be scrolled with the keyboard. */}
+      <div
+        role="region"
+        aria-label={title}
+        tabIndex={0}
+        className={cx(
+          FULL_BLEED,
+          PAGE_INSET,
+          "or:overflow-x-auto or:focus-visible:outline-2 or:focus-visible:outline-accent"
+        )}
+      >
+        {children}
+      </div>
       {legend}
     </figure>
   );

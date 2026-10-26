@@ -16,6 +16,7 @@ describe("resolving the model's pointers", () => {
       "src/a.ts": numbered(30, "a"),
       "src/old-name.ts": numbered(10, "x"),
       "lib/util.ts": numbered(100, "u"),
+      "lib/windows.ts": "w1\r\nw2\r\n",
     });
     const base = repo.commit("base");
     const changed = numbered(30, "a").replace("a15\n", "a15 changed\n");
@@ -55,6 +56,17 @@ describe("resolving the model's pointers", () => {
     expect(await resolveAnchor({ path: "src/a.ts", side: "new", startLine: 31, endLine: 32 }, sources)).toBeNull();
     expect(await resolveAnchor({ path: "src/missing.ts", side: "new", startLine: 1, endLine: 1 }, sources)).toBeNull();
     expect(await resolveAnchor({ path: "src/new-name.ts", side: "new", startLine: 0, endLine: 1 }, sources)).toBeNull();
+  });
+
+  it("points into the hunk on the old side too", async () => {
+    const anchor = await resolveAnchor({ path: "src/a.ts", side: "old", startLine: 15, endLine: 15 }, sources);
+    expect(anchor?.hunkId).toMatch(/^h-/);
+  });
+
+  it("reads only files: no directories, no carriage returns in the code", async () => {
+    expect(await resolveSnippet({ path: "lib", side: "new", startLine: 1, endLine: 2 }, sources)).toBeNull();
+    const crlf = await resolveSnippet({ path: "lib/windows.ts", side: "new", startLine: 1, endLine: 2 }, sources);
+    expect(crlf?.code).toBe("w1\nw2");
   });
 
   it("stays inside the repository", async () => {

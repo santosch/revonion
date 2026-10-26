@@ -312,6 +312,49 @@ describe("the AI analyzer", () => {
     ]);
   });
 
+  it("ignores a hunk listed twice in one group", async () => {
+    const { runtime } = scripted({
+      map: (hunks) => {
+        const base = map(hunks);
+        const first = base.groups[0]!;
+        return { ...base, groups: [{ ...first, hunkIds: [...first.hunkIds, ...first.hunkIds] }, base.groups[1]!] };
+      },
+      investigate: () => emptyInvestigation(),
+      edit: () => NO_EDIT,
+    });
+    const { bundle } = await run(runtime);
+    expect(findReferenceProblems(bundle)).toEqual([]);
+    expect(bundle.groups[0]!.hunkIds).toHaveLength(2);
+  });
+
+  it("asks a merged decision as a risk when its atypical lead has no usual code to show", async () => {
+    const candidate = (kind: "atypical" | "risk", title: string) => ({
+      kind,
+      layer: "details" as const,
+      category: kind === "risk" ? ("security" as const) : ("other" as const),
+      title,
+      context: "…",
+      question: "?",
+      options: options(["Fine", "Change"]),
+      anchors: [{ path: "src/api/invoice.ts", side: "new" as const, startLine: 1, endLine: 1 }],
+      priority: 50,
+      related: kind === "atypical" ? [{ path: "src/nowhere.ts", side: "new" as const, startLine: 1, endLine: 2 }] : [],
+      evidenceIds: [],
+    });
+    const { runtime } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () =>
+        emptyInvestigation({ questions: [candidate("atypical", "Unusual"), candidate("risk", "Unsafe")] }),
+      edit: (request) => ({
+        ...keeping(request),
+        questions: [{ ...keeping(request).questions[0]!, from: ["c1", "c2"] }],
+      }),
+    });
+    const { bundle, warnings } = await run(runtime);
+    expect(bundle.questions.map((q) => [q.kind, q.kind === "risk" ? q.category : ""])).toEqual([["risk", "other"]]);
+    expect(warnings).toEqual([]);
+  });
+
   it("drops questions about code that isn't there, and keeps what the edit pass keeps once", async () => {
     const question = (title: string, anchor: { startLine: number; endLine: number }) => ({
       kind: "risk" as const,
@@ -448,23 +491,42 @@ describe("the AI analyzer", () => {
     expect(bundle.generator.runs).toHaveLength(1);
   });
 
-  it("stops spending at the cost limit and hands each run what's left", async () => {
-    const { runtime, requests } = scripted(
-      {
-        map: (hunks) => map(hunks),
-        investigate: () => emptyInvestigation(),
-        edit: () => NO_EDIT,
-      },
-      0.3
-    );
-    const { warnings } = await run(runtime, 0.5);
-    expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
-      ["map", 0.5],
-      ["investigate", 0.2],
+  it("keeps part of the cost limit for the edit pass and hands each run what's left", async () => {
+    const script = {
+      map: (hunks: Map<string, string[]>) => map(hunks),
+      investigate: () => emptyInvestigation(),
+      edit: () => NO_EDIT,
+    };
+    const roomy = scripted(script, 0.3);
+    expect((await run(roomy.runtime, 1)).warnings).toEqual([]);
+    // 15% of $1 stays for the edit pass until it's the edit pass's turn.
+    expect(roomy.requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
+      ["map", 0.85],
+      ["investigate", 0.55],
+      ["edit", 0.4],
     ]);
+
+    const tight = scripted(script, 0.3);
+    const { warnings } = await run(tight.runtime, 0.5);
+    expect(tight.requests.map((r) => r.pass)).toEqual(["map", "investigate"]);
     expect(warnings).toContain(
       "Couldn't edit the questions, so all of them are kept: the cost limit of $0.50 is reached"
     );
+  });
+
+  it("counts a run that ended without a cost (a timeout) with its whole budget", async () => {
+    const { runtime, requests } = scripted({ map: (hunks) => map(hunks), edit: () => NO_EDIT }, 0.3);
+    const timingOut: Runtime = {
+      name: "scripted",
+      run: (request, cwd) =>
+        request.pass === "investigate" ? Promise.reject(new ModelError("took too long")) : runtime.run(request, cwd),
+    };
+    await run(timingOut, 1);
+    // map: $0.30 reported; the investigation's $0.55 budget counts as spent, so the edit pass gets $0.15.
+    expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
+      ["map", 0.85],
+      ["edit", 0.15],
+    ]);
   });
 
   it("keeps diagram nodes and links that hold together and links nodes to groups", async () => {

@@ -2,8 +2,8 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseBundle, type PrRef, type ReviewBundle } from "@onion-review/schema";
 
-// Bundles are kept per PR and round in a state directory (default: .onion-review/ in the repo).
-// Later rounds build on the previous one: cached analysis, answers carried forward.
+// Bundles are kept per PR and round in a state directory (default: .onion-review/ in the repo):
+// one bundle per PR and round.
 
 export class StateDir {
   readonly dir: string;

@@ -55,20 +55,23 @@ export class SourceFiles {
   async #read(path: string, side: "old" | "new"): Promise<string[] | null> {
     if (!isRepoPath(path)) return null;
     const file = this.#files.get(path);
+    if (file?.binary) return null;
     if (side === "new" && file?.status === "deleted") return null;
     if (side === "old" && file?.status === "added") return null;
     const known = side === "new" ? file?.headContent : file?.baseContent;
     // A moved file's old side lives at its old path.
-    const content =
-      known ??
-      (await this.#git.show(
-        side === "new" ? this.#head : this.#base,
-        side === "old" ? (file?.previousPath ?? path) : path
-      ));
-    if (content === null) return null;
-    const lines = content.split("\n");
+    const content = known ?? (await this.#readFile(side, side === "old" ? (file?.previousPath ?? path) : path));
+    if (content === null || content.includes("\0")) return null; // missing, or binary
+    const lines = content.split("\n").map((line) => line.replace(/\r$/, ""));
     if (content.endsWith("\n")) lines.pop();
     return lines;
+  }
+
+  /** A file at one side's commit; null for anything that isn't a file there (a directory, nothing). */
+  async #readFile(side: "old" | "new", path: string): Promise<string | null> {
+    const ref = side === "new" ? this.#head : this.#base;
+    const type = await this.#git.run(["cat-file", "-t", `${ref}:${path}`]).catch(() => "");
+    return type.trim() === "blob" ? this.#git.show(ref, path) : null;
   }
 }
 

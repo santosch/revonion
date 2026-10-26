@@ -30,7 +30,8 @@ generate options:
   --billing <mode>     auto: as Claude Code decides (an ANTHROPIC_API_KEY wins over the
                        sign-in); subscription: ignore API keys, use the signed-in account
                        (default: auto)
-  --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed lines)
+  --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed
+                       lines, at least $2)
 
 html options:
   --out <file>         Where to write the HTML (default: next to the bundle)
@@ -87,8 +88,11 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
     throw new UsageError(`--billing must be "auto" or "subscription", got "${billing}"`);
   }
   const maxCost = values["max-cost"] === undefined ? undefined : Number(values["max-cost"].replace(/^\$/, ""));
-  if (maxCost !== undefined && !(maxCost > 0)) throw new UsageError(`--max-cost must be an amount in dollars`);
-  if (!values.ai && (values.model || values["max-cost"] || billing !== "auto")) {
+  if (maxCost !== undefined && !(maxCost > 0 && Number.isFinite(maxCost))) {
+    throw new UsageError(`--max-cost must be an amount in dollars, got "${values["max-cost"]}"`);
+  }
+  if (values.model !== undefined && !values.model.trim()) throw new UsageError("--model needs a model name");
+  if (!values.ai && (values.model !== undefined || values["max-cost"] !== undefined || billing !== "auto")) {
     throw new UsageError("--model, --billing and --max-cost only apply with --ai");
   }
   const analyzer = values.ai

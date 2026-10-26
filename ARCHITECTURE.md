@@ -51,7 +51,7 @@ Every group must be visited, even if just with one click on *skimmed*. Nothing d
 | `feedback` | Was earlier feedback addressed? (round ≥ 2) | "Your comment asked for X; the agent did Y instead. Accept?" |
 
 Rules for questions:
-- **Budget.** A hard cap per layer, ranked by priority. Noise is the enemy.
+- **As many as the PR needs.** Ordered by importance; questions about the same choice are merged and what needs no human is dropped; zero is fine. Noise is the enemy.
 - **Concrete options**, not "Is this fine? [yes]". Free-text comment is always possible.
 - **Neutral framing.** Present the facts and both sides; don't lead towards "looks fine".
 - **Anchored.** Every claim points to file and line (and embeds the code) so it can be checked in one click.
@@ -63,11 +63,11 @@ Rules for questions:
 - **Comments on any code**, as on GitHub: every line in every code view can be commented on, one line or a range, on the old or the new side, with ```` ```suggestion ```` blocks. They're kept in the answers (`lineComments`) and go out with the review: inline where the lines are in one hunk of the diff (GitHub only takes those), otherwise in the review's body with the code quoted and linked.
 - Colleague's PR → GitHub review comments.
 - Own agent's PR → also GitHub comments (the agent reads them), plus `answers.json` for direct feedback.
-- Pattern decisions ("keep this pattern" / "never do this") → candidates for `CLAUDE.md` / `REVIEW.md`, so the same question doesn't come back.
+- Pattern decisions ("keep this pattern" / "never do this") → candidates for `CLAUDE.md` / `REVIEW.md`, so the same question doesn't come back (planned).
 
 ## 3. Assumptions
 
-- **Always GitHub.** Every review is for a GitHub PR (if in doubt, a draft PR). Title, description, screenshots, linked issues, commits, CI checks and existing review threads come from GitHub.
+- **Always GitHub.** Every review is for a GitHub PR (if in doubt, a draft PR). Title, description, screenshots, linked issues, commits and CI checks come from GitHub (existing review threads too, for the planned feedback checks).
 - **The analysis needs the code on disk, nothing else does.** The engine scans the whole repository (needed to know what "typical" looks like), at exactly the PR's head commit. Where that checkout comes from depends on where the analysis runs (see "Where the analysis runs"). Reviewing, syncing viewed files and submitting only need the bundle and a GitHub token, so no local checkout is ever required for them.
 - **The viewer never needs the repo.** Bundles are self-contained.
 
@@ -95,18 +95,18 @@ Rules for questions:
 |---|---|---|
 | `@onion-review/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@onion-review/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
-| `@onion-review/service` | What every front end needs around the engine: generate a PR's review (on this machine or in GitHub Actions), keep reviews and answers per PR, sync viewed files with GitHub, submit the review | its own cache |
-| `onion-review` (cli) | `generate`, `html`, `post`, `serve`; JSON on stdout for integrations | `generate` in a checkout |
+| `@onion-review/service` (planned) | What every front end needs around the engine: generate a PR's review (on this machine or in GitHub Actions), keep reviews and answers per PR, sync viewed files with GitHub, submit the review | its own cache |
+| `onion-review` (cli) | `generate` (with `--ai`), `html`; planned: `post`, `serve`. JSON on stdout for integrations | `generate` in a checkout |
 | `@onion-review/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@onion-review/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
-| `@onion-review/app` | Standalone app (`onion-review serve`: a local server on the service, the UI in the browser): pick a PR, generate, review, viewed sync, submit | no |
+| `@onion-review/app` | Standalone app: opens a bundle and runs the review in the browser. Planned: `onion-review serve` (a local server on the service) to pick a PR, generate, sync viewed files and submit | no |
 
 ### Design rules
 
 1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
 2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs (plus the reviewer's comments on lines of code). The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
 3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@onion-review/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
-4. **The CLI is the primary integration surface.** Hosts like weltmaschine call the CLI and read JSON, rather than importing the engine. This decouples TypeScript configs, dependency trees and failures.
+4. **Front ends share one service** (planned: `@onion-review/service`). The CLI, the standalone app and the weltmaschine plugin use the same functions for generating, answers, viewed sync and submitting; the CLI's JSON output stays for scripts and CI.
 
 ### UI package must embed cleanly
 
@@ -136,6 +136,8 @@ Screenshots come from the PR description. Images in private repos only load for 
 
 ## 5. Review rounds, caching and feedback checks
 
+> Status: rounds are numbered by commit and saved; the cache, feedback checks, carried-forward answers and the convergence hint are planned.
+
 A review is a **session of rounds** tied to commits:
 
 ```
@@ -154,12 +156,14 @@ PR #123
 ### State
 
 - Local state dir, default `.onion-review/` in the repo (gitignored), configurable via `--state-dir` (hosts like weltmaschine keep it in their own data dir, since their checkouts are shared).
-- Contents: bundles per round, analysis cache, draft answers.
+- Contents: bundles per round (planned: analysis cache, answers).
 - GitHub review threads are the shared truth across people and machines.
 
 ## 6. Integrations
 
 ### Front ends on one service
+
+> Status: planned. Today the CLI generates inside a checkout, and the app opens bundles.
 
 The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@onion-review/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
 
@@ -170,7 +174,7 @@ Every front end that uses the service can choose:
 - **On this machine:** the service keeps one slim clone per repository in its cache (`--filter=blob:none`), checks out exactly the PR's head commit in a temporary worktree per run and deletes it once the bundle is written. The user's own working copies are never touched, and the commit can't be wrong. Billed to the local Claude Code's sign-in (subscription) or an API key.
 - **In GitHub Actions:** the service starts a `workflow_dispatch` workflow (shipped with onion-review, to copy into the repository) with the PR, model and cost limit; it checks out the PR, runs `generate --ai` with an API key secret, fetches the previous round's artifact for round ≥ 2, and uploads the bundle as an artifact. The service follows the run and downloads the artifact. Nothing on the user's machine; the workflow runs from the default branch, and the PR's code is only read, never executed.
 
-The CLI's `generate` also still runs inside an existing checkout (for CI and scripts).
+The CLI's `generate` runs inside an existing checkout as well (for CI and scripts).
 
 ### Reviews and answers
 
@@ -185,7 +189,7 @@ Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
 ### CI
 
-`onion-review generate --pr $PR --html out/review.html`, triggered on demand (label or `/onion-review` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
+`onion-review generate --ai --pr $PR --html out/review.html`, triggered on demand (label or `/onion-review` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
 
 ### weltmaschine (claubsidian)
 
@@ -200,7 +204,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 1. Find the repository root and `owner/repo` from the `origin` remote; the PR from `--pr` or the open PR of the current branch.
 2. Read the PR from GitHub (behind the `GitHubSource` interface: Octokit in production, a fake in tests).
-3. Refuse unless local `HEAD` is the PR's head commit (`--force` overrides with a warning); warn about uncommitted changes.
+3. Refuse unless local `HEAD` is the PR's head commit (`--force` overrides with a warning, except with `--ai`, which reads the checkout); warn about uncommitted changes.
 4. Diff from the merge base to the head, like GitHub. Exact paths come from `git diff -z --name-status`, counts and binary files from `--numstat -z`, hunks from the patch; the three must agree file by file.
 5. Prove what is harmless, conservatively:
    - `rename-only`: moved with 100% similarity.
@@ -214,8 +218,8 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 - Claude is the default provider. Model calls go through a thin internal interface; additional providers only when needed.
 - Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
-- **Design proposal:** [docs/ai-analyzer.md](./docs/ai-analyzer.md).
-- **Runtimes:** the user's own installed Claude Code run headless (`claude -p`), billed to whatever it's signed in with (the user's subscription or an API key), and an API runtime on `@anthropic-ai/sdk` (Apache-2.0) for setups without Claude Code. The Claude Agent SDK is proprietary and not used.
+- **Design and status:** [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+- **Runtimes:** the user's own installed Claude Code run headless (`claude -p`), billed to whatever it's signed in with (the user's subscription or an API key). Planned: an API runtime on `@anthropic-ai/sdk` (Apache-2.0) for setups without Claude Code. The Claude Agent SDK is proprietary and not used.
 
 ## 9. Licensing
 

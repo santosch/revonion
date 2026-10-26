@@ -54,6 +54,8 @@ export interface Analysis {
  */
 export interface Analyzer {
   name: string;
+  /** Reads the checked-out files (not just the diff), so the checkout must be exactly the PR's head. */
+  readsCheckout?: boolean;
   analyze(input: AnalysisInput): Promise<Analysis>;
 }
 
