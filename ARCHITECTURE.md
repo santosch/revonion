@@ -169,7 +169,12 @@ The CLI, the standalone app and the weltmaschine plugin are front ends to the sa
 
 ### The local server
 
-`onion-review serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, and its viewed files on GitHub. Other websites can't use it: requests must be addressed to this server by name (no DNS rebinding), and changes need an `x-onion-review` header that a cross-site request can't send unasked. Without a GitHub token, reviews still open; the app shows that viewed files aren't synced, and why.
+`onion-review serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, and its viewed files on GitHub. Only the person who started it can use the API, since it acts with their GitHub token:
+- requests must be addressed to this server by name (no DNS rebinding);
+- the API needs the launch key, new for every launch: the link `serve` prints carries it once and turns it into an `HttpOnly`, `SameSite=Strict` cookie, which other sites' requests never carry and other local programs or users don't have;
+- changes also need an `x-onion-review` header that a cross-site request can't send unasked.
+
+Nothing a request does can stop the server; errors that aren't the client's are logged to the terminal. Without a GitHub token, reviews still open, and the app shows that viewed files aren't synced, and why.
 
 ### Where the analysis runs (planned)
 
@@ -188,7 +193,7 @@ The service keeps rounds and answers per PR in its own storage (not in a reposit
 
 Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
-- **Viewed files, both ways, on the fly:** marking a group reviewed or skimmed marks its files viewed on GitHub right away (GraphQL `markFileAsViewed` / `unmarkFileAsViewed`); a file split across groups once all of them are done; unmarking a group un-views its files. The app reads `viewerViewedState` when a review opens, when it's looked at again and every minute, so files ticked on GitHub or in weltmaschine count their groups as seen. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
+- **Viewed files, both ways, on the fly:** GitHub is the source of truth for files. The app reads `viewerViewedState` when a review opens, when it's looked at again and every minute while it's visible, so files ticked on GitHub or in weltmaschine count their groups as seen. Files whose groups are all done here get ticked there (GraphQL `markFileAsViewed`, many per request): reconciled after every change, so answers that load late or a sync that failed earlier catch up. onion-review never unticks a file, and it refuses to tick anything when the PR's head has moved past the commit the review covered (those changes are unseen). Files GitHub refuses are reported, and the app shows that it isn't in sync, and why. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
 - **Submit** (planned): the review goes out as one GitHub review with inline comments, after a preview, as Comment, Request changes or Approve (Approve only when nothing asks for a change). Posted answers and comments are marked (`postedUrl`) so later rounds don't send them twice.
 
 ### CI

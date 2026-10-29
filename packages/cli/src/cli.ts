@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
@@ -158,10 +159,13 @@ async function runServe(args: string[], io: Io): Promise<number> {
   if (!existsSync(join(app, "index.html"))) throw new GenerateError(`The app isn't built (${app}). Run: pnpm build`);
   // Without a GitHub token the reviews still open; syncing viewed files says why it can't.
   const viewed = await resolveToken().then(githubViewedFiles, (error: unknown) => error as Error);
+  // A new key every launch: only someone who sees the link below can use this server.
+  const key = randomBytes(24).toString("base64url");
   const server = createReviewServer({
     reviews: new Reviews(values["state-dir"] ?? defaultStateDir()),
     viewed,
     appDir: app,
+    key,
   });
   await new Promise<void>((started, failed) => {
     server.once("error", (error: NodeJS.ErrnoException) =>
@@ -172,7 +176,8 @@ async function runServe(args: string[], io: Io): Promise<number> {
     server.listen(port, "127.0.0.1", started);
   });
   const { port: actual } = server.address() as { port: number };
-  io.stderr(`onion-review is running at http://127.0.0.1:${actual} (Ctrl+C to stop)`);
+  io.stderr(`onion-review is running. Open: http://127.0.0.1:${actual}/?key=${key}`);
+  io.stderr("(Ctrl+C to stop)");
   if (viewed instanceof Error) io.stderr(`warning: viewed files won't sync with GitHub: ${viewed.message}`);
   await new Promise<void>((stopped) => {
     const stop = () => server.close(() => stopped());

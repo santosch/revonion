@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { emptyAnswers, progress, visitGroup } from "../src/model/answers";
 import { buildModel } from "../src/model/review-model";
-import { filesOf, seenState, viewedChanges } from "../src/model/viewed";
+import { filesOf, seenState, toMarkViewed } from "../src/model/viewed";
 
 const now = new Date("2026-10-29T10:00:00.000Z");
 
@@ -22,29 +22,25 @@ function split(): { bundle: ReviewBundle; path: string; first: string; second: s
 }
 
 describe("viewed files and groups", () => {
-  it("marks a file viewed only once every group with changes in it is done", () => {
+  it("ticks a file on GitHub only once every group with changes in it is done", () => {
     const { bundle, path, first, second } = split();
     const model = buildModel(bundle);
-    const group = (id: string) => model.groupById.get(id)!;
+    const none = new Set<string>();
 
     const afterFirst = visitGroup(emptyAnswers(bundle), first, "reviewed", now);
-    expect(viewedChanges(model, afterFirst, group(first)).viewed).not.toContain(path);
+    expect(toMarkViewed(model, afterFirst, none)).not.toContain(path);
 
     const afterBoth = visitGroup(afterFirst, second, "skimmed", now);
-    const { viewed, unviewed } = viewedChanges(model, afterBoth, group(second));
-    expect(viewed).toContain(path);
-    expect(unviewed).toEqual([]);
+    expect(toMarkViewed(model, afterBoth, none)).toContain(path);
+    // Already viewed on GitHub: nothing to do.
+    expect(toMarkViewed(model, afterBoth, new Set([path]))).not.toContain(path);
   });
 
-  it("unmarks a group's files when the group is unmarked", () => {
+  it("never unticks anything: an unmarked group's files just aren't marked", () => {
     const { bundle, first } = split();
     const model = buildModel(bundle);
-    const marked = visitGroup(emptyAnswers(bundle), first, "reviewed", now);
-    const unmarked = visitGroup(marked, first, null, now);
-    expect(viewedChanges(model, unmarked, model.groupById.get(first)!)).toEqual({
-      viewed: [],
-      unviewed: filesOf(model, model.groupById.get(first)!),
-    });
+    const unmarked = visitGroup(visitGroup(emptyAnswers(bundle), first, "reviewed", now), first, null, now);
+    expect(toMarkViewed(model, unmarked, new Set())).toEqual([]);
   });
 
   it("counts a group as seen when all its files are viewed on GitHub, and only then", () => {

@@ -24,6 +24,9 @@ const prPath = (pr: PrRef) =>
 const CHANGE = { "content-type": "application/json", "x-onion-review": "1" };
 
 async function body<T>(response: Response): Promise<T> {
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("This page isn't running on `onion-review serve`.");
+  }
   if (!response.ok) {
     const error = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new Error(error?.error ?? `The server answered ${response.status}.`);
@@ -31,12 +34,17 @@ async function body<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** The reviews on this machine, when the app runs on `onion-review serve`; null otherwise. */
-export async function listReviews(): Promise<ReviewSummary[] | null> {
+/**
+ * The reviews on this machine when the app runs on `onion-review serve`; "locked" when it does but
+ * the page wasn't opened with the link `serve` printed (the server needs its launch key); null on
+ * any other host.
+ */
+export async function listReviews(): Promise<ReviewSummary[] | "locked" | null> {
   try {
     const response = await fetch("/api/reviews");
-    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return null;
-    return (await response.json()) as ReviewSummary[];
+    if (!response.headers.get("content-type")?.includes("application/json")) return null;
+    if (response.status === 401) return "locked";
+    return response.ok ? ((await response.json()) as ReviewSummary[]) : null;
   } catch {
     return null;
   }
@@ -47,7 +55,7 @@ export async function loadReview(pr: PrRef): Promise<LoadResult> {
   try {
     const parsed = parseBundle(await body<unknown>(await fetch(prPath(pr))));
     return parsed.ok
-      ? { ok: true, bundle: parsed.value, source: "service" }
+      ? { ok: true, bundle: parsed.value, kind: "service", source: name }
       : { ok: false, error: `The review of ${name} isn't valid:\n${parsed.error}` };
   } catch (error) {
     return { ok: false, error: `Loading the review of ${name} failed: ${(error as Error).message}` };
@@ -70,14 +78,18 @@ export function serverAnswerStore(pr: PrRef, round: number): AnswerStore {
   };
 }
 
-/** Viewed files on GitHub, through the server (which holds the GitHub token). */
-export function serverViewedSync(pr: PrRef): ViewedSync {
+/**
+ * Viewed files on GitHub, through the server (which holds the GitHub token), for the commit the
+ * review covered: the server refuses to tick files when the PR has newer commits.
+ */
+export function serverViewedSync(pr: PrRef, headSha: string): ViewedSync {
   const url = `${prPath(pr)}/viewed`;
   return {
     load: async () => (await body<{ paths: string[] }>(await fetch(url))).paths,
-    mark: async (paths, viewed) => {
-      await body(await fetch(url, { method: "PUT", headers: CHANGE, body: JSON.stringify({ paths, viewed }) }));
-    },
+    mark: async (paths) =>
+      body<{ failed: string[] }>(
+        await fetch(url, { method: "PUT", headers: CHANGE, body: JSON.stringify({ paths, viewed: true, headSha }) })
+      ),
   };
 }
 

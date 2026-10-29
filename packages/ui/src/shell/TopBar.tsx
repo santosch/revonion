@@ -1,14 +1,15 @@
-import { CloudOff, GitPullRequest } from "lucide-react";
+import { GitPullRequest } from "lucide-react";
 import type { ReactNode } from "react";
 import { progress } from "../model/answers";
 import { Button } from "../primitives/Button";
 import { SegmentedControl } from "../primitives/SegmentedControl";
 import { useReview } from "../state/context";
 import { LayerTabs } from "./LayerTabs";
+import { SyncNotice } from "./SyncNotice";
 
 /** The one bar on top: which PR, which layer, how far along, and the view settings. */
 export function TopBar({ actions }: { actions?: ReactNode }) {
-  const { model, answers, diffMode, setDiffMode, setHelpOpen, seen, sync } = useReview();
+  const { model, answers, diffMode, setDiffMode, setHelpOpen, seen } = useReview();
   const { pr, round } = model.bundle;
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   return (
@@ -29,12 +30,7 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
       </div>
       <LayerTabs />
       <div className="or:flex or:flex-1 or:items-center or:justify-end or:gap-3">
-        {sync.state === "failed" && (
-          <span className="or:flex or:text-needs-text" title={`Viewed files aren't synced with GitHub: ${sync.error}`}>
-            <CloudOff className="or:size-4" aria-hidden />
-            <span className="or:sr-only">Viewed files aren't synced with GitHub: {sync.error}</span>
-          </span>
-        )}
+        <SyncNotice />
         <span
           className="or:hidden or:text-xs or:whitespace-nowrap or:text-muted or:xl:inline"
           title="Decisions made and groups seen (here or viewed on GitHub)"

@@ -8,37 +8,45 @@ interface Props {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   error: string | null;
-  /** The reviews on this machine (when the app runs on `onion-review serve`). */
-  reviews: ReviewSummary[] | null;
+  /** The reviews on this machine (when the app runs on `onion-review serve`, see `listReviews`). */
+  reviews: ReviewSummary[] | "locked" | null;
   onLoaded: (result: LoadResult) => void;
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+const reviewKey = (review: ReviewSummary) => `${review.pr.owner}/${review.pr.repo}#${review.pr.number}`;
+
 /** The reviews kept on this machine, newest first; each opens its latest round. */
 function ReviewList({
   reviews,
-  busy,
+  opening,
   onOpen,
 }: {
-  reviews: ReviewSummary[];
-  busy: boolean;
+  reviews: ReviewSummary[] | "locked";
+  /** The review being opened, if any. */
+  opening: string | null;
   onOpen: (review: ReviewSummary) => void;
 }) {
   return (
     <section className="space-y-3">
       <h2 className="text-sm font-semibold">Your reviews</h2>
-      {reviews.length === 0 ? (
+      {reviews === "locked" ? (
         <p className="text-[13px] text-(--orv-muted)">
-          None yet. Generate one in a PR's checkout: <code className="font-mono">onion-review generate --ai</code>
+          Open the link that <code className="font-mono">onion-review serve</code> printed in the terminal: it lets this
+          browser use the reviews on this machine.
+        </p>
+      ) : reviews.length === 0 ? (
+        <p className="text-[13px] text-(--orv-muted)">
+          None yet. Generate one in a PR's checkout: <code className="font-mono">pnpm onion-review generate --ai</code>
         </p>
       ) : (
         <ul className="divide-y divide-(--orv-line) border-y border-(--orv-line)">
           {reviews.map((review) => (
-            <li key={`${review.pr.owner}/${review.pr.repo}#${review.pr.number}`}>
+            <li key={reviewKey(review)}>
               <button
                 type="button"
-                disabled={busy}
+                disabled={opening !== null}
                 onClick={() => onOpen(review)}
                 className="w-full space-y-0.5 py-3 text-left transition-colors hover:text-(--orv-accent) disabled:opacity-60"
               >
@@ -46,6 +54,7 @@ function ReviewList({
                 <span className="block truncate text-[13px] text-(--orv-muted)">
                   {review.pr.owner}/{review.pr.repo}#{review.pr.number} · round {review.round} · {review.answered}/
                   {review.questions} decided · {when(review.generatedAt)}
+                  {opening === reviewKey(review) && " · opening…"}
                 </span>
               </button>
             </li>
@@ -71,6 +80,7 @@ export function StartScreen({ theme, onThemeChange, error, reviews, onLoaded }: 
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState("");
+  const [opening, setOpening] = useState<string | null>(null);
 
   const run = (load: Promise<LoadResult>) => {
     setBusy(true);
@@ -97,7 +107,6 @@ export function StartScreen({ theme, onThemeChange, error, reviews, onLoaded }: 
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-12 px-6 pt-14 pb-20">
-          {reviews && <ReviewList reviews={reviews} busy={busy} onOpen={(review) => run(loadReview(review.pr))} />}
           <section className="space-y-4">
             <h1 className="text-[32px] leading-tight font-semibold tracking-tight">
               Review the PR, not the wall of code.
@@ -119,6 +128,20 @@ export function StartScreen({ theme, onThemeChange, error, reviews, onLoaded }: 
               ))}
             </ol>
           </section>
+
+          {reviews && (
+            <ReviewList
+              reviews={reviews}
+              opening={opening}
+              onOpen={(review) => {
+                setOpening(reviewKey(review));
+                void loadReview(review.pr).then((result) => {
+                  setOpening(null);
+                  onLoaded(result);
+                });
+              }}
+            />
+          )}
 
           {error && (
             <pre className="max-h-60 overflow-auto rounded-lg bg-(--orv-needs-soft) p-4 text-[12px] whitespace-pre-wrap text-(--orv-needs-text)">

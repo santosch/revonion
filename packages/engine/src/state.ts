@@ -20,6 +20,37 @@ export function onionReviewHome(env: NodeJS.ProcessEnv = process.env, platform =
 /** Where reviews are kept by default: the rounds of every PR. */
 export const defaultStateDir = (env: NodeJS.ProcessEnv = process.env) => join(onionReviewHome(env), "reviews");
 
+/** Names as GitHub allows them, so a PR's folder can't reach outside the state directory. */
+const OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const REPO = /^[A-Za-z0-9._-]+$/;
+
+export function isPrRef(pr: PrRef): boolean {
+  return (
+    OWNER.test(pr.owner) &&
+    REPO.test(pr.repo) &&
+    pr.repo !== "." &&
+    pr.repo !== ".." &&
+    Number.isInteger(pr.number) &&
+    pr.number > 0
+  );
+}
+
+/** A PR reference that can't be a GitHub PR. */
+export class InvalidPrRef extends Error {
+  constructor(pr: PrRef) {
+    super(`Not a GitHub PR: ${pr.owner}/${pr.repo}#${pr.number}`);
+  }
+}
+
+/**
+ * Where a repository's own `.onion-review/` folder kept a PR's rounds (`owner-repo-number`), for
+ * taking them over into onion-review's storage.
+ */
+export function legacyPrDir(root: string, pr: PrRef): string {
+  const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_");
+  return join(root, ".onion-review", `${safe(pr.owner)}-${safe(pr.repo)}-${pr.number}`);
+}
+
 export class StateDir {
   readonly dir: string;
 
@@ -27,27 +58,30 @@ export class StateDir {
     this.dir = dir;
   }
 
+  /** A PR's folder: owner/repo/number, so no two PRs can share one. */
   prDir(pr: PrRef): string {
-    const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_");
-    return join(this.dir, `${safe(pr.owner)}-${safe(pr.repo)}-${pr.number}`);
+    if (!isPrRef(pr)) throw new InvalidPrRef(pr);
+    return join(this.dir, pr.owner, pr.repo, String(pr.number));
   }
 
   /** The newest valid round saved for a PR. */
-  latest(pr: PrRef): Promise<ReviewBundle | null> {
-    return this.#newestIn(this.prDir(pr));
+  async latest(pr: PrRef): Promise<ReviewBundle | null> {
+    const bundle = await this.#newestIn(this.prDir(pr));
+    return bundle && samePr(bundle.pr, pr) ? bundle : null;
   }
 
   /** The newest valid round of every PR kept here. */
   async latestOfEach(): Promise<ReviewBundle[]> {
-    let names: string[];
-    try {
-      names = await readdir(this.dir, { withFileTypes: true }).then((entries) =>
-        entries.filter((e) => e.isDirectory()).map((e) => e.name)
+    const dirs = async (path: string) =>
+      readdir(path, { withFileTypes: true }).then(
+        (entries) => entries.filter((e) => e.isDirectory()).map((e) => join(path, e.name)),
+        () => [] as string[]
       );
-    } catch {
-      return [];
+    const prDirs: string[] = [];
+    for (const owner of await dirs(this.dir)) {
+      for (const repo of await dirs(owner)) prDirs.push(...(await dirs(repo)));
     }
-    const found = await Promise.all(names.map((name) => this.#newestIn(join(this.dir, name))));
+    const found = await Promise.all(prDirs.map((dir) => this.#newestIn(dir)));
     return found.filter((b): b is ReviewBundle => b !== null);
   }
 
@@ -72,10 +106,27 @@ export class StateDir {
   async round(pr: PrRef, round: number): Promise<ReviewBundle | null> {
     try {
       const parsed = parseBundle(JSON.parse(await readFile(this.roundPath(pr, round), "utf8")));
-      return parsed.ok ? parsed.value : null;
+      return parsed.ok && samePr(parsed.value.pr, pr) ? parsed.value : null;
     } catch {
       return null;
     }
+  }
+
+  /** Copies a PR's rounds from another folder (e.g. a repository's old `.onion-review/`); how many. */
+  async adopt(pr: PrRef, from: string): Promise<number> {
+    const names = await readdir(from).catch(() => [] as string[]);
+    let adopted = 0;
+    for (const name of names.filter((n) => /^round-\d+\.json$/.test(n))) {
+      try {
+        const parsed = parseBundle(JSON.parse(await readFile(join(from, name), "utf8")));
+        if (!parsed.ok || !samePr(parsed.value.pr, pr)) continue;
+        await this.save(parsed.value);
+        adopted++;
+      } catch {
+        // An unreadable round stays where it is.
+      }
+    }
+    return adopted;
   }
 
   roundPath(pr: PrRef, round: number): string {
@@ -91,6 +142,8 @@ export class StateDir {
     return path;
   }
 }
+
+const samePr = (a: PrRef, b: PrRef) => a.owner === b.owner && a.repo === b.repo && a.number === b.number;
 
 /**
  * The round for a new bundle: the same commit regenerates its round, a new commit starts the next

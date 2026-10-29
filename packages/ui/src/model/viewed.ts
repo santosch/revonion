@@ -3,31 +3,35 @@ import { groupVisit } from "./answers";
 import { groupFiles, type ReviewModel } from "./review-model";
 
 // Viewed files on GitHub and groups here describe the same progress in two shapes: GitHub ticks
-// files, onion-review marks groups. A file is viewed once every group with changes in it is done;
-// a group counts as seen when it was marked here, or when all its files are viewed on GitHub.
+// files, onion-review marks groups. GitHub is the source of truth for files: a file gets ticked
+// there once every group with changes in it is done here, and onion-review never unticks anything.
+// A group counts as seen when it was marked here, or when all its files are viewed on GitHub.
 
-/** How the host reads and writes viewed files on GitHub. */
+/** How the host reads and writes viewed files on GitHub, for the commit the review covered. */
 export interface ViewedSync {
   /** The PR's files that are viewed on GitHub (and haven't changed since), by path. */
   load(): Promise<string[]>;
-  /** Marks files viewed, or not viewed, on GitHub. */
-  mark(paths: string[], viewed: boolean): Promise<void>;
+  /** Marks files viewed on GitHub; resolves with the files GitHub refused. */
+  mark(paths: string[]): Promise<{ failed: string[] }>;
 }
 
 /** Every file a group touches. */
 export const filesOf = (model: ReviewModel, group: Group): string[] =>
   groupFiles(model, group).map(({ file }) => file.path);
 
-/**
- * What GitHub should change after a group was marked (or unmarked): files whose every group is now
- * done become viewed; unmarking a group makes its files not viewed again.
- */
-export function viewedChanges(model: ReviewModel, answers: ReviewAnswers, group: Group) {
-  const files = filesOf(model, group);
-  if (!groupVisit(answers, group.id)) return { viewed: [], unviewed: files };
-  const done = (path: string) =>
-    model.groups.every((g) => !filesOf(model, g).includes(path) || groupVisit(answers, g.id) !== undefined);
-  return { viewed: files.filter(done), unviewed: [] };
+/** Files to tick on GitHub: every group with changes in them is done here, and they aren't viewed there yet. */
+export function toMarkViewed(
+  model: ReviewModel,
+  answers: ReviewAnswers,
+  viewedOnGitHub: ReadonlySet<string>
+): string[] {
+  const done = new Set<string>();
+  const open = new Set<string>();
+  for (const group of model.groups) {
+    const target = groupVisit(answers, group.id) ? done : open;
+    for (const path of filesOf(model, group)) target.add(path);
+  }
+  return [...done].filter((path) => !open.has(path) && !viewedOnGitHub.has(path));
 }
 
 export type SeenState = "reviewed" | "skimmed" | "viewed-on-github";

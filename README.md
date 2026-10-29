@@ -39,10 +39,10 @@ The review is saved in onion-review's own storage, outside the repository: `~/.l
 To review, open the app on your machine:
 
 ```sh
-pnpm onion-review serve   # then open http://127.0.0.1:4420
+pnpm onion-review serve   # then open the link it prints
 ```
 
-It lists your reviews and keeps the answers next to them. Marking a group reviewed or skimmed marks its files as viewed on GitHub (a file shared by several groups once all of them are done), and files you tick on GitHub count their groups as seen here, so your progress is the same everywhere.
+It lists your reviews and keeps the answers next to them. Marking a group reviewed or skimmed ticks its files as viewed on GitHub (a file shared by several groups once all of them are done), and files you tick on GitHub count their groups as seen here, so your progress is the same everywhere. onion-review never unticks a file, and it doesn't tick anything once the PR has newer commits than the review: those changes are still unseen.
 
 With `--ai`, the review is explained and asks what needs a human. It runs your installed Claude Code, billed to what it's signed in with: your subscription, or an API key (`--billing subscription` ignores API keys). Claude Code only gets to read the checkout; nothing in the repository (its CLAUDE.md, hooks, MCP servers) runs or steers it. Each run reports its estimated cost; `--max-cost` limits it (default: $5 per 1,000 changed lines, at least $2). Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
 

@@ -1,15 +1,16 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseBundle, SCHEMA_VERSION, type PrRef, type ReviewAnswers, type ReviewBundle } from "@onion-review/schema";
 import { demoBundle } from "@onion-review/ui/demo";
+import { GraphqlResponseError } from "@octokit/graphql";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewServer } from "../src/server.ts";
-import { viewedMutation, type ViewedFiles } from "../src/viewed.ts";
+import { githubViewedFiles, HeadMoved, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
 
 function demo(round = 1): ReviewBundle {
   const parsed = parseBundle(demoBundle);
@@ -63,16 +64,86 @@ describe("reviews kept on this machine", () => {
     await expect(reviews.saveAnswers(bundle.pr, 1, { nonsense: true })).rejects.toThrow();
   });
 
+  it("saves answers one at a time, whole, however many arrive at once", async () => {
+    const bundle = demo();
+    const saves = Array.from({ length: 20 }, (_, i) =>
+      reviews.saveAnswers(
+        bundle.pr,
+        1,
+        answersFor(bundle, { groupVisits: [{ groupId: `g-${i}`, state: "reviewed", at: "2026-10-29T10:00:00.000Z" }] })
+      )
+    );
+    await Promise.all(saves);
+    expect((await reviews.loadAnswers(bundle.pr, 1))?.groupVisits.map((v) => v.groupId)).toEqual(["g-19"]);
+  });
+
+  it("keeps PRs apart that a flat folder name would mix up", async () => {
+    const first = { ...demo(), pr: { ...demo().pr, owner: "foo-bar", repo: "baz", number: 1 } };
+    const second = { ...demo(), pr: { ...demo().pr, owner: "foo", repo: "bar-baz", number: 1 } };
+    await reviews.state.save(first);
+    await reviews.state.save(second);
+    expect((await reviews.list()).map((r) => `${r.pr.owner}/${r.pr.repo}`).sort()).toEqual([
+      "foo-bar/baz",
+      "foo/bar-baz",
+    ]);
+    expect(() => reviews.state.prDir({ owner: "..", repo: "x", number: 1 })).toThrow("Not a GitHub PR");
+  });
+
   it("keeps answers it can't read aside instead of losing them", async () => {
     const pr: PrRef = demo().pr;
     await mkdir(reviews.state.prDir(pr), { recursive: true });
     await writeFile(reviews.answersPath(pr, 1), "{ broken");
+    // Listing reads without moving anything.
+    await reviews.list();
+    expect((await readdir(reviews.state.prDir(pr))).filter((n) => n.includes("unreadable"))).toEqual([]);
     expect(await reviews.loadAnswers(pr, 1)).toBeNull();
-    expect(await readFile(`${reviews.answersPath(pr, 1)}.unreadable`, "utf8")).toBe("{ broken");
+    await writeFile(reviews.answersPath(pr, 1), "{ broken again");
+    await new Promise((done) => setTimeout(done, 5));
+    expect(await reviews.loadAnswers(pr, 1)).toBeNull();
+    const aside = (await readdir(reviews.state.prDir(pr))).filter((n) => n.includes("unreadable"));
+    const kept = await Promise.all(aside.map((n) => readFile(join(reviews.state.prDir(pr), n), "utf8")));
+    expect(kept.sort()).toEqual(["{ broken", "{ broken again"]);
   });
 });
 
 describe("marking files viewed on GitHub", () => {
+  /** A GitHub that knows one PR at head "h1" and refuses the file at index 1 of a batch. */
+  function fakeGitHub() {
+    const sent: string[] = [];
+    const call = async (query: string) => {
+      sent.push(query);
+      if (query.includes("headRefOid")) return { repository: { pullRequest: { id: "PR_1", headRefOid: "h1" } } };
+      throw new GraphqlResponseError(
+        { method: "POST", url: "/graphql", query },
+        {},
+        {
+          data: { f0: { clientMutationId: null } },
+          errors: [
+            {
+              type: "UNPROCESSABLE",
+              message: "No such file",
+              path: ["f1"],
+              extensions: {},
+              locations: [{ line: 1, column: 1 }],
+            },
+          ],
+        }
+      );
+    };
+    const fake = Object.assign(call, { defaults: () => fake, endpoint: {} }) as unknown as Parameters<
+      typeof githubViewedFiles
+    >[1];
+    return { fake, sent };
+  }
+
+  it("reports the files GitHub refused and refuses when the PR moved on", async () => {
+    const { fake } = fakeGitHub();
+    const viewedFiles = githubViewedFiles("token", fake);
+    const pr = { owner: "acme", repo: "shop", number: 1 };
+    expect(await viewedFiles.setViewed(pr, ["a.ts", "gone.ts"], true, "h1")).toEqual({ failed: ["gone.ts"] });
+    await expect(viewedFiles.setViewed(pr, ["a.ts"], true, "h0")).rejects.toThrow("newer commits");
+  });
+
   it("does every file in one request, each by its own variable", () => {
     const { query, variables } = viewedMutation(["src/a.ts", 'odd "name".ts'], true);
     expect(query).toContain("f0: markFileAsViewed(input: { pullRequestId: $id, path: $p0 })");
@@ -86,16 +157,21 @@ describe("the local server", () => {
   const dir = mkdtempSync(join(tmpdir(), "onion-review-server-"));
   const appDir = join(dir, "app");
   const secret = join(dir, "secret.txt");
-  const calls: [string, string[], boolean][] = [];
+  const key = "launch-key-123";
+  const calls: [string, string[], boolean, string | undefined][] = [];
   const viewed: ViewedFiles = {
     viewed: async () => ["src/server.ts"],
-    setViewed: async (pr, paths, isViewed) => {
-      calls.push([`${pr.owner}/${pr.repo}#${pr.number}`, paths, isViewed]);
+    setViewed: async (pr, paths, isViewed, headSha) => {
+      if (headSha === "moved") throw new HeadMoved("acme/shop#482 has newer commits than this review.");
+      calls.push([`${pr.owner}/${pr.repo}#${pr.number}`, paths, isViewed, headSha]);
+      return { failed: [] };
     },
   };
+  const logged: string[] = [];
   const reviews = new Reviews(join(dir, "reviews"));
-  const server = createReviewServer({ reviews, viewed, appDir });
+  const server = createReviewServer({ reviews, viewed, appDir, key, log: (m) => logged.push(m) });
   let base = "";
+  let cookie = "";
 
   beforeEach(async () => {
     if (base) return;
@@ -104,69 +180,95 @@ describe("the local server", () => {
     writeFileSync(secret, "do not serve");
     await reviews.state.save(demo());
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const port = (server.address() as AddressInfo).port;
+    base = `http://127.0.0.1:${port}`;
+    cookie = `onion-review-key-${port}=${key}`;
   });
   afterAll(() => {
     server.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
+  const get = (path: string) => fetch(`${base}${path}`, { headers: { cookie } });
   const change = (path: string, body: unknown) =>
     fetch(`${base}${path}`, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-onion-review": "1" },
+      headers: { "content-type": "application/json", "x-onion-review": "1", cookie },
       body: JSON.stringify(body),
     });
-
-  it("serves the reviews, a review and its answers", async () => {
-    const list = (await (await fetch(`${base}/api/reviews`)).json()) as { pr: PrRef }[];
-    expect(list.map((r) => r.pr.number)).toEqual([482]);
-    const bundle = (await (await fetch(`${base}/api/reviews/acme/shop/482`)).json()) as ReviewBundle;
-    expect(bundle.pr.title).toBe(demo().pr.title);
-    expect(await (await fetch(`${base}/api/reviews/acme/shop/482/rounds/1/answers`)).json()).toBeNull();
-    expect((await change("/api/reviews/acme/shop/482/rounds/1/answers", answersFor(demo()))).status).toBe(200);
-    const saved = (await (await fetch(`${base}/api/reviews/acme/shop/482/rounds/1/answers`)).json()) as ReviewAnswers;
-    expect(saved.answers).toHaveLength(1);
-    expect((await fetch(`${base}/api/reviews/acme/shop/999`)).status).toBe(404);
-  });
-
-  it("reads and sets viewed files on GitHub", async () => {
-    expect(await (await fetch(`${base}/api/reviews/acme/shop/482/viewed`)).json()).toEqual({
-      paths: ["src/server.ts"],
-    });
-    expect((await change("/api/reviews/acme/shop/482/viewed", { paths: ["a.ts"], viewed: true })).status).toBe(200);
-    expect(calls).toEqual([["acme/shop#482", ["a.ts"], true]]);
-    expect((await change("/api/reviews/acme/shop/482/viewed", { paths: "a.ts", viewed: true })).status).toBe(400);
-  });
-
-  it("only serves this machine, takes changes only with its header, and never files outside the app", async () => {
-    // fetch won't send another Host, a page whose name was rebound to 127.0.0.1 would.
-    const elsewhere = await new Promise<number>((done, fail) => {
+  /** A raw request: fetch won't send another Host, a page whose name was rebound to 127.0.0.1 would. */
+  const raw = (path: string, headers: Record<string, string> = {}) =>
+    new Promise<number>((done, fail) => {
       const url = new URL(base);
-      request({ host: url.hostname, port: url.port, path: "/api/reviews", headers: { host: "evil.example" } }, (r) =>
-        done(r.statusCode ?? 0)
-      )
+      request({ host: url.hostname, port: url.port, path, headers }, (r) => done(r.statusCode ?? 0))
         .on("error", fail)
         .end();
     });
-    expect(elsewhere).toBe(403);
+
+  it("turns the launch link into a cookie and drops the key from the address", async () => {
+    const response = await fetch(`${base}/?review=acme/shop/482&key=${key}`, { redirect: "manual" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/?review=acme%2Fshop%2F482");
+    expect(response.headers.get("set-cookie")).toMatch(
+      /^onion-review-key-\d+=launch-key-123; Path=\/; HttpOnly; SameSite=Strict$/
+    );
+    expect((await fetch(`${base}/?key=wrong`, { redirect: "manual" })).status).toBe(403);
+  });
+
+  it("serves the reviews, a review and its answers", async () => {
+    const list = (await (await get("/api/reviews")).json()) as { pr: PrRef }[];
+    expect(list.map((r) => r.pr.number)).toEqual([482]);
+    const bundle = (await (await get("/api/reviews/acme/shop/482")).json()) as ReviewBundle;
+    expect(bundle.pr.title).toBe(demo().pr.title);
+    expect(await (await get("/api/reviews/acme/shop/482/rounds/1/answers")).json()).toBeNull();
+    expect((await change("/api/reviews/acme/shop/482/rounds/1/answers", answersFor(demo()))).status).toBe(200);
+    const saved = (await (await get("/api/reviews/acme/shop/482/rounds/1/answers")).json()) as ReviewAnswers;
+    expect(saved.answers).toHaveLength(1);
+    expect((await get("/api/reviews/acme/shop/999")).status).toBe(404);
+    expect((await get("/api/reviews/..%2F..%2Fetc/shop/1")).status).toBe(400);
+  });
+
+  it("reads and sets viewed files on GitHub, for the commit the review covered", async () => {
+    expect(await (await get("/api/reviews/acme/shop/482/viewed")).json()).toEqual({ paths: ["src/server.ts"] });
+    const marked = await change("/api/reviews/acme/shop/482/viewed", { paths: ["a.ts"], viewed: true, headSha: "abc" });
+    expect(await marked.json()).toEqual({ failed: [] });
+    expect(calls).toEqual([["acme/shop#482", ["a.ts"], true, "abc"]]);
+    const moved = await change("/api/reviews/acme/shop/482/viewed", {
+      paths: ["a.ts"],
+      viewed: true,
+      headSha: "moved",
+    });
+    expect(moved.status).toBe(409);
+    expect((await change("/api/reviews/acme/shop/482/viewed", { paths: "a.ts", viewed: true })).status).toBe(400);
+  });
+
+  it("is only for whoever opened the launch link, on this machine", async () => {
+    expect(await raw("/api/reviews", { host: "evil.example", cookie })).toBe(403);
+    expect(await raw("/api/reviews")).toBe(401);
     const crossSite = await fetch(`${base}/api/reviews/acme/shop/482/viewed`, {
       method: "PUT",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", cookie },
       body: JSON.stringify({ paths: ["a.ts"], viewed: false }),
     });
     expect(crossSite.status).toBe(403);
-    const escape = await fetch(`${base}/..%2Fsecret.txt`);
-    expect(await escape.text()).not.toContain("do not serve");
+  });
+
+  it("serves only the app's files, and no address can take it down", async () => {
+    expect(await (await fetch(`${base}/..%2Fsecret.txt`)).text()).not.toContain("do not serve");
     expect(await (await fetch(`${base}/some/route`)).text()).toContain("<title>app</title>");
+    expect(await raw("/%E0")).toBe(400);
+    expect(await raw("/api/reviews/%E0/x/1", { cookie })).toBe(400);
+    // Still there.
+    expect((await get("/api/reviews")).status).toBe(200);
   });
 
   it("says why viewed files aren't available", async () => {
-    const offline = createReviewServer({ reviews, viewed: new Error("No GitHub token.") });
+    const offline = createReviewServer({ reviews, viewed: new Error("No GitHub token."), key, log: () => {} });
     await new Promise<void>((done) => offline.listen(0, "127.0.0.1", done));
-    const response = await fetch(
-      `http://127.0.0.1:${(offline.address() as AddressInfo).port}/api/reviews/acme/shop/482/viewed`
-    );
+    const port = (offline.address() as AddressInfo).port;
+    const response = await fetch(`http://127.0.0.1:${port}/api/reviews/acme/shop/482/viewed`, {
+      headers: { cookie: `onion-review-key-${port}=${key}` },
+    });
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "No GitHub token." });
     offline.close();

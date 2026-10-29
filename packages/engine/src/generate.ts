@@ -5,7 +5,7 @@ import { collectDependencyChanges } from "./dependencies.ts";
 import { collectDiff, whitespaceOnlyFiles } from "./diff.ts";
 import { Git } from "./git.ts";
 import { octokitSource, parseRemote, resolveToken, screenshotsFrom, type GitHubSource } from "./github.ts";
-import { defaultStateDir, nextRound, StateDir } from "./state.ts";
+import { defaultStateDir, legacyPrDir, nextRound, StateDir } from "./state.ts";
 import { VERSION } from "./version.ts";
 
 /** A problem the user can fix; the CLI prints these without a stack trace. */
@@ -102,7 +102,15 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   const evidence = await github.checks(pr.owner, pr.repo, pr.headSha);
 
   const state = new StateDir(options.stateDir ?? defaultStateDir());
-  const previous = await state.latest(pr);
+  let previous = await state.latest(pr);
+  // Rounds a repository's own .onion-review/ kept are taken over, so their numbering goes on.
+  if (!previous && !options.stateDir) {
+    const adopted = await state.adopt(pr, legacyPrDir(root, pr));
+    if (adopted > 0) {
+      warnings.push(`Took over ${adopted} earlier round(s) from .onion-review/ in the repository into ${state.dir}.`);
+      previous = await state.latest(pr);
+    }
+  }
   const analyzer = options.analyzer ?? basicAnalyzer;
   progress(`Analysing ${files.length} file(s) (${analyzer.name})…`);
   const analysis = await analyzer.analyze({

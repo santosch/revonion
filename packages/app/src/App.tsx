@@ -34,7 +34,7 @@ export function App() {
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   // The reviews on this machine when the app runs on `onion-review serve`; null on a static host.
-  const [reviews, setReviews] = useState<ReviewSummary[] | null>(null);
+  const [reviews, setReviews] = useState<ReviewSummary[] | "locked" | null>(null);
 
   useEffect(() => {
     const request = initialRequest();
@@ -51,7 +51,7 @@ export function App() {
   }, []);
 
   const bundle = result?.ok ? result.bundle : null;
-  const fromServer = result?.ok === true && result.source === "service";
+  const fromServer = result?.ok === true && result.kind === "service";
 
   // The list is read again whenever the start screen shows, so new rounds appear.
   useEffect(() => {
@@ -77,15 +77,15 @@ export function App() {
     [bundle, fromServer]
   );
   const viewedSync = useMemo(
-    () => (bundle && fromServer ? serverViewedSync(bundle.pr) : undefined),
+    () => (bundle && fromServer ? serverViewedSync(bundle.pr, bundle.pr.headSha) : undefined),
     [bundle, fromServer]
   );
 
   const open = (loaded: LoadResult) => {
     setResult(loaded);
-    if (loaded.ok && loaded.source === "service") setQuery(`?review=${prParam(loaded.bundle.pr)}`);
-    else if (loaded.ok && loaded.source === "demo") setQuery("?demo");
-    else if (loaded.ok && /^https?:/.test(loaded.source)) setQuery(`?bundle=${encodeURIComponent(loaded.source)}`);
+    if (loaded.ok && loaded.kind === "service") setQuery(`?review=${prParam(loaded.bundle.pr)}`);
+    else if (loaded.ok && loaded.kind === "demo") setQuery("?demo");
+    else if (loaded.ok && loaded.kind === "url") setQuery(`?bundle=${encodeURIComponent(loaded.source)}`);
     else setQuery("");
   };
 

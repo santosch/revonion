@@ -1,4 +1,4 @@
-import { CircleCheck, Eye } from "lucide-react";
+import { CheckCheck, CircleCheck, Eye } from "lucide-react";
 import { useReview } from "../state/context";
 
 /** Whether a group was reviewed or skimmed here, viewed on GitHub, or not seen yet. */
@@ -8,11 +8,12 @@ export function VisitStatus({ groupId }: { groupId: string }) {
   if (state === "reviewed")
     return <CircleCheck className="or:size-4 or:shrink-0 or:text-approve-text" aria-label="reviewed" />;
   if (state === "skimmed") return <Eye className="or:size-4 or:shrink-0 or:text-approve-text" aria-label="skimmed" />;
+  // Seen elsewhere, not judged in this review: neutral, not green.
   if (state === "viewed-on-github")
     return (
-      <Eye className="or:size-4 or:shrink-0 or:text-approve-text" role="img" aria-label="viewed on GitHub">
+      <CheckCheck className="or:size-4 or:shrink-0 or:text-muted" role="img" aria-label="viewed on GitHub">
         <title>Viewed on GitHub</title>
-      </Eye>
+      </CheckCheck>
     );
   return (
     <span

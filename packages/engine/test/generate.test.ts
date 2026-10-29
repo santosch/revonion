@@ -1,3 +1,5 @@
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Evidence, PullRequest } from "@onion-review/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -81,11 +83,34 @@ describe("generate", () => {
     expect(bundle.files.map((f) => f.path)).not.toContain("src/api/other.ts");
   });
 
+  it("takes over a PR's rounds from the repository's own .onion-review/ into the storage", async () => {
+    const home = mkdtempSync(join(tmpdir(), "onion-review-home-"));
+    const legacy = join(repo.dir, ".onion-review");
+    const before = await run({ stateDir: legacy });
+    // The repository's own folder kept rounds as owner-repo-number.
+    renameSync(join(legacy, "acme", "shop", "7"), join(legacy, "acme-shop-7"));
+    const previousHome = process.env.ONION_REVIEW_HOME;
+    process.env.ONION_REVIEW_HOME = home;
+    try {
+      repo.write({ "src/api/router.ts": "export const routes = ['/invoice.pdf', '/receipt.pdf'];\n" });
+      pr = { ...pr, headSha: repo.commit("Another push") };
+      const { bundle, warnings } = await generate({ cwd: repo.dir, github: fakeGitHub(() => pr) });
+      expect(warnings).toContain(
+        `Took over 1 earlier round(s) from .onion-review/ in the repository into ${join(home, "reviews")}.`
+      );
+      expect(bundle.round).toEqual({ number: 2, previous: { number: 1, headSha: before.bundle.pr.headSha } });
+    } finally {
+      if (previousHome === undefined) delete process.env.ONION_REVIEW_HOME;
+      else process.env.ONION_REVIEW_HOME = previousHome;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("builds a valid bundle from the PR and the checkout", async () => {
     const { bundle, path, warnings } = await run();
 
     expect(warnings).toEqual([]);
-    expect(path).toBe(join(repo.dir, ".onion-review", "acme-shop-7", "round-1.json"));
+    expect(path).toBe(join(repo.dir, ".onion-review", "acme", "shop", "7", "round-1.json"));
     expect(bundle.round).toEqual({ number: 1 });
     expect(bundle.groups[1]!.hunkIds).toHaveLength(2); // router.ts and router.test.ts
     expect(bundle.files.map((f) => f.path).sort()).toEqual([

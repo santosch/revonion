@@ -26,7 +26,7 @@ import { newCommentId } from "../model/line-comments";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
 import { answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model/stores";
-import { seenState, viewedChanges, type ViewedSync } from "../model/viewed";
+import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
 import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus } from "./context";
 import { useShortcuts } from "./useShortcuts";
@@ -45,10 +45,10 @@ export interface ReviewProviderProps {
   children: ReactNode;
 }
 
-/** Holds a review's state (answers, position, preferences) and the actions on it. */
-/** How often viewed files are read from GitHub while the review is open (and on returning to it). */
+/** How often viewed files are read from GitHub while the review is visible (and on returning to it). */
 const VIEWED_REFRESH_MS = 60_000;
 
+/** Holds a review's state (answers, position, preferences) and the actions on it. */
 export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, root, children }: ReviewProviderProps) {
   const model = useMemo(() => buildModel(bundle), [bundle]);
   const path = useMemo(() => buildPath(model), [model]);
@@ -103,14 +103,28 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
   }, [store, answers]);
 
   // Viewed files on GitHub: read when the review opens, when it's looked at again, and every minute.
-  const [viewedOnGitHub, setViewedOnGitHub] = useState<ReadonlySet<string>>(() => new Set());
-  const [sync, setSync] = useState<SyncStatus>(viewedSync ? { state: "ok" } : { state: "off" });
-  const failed = (error: unknown) => setSync({ state: "failed", error: (error as Error).message });
+  // Viewed files on GitHub: read when the review opens, when it's looked at again and every minute
+  // while it's visible. Files whose groups are all done here are ticked there (reconciled after
+  // every change, so nothing is missed: answers that arrive late, a sync that failed before).
+  const [viewedOnGitHub, setViewedOnGitHub] = useState<ReadonlySet<string> | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [markError, setMarkError] = useState<string | null>(null);
+  const reads = useRef(0); // only the latest read counts
+  const marking = useRef(new Set<string>()); // files being ticked right now
+
   const loadViewed = () => {
-    viewedSync?.load().then((paths) => {
-      setViewedOnGitHub(new Set(paths));
-      setSync({ state: "ok" });
-    }, failed);
+    if (!viewedSync) return;
+    const read = ++reads.current;
+    viewedSync.load().then(
+      (paths) => {
+        if (read !== reads.current) return;
+        setViewedOnGitHub(new Set(paths));
+        setReadError(null);
+      },
+      (error: unknown) => {
+        if (read === reads.current) setReadError((error as Error).message);
+      }
+    );
   };
   const refreshViewed = useEffectEvent(loadViewed);
   useEffect(() => {
@@ -121,13 +135,42 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
-    const timer = setInterval(refreshViewed, VIEWED_REFRESH_MS);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") refreshViewed();
+    }, VIEWED_REFRESH_MS);
     return () => {
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
       clearInterval(timer);
     };
   }, [viewedSync]);
+
+  useEffect(() => {
+    // Only once both sides are known: the saved answers and GitHub's state.
+    if (!viewedSync || !viewedOnGitHub || load.current === "pending") return;
+    const paths = toMarkViewed(model, answers, viewedOnGitHub).filter((p) => !marking.current.has(p));
+    if (paths.length === 0) return;
+    for (const p of paths) marking.current.add(p);
+    viewedSync
+      .mark(paths)
+      .then(
+        ({ failed }) => {
+          const ticked = paths.filter((p) => !failed.includes(p));
+          setViewedOnGitHub((current) => new Set([...(current ?? []), ...ticked]));
+          setMarkError(failed.length > 0 ? `GitHub didn't take ${failed.join(", ")}` : null);
+        },
+        (error: unknown) => setMarkError((error as Error).message)
+      )
+      .finally(() => {
+        for (const p of paths) marking.current.delete(p);
+      });
+  }, [viewedSync, viewedOnGitHub, answers, model]);
+
+  const sync: SyncStatus = !viewedSync
+    ? { state: "off" }
+    : markError || readError
+      ? { state: "failed", error: (markError ?? readError)! }
+      : { state: "ok" };
 
   const step = path[Math.min(position.index, path.length - 1)]!;
 
@@ -179,33 +222,10 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     goToLayer,
 
     answer: (questionId, patch) => update((a) => setAnswer(a, questionId, patch, new Date())),
-    visit: (groupId, state) => {
-      const next = visitGroup(answers, groupId, state, new Date());
-      update((a) => visitGroup(a, groupId, state, new Date()));
-      const group = model.groupById.get(groupId);
-      if (!viewedSync || !group) return;
-      // GitHub follows right away; shown at once, and read back from GitHub if it didn't take.
-      const { viewed, unviewed } = viewedChanges(model, next, group);
-      setViewedOnGitHub((current) => {
-        const updated = new Set(current);
-        for (const file of viewed) updated.add(file);
-        for (const file of unviewed) updated.delete(file);
-        return updated;
-      });
-      Promise.all([
-        viewed.length > 0 ? viewedSync.mark(viewed, true) : undefined,
-        unviewed.length > 0 ? viewedSync.mark(unviewed, false) : undefined,
-      ]).then(
-        () => setSync({ state: "ok" }),
-        (error: unknown) => {
-          failed(error);
-          loadViewed();
-        }
-      );
-    },
+    visit: (groupId, state) => update((a) => visitGroup(a, groupId, state, new Date())),
     seen: (groupId) => {
       const group = model.groupById.get(groupId);
-      return group ? seenState(model, answers, viewedOnGitHub, group) : undefined;
+      return group ? seenState(model, answers, viewedOnGitHub ?? new Set(), group) : undefined;
     },
     sync,
     setLayer: (layer, state, note) => update((a) => setLayerStatus(a, layer, state, new Date(), note)),

@@ -1,14 +1,19 @@
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { timingSafeEqual } from "node:crypto";
+import { InvalidPrRef, isPrRef } from "@onion-review/engine";
 import type { PrRef } from "@onion-review/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
-import type { ViewedFiles } from "./viewed.ts";
+import { HeadMoved, type ViewedFiles } from "./viewed.ts";
 
 // The local server behind the standalone app: the app's files, and a small JSON API over the
-// reviews kept on this machine and the viewed files on GitHub. It listens on localhost only. Other
-// websites can't use it: requests must name this server as their host (no DNS rebinding), and
-// changes need a header that a cross-site request can't send without the server agreeing to it.
+// reviews kept on this machine and the viewed files on GitHub. It listens on localhost only, and
+// only the person who started it can use the API:
+// - requests must name this server as their host (no DNS rebinding);
+// - the API needs the launch key: opening the link `serve` prints (with ?key=) sets it as a
+//   cookie that browsers send only to this server and never with requests from other sites;
+// - changes also need a header that a cross-site request can't send unasked.
 
 export interface ServerOptions {
   reviews: Reviews;
@@ -16,6 +21,10 @@ export interface ServerOptions {
   viewed: ViewedFiles | Error;
   /** The built app to serve; without it, only the API is served. */
   appDir?: string;
+  /** The launch key the API requires (see above). */
+  key: string;
+  /** Where errors that aren't the client's go (default: stderr). */
+  log?: (message: string) => void;
 }
 
 /** The header every change must carry. */
@@ -84,6 +93,7 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     repo: decodeURIComponent(match[2]!),
     number: Number(match[3]),
   };
+  if (!isPrRef(pr)) throw new HttpError(400, "Not a GitHub PR.");
   const rest = match[4] ?? "";
 
   if (rest === "" && request.method === "GET") {
@@ -111,13 +121,23 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     if (viewed instanceof Error) throw new HttpError(503, viewed.message);
     if (request.method === "GET") return [200, { paths: await viewed.viewed(pr) }];
     if (request.method === "PUT") {
-      const body = (await readJson(request)) as { paths?: unknown; viewed?: unknown };
+      const body = (await readJson(request)) as { paths?: unknown; viewed?: unknown; headSha?: unknown };
       const paths = body.paths;
-      if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string") || typeof body.viewed !== "boolean") {
-        throw new HttpError(400, "Send { paths: string[], viewed: boolean }.");
+      const headSha = body.headSha;
+      if (
+        !Array.isArray(paths) ||
+        !paths.every((p) => typeof p === "string") ||
+        typeof body.viewed !== "boolean" ||
+        (headSha !== undefined && typeof headSha !== "string")
+      ) {
+        throw new HttpError(400, "Send { paths: string[], viewed: boolean, headSha?: string }.");
       }
-      await viewed.setViewed(pr, paths, body.viewed);
-      return [200, { ok: true }];
+      try {
+        return [200, await viewed.setViewed(pr, paths, body.viewed, headSha)];
+      } catch (error) {
+        if (error instanceof HeadMoved) throw new HttpError(409, error.message);
+        throw error;
+      }
     }
   }
   throw new HttpError(404, "Not found.");
@@ -126,7 +146,7 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
 /** One of the app's files; anything else is the app's page (it routes itself). */
 async function appFile(appDir: string, pathname: string): Promise<{ body: Buffer; type: string } | null> {
   const root = resolve(appDir);
-  const wanted = resolve(join(root, normalize(decodeURIComponent(pathname))));
+  const wanted = resolve(join(root, normalize(pathname)));
   // Never outside the app's folder.
   const path =
     wanted.startsWith(root + sep) && (await stat(wanted).catch(() => null))?.isFile()
@@ -136,33 +156,81 @@ async function appFile(appDir: string, pathname: string): Promise<{ body: Buffer
   return body ? { body, type: TYPES[extname(path)] ?? "application/octet-stream" } : null;
 }
 
+/** The cookie that carries the launch key; per port, so several servers don't mix. */
+const cookieName = (port: number) => `onion-review-key-${port}`;
+
+function hasKey(request: IncomingMessage, port: number, key: string): boolean {
+  const cookie = (request.headers.cookie ?? "")
+    .split(";")
+    .map((part) => part.trim().split("="))
+    .find(([name]) => name === cookieName(port))?.[1];
+  if (!cookie) return false;
+  const given = Buffer.from(cookie);
+  const expected = Buffer.from(key);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
 export function createReviewServer(options: ServerOptions): Server {
-  const server = createServer((request, response) => {
-    void (async () => {
-      const port = (server.address() as { port: number } | null)?.port ?? 0;
-      if (!isLocalHost(request.headers.host, port)) return send(response, 403, { error: "Only for this machine." });
-      const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
+  const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
 
-      if (url.pathname.startsWith("/api/")) {
-        const changes = request.method !== "GET" && request.method !== "HEAD";
-        if (changes && request.headers[CHANGE_HEADER] !== "1") {
-          return send(response, 403, { error: `Changes need the ${CHANGE_HEADER} header.` });
-        }
-        try {
-          const [status, body] = await api(options, request, url);
-          return send(response, status, body);
-        } catch (error) {
-          if (error instanceof HttpError) return send(response, error.status, { error: error.message });
-          return send(response, 502, { error: (error as Error).message });
-        }
+  async function handle(request: IncomingMessage, response: ServerResponse, port: number) {
+    if (!isLocalHost(request.headers.host, port)) return send(response, 403, { error: "Only for this machine." });
+    let url: URL;
+    let pathname: string;
+    try {
+      url = new URL(request.url ?? "/", `http://${request.headers.host}`);
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      return send(response, 400, { error: "Not a valid address." });
+    }
+
+    // The link `serve` prints: the key becomes a cookie, and the address loses it again.
+    const offered = url.searchParams.get("key");
+    if (offered !== null && request.method === "GET") {
+      if (offered !== options.key) return send(response, 403, { error: "This link is from another launch." });
+      url.searchParams.delete("key");
+      response.writeHead(303, {
+        "set-cookie": `${cookieName(port)}=${options.key}; Path=/; HttpOnly; SameSite=Strict`,
+        "location": `${url.pathname}${url.search}`,
+      });
+      return response.end();
+    }
+
+    if (pathname.startsWith("/api/")) {
+      if (!hasKey(request, port, options.key)) {
+        return send(response, 401, { error: "Open the link `onion-review serve` printed." });
       }
+      const changes = request.method !== "GET" && request.method !== "HEAD";
+      if (changes && request.headers[CHANGE_HEADER] !== "1") {
+        return send(response, 403, { error: `Changes need the ${CHANGE_HEADER} header.` });
+      }
+      try {
+        const [status, body] = await api(options, request, url);
+        return send(response, status, body);
+      } catch (error) {
+        if (error instanceof HttpError) return send(response, error.status, { error: error.message });
+        if (error instanceof InvalidPrRef) return send(response, 400, { error: error.message });
+        // Anything else is this machine's or GitHub's problem: the detail goes to the terminal.
+        log(`onion-review: ${request.method} ${url.pathname} failed: ${(error as Error).stack ?? String(error)}`);
+        return send(response, 500, { error: (error as Error).message.split("\n")[0]?.slice(0, 300) ?? "Failed." });
+      }
+    }
 
-      if (request.method !== "GET" || !options.appDir) return send(response, 404, { error: "Not found." });
-      const file = await appFile(options.appDir, url.pathname);
-      if (!file) return send(response, 404, { error: "The app isn't built." });
-      response.writeHead(200, { "content-type": file.type });
-      response.end(file.body);
-    })();
+    if (request.method !== "GET" || !options.appDir) return send(response, 404, { error: "Not found." });
+    const file = await appFile(options.appDir, pathname);
+    if (!file) return send(response, 404, { error: "The app isn't built." });
+    response.writeHead(200, { "content-type": file.type });
+    response.end(file.body);
+  }
+
+  const server = createServer((request, response) => {
+    const port = (server.address() as { port: number } | null)?.port ?? 0;
+    handle(request, response, port).catch((error: unknown) => {
+      // Nothing a request does may stop the server.
+      log(`onion-review: ${request.method} ${request.url} failed: ${(error as Error).stack ?? String(error)}`);
+      if (!response.headersSent) send(response, 500, { error: "Failed." });
+      else response.destroy();
+    });
   });
   return server;
 }
