@@ -97,7 +97,8 @@ export interface Progress {
   layers: Record<LayerId, { answered: number; total: number }>;
 }
 
-export function progress(model: ReviewModel, answers: ReviewAnswers): Progress {
+/** How far the review is; groups count as seen when marked here or viewed on GitHub (`seen`). */
+export function progress(model: ReviewModel, answers: ReviewAnswers, seen?: (groupId: string) => boolean): Progress {
   const answered = new Set(answers.answers.filter(isAnswered).map((a) => a.questionId));
   const layers = Object.fromEntries(
     LAYERS.map((layer) => {
@@ -106,12 +107,13 @@ export function progress(model: ReviewModel, answers: ReviewAnswers): Progress {
     })
   ) as Progress["layers"];
   const visited = new Set(answers.groupVisits.map((v) => v.groupId));
+  const isSeen = seen ?? ((groupId: string) => visited.has(groupId));
   return {
     questions: {
       answered: model.bundle.questions.filter((q) => answered.has(q.id)).length,
       total: model.bundle.questions.length,
     },
-    groups: { visited: model.groups.filter((g) => visited.has(g.id)).length, total: model.groups.length },
+    groups: { visited: model.groups.filter((g) => isSeen(g.id)).length, total: model.groups.length },
     layers,
   };
 }

@@ -1,6 +1,6 @@
 import { Check, ChevronRight, Copy, Download, ExternalLink, OctagonX } from "lucide-react";
 import { useEffect, useState } from "react";
-import { findAnswer, groupVisit, isAnswered, layerStatus, progress } from "../model/answers";
+import { findAnswer, isAnswered, layerStatus, progress } from "../model/answers";
 import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../model/output";
 import { LAYERS } from "../model/review-model";
 import { CommentBody } from "../code/LineComments";
@@ -36,15 +36,15 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 
 /** The end of the review: what goes to the author, what's still open, and how to send it. */
 export function SummaryPage() {
-  const { model, answers, goToQuestion, goToGroup } = useReview();
+  const { model, answers, goToQuestion, goToGroup, seen } = useReview();
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   const [preview, setPreview] = useState(false);
-  const counts = progress(model, answers);
+  const counts = progress(model, answers, (id) => seen(id) !== undefined);
   const draft = buildReviewDraft(model, answers);
   const markdown = draftToMarkdown(model, draft);
   const { pr, round } = model.bundle;
   const open = model.bundle.questions.filter((q) => !isAnswered(findAnswer(answers, q.id)));
-  const unseen = model.groups.filter((g) => !groupVisit(answers, g.id));
+  const unseen = model.groups.filter((g) => !seen(g.id));
 
   useEffect(() => {
     if (!copied) return;

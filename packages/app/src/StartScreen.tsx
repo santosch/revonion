@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent } from "react";
 import { loadDemo, loadFile, loadUrl, type LoadResult } from "./load-bundle";
+import { loadReview, type ReviewSummary } from "./service";
 import type { Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -7,7 +8,52 @@ interface Props {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   error: string | null;
+  /** The reviews on this machine (when the app runs on `onion-review serve`). */
+  reviews: ReviewSummary[] | null;
   onLoaded: (result: LoadResult) => void;
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** The reviews kept on this machine, newest first; each opens its latest round. */
+function ReviewList({
+  reviews,
+  busy,
+  onOpen,
+}: {
+  reviews: ReviewSummary[];
+  busy: boolean;
+  onOpen: (review: ReviewSummary) => void;
+}) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold">Your reviews</h2>
+      {reviews.length === 0 ? (
+        <p className="text-[13px] text-(--orv-muted)">
+          None yet. Generate one in a PR's checkout: <code className="font-mono">onion-review generate --ai</code>
+        </p>
+      ) : (
+        <ul className="divide-y divide-(--orv-line) border-y border-(--orv-line)">
+          {reviews.map((review) => (
+            <li key={`${review.pr.owner}/${review.pr.repo}#${review.pr.number}`}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onOpen(review)}
+                className="w-full space-y-0.5 py-3 text-left transition-colors hover:text-(--orv-accent) disabled:opacity-60"
+              >
+                <span className="block truncate font-medium">{review.pr.title}</span>
+                <span className="block truncate text-[13px] text-(--orv-muted)">
+                  {review.pr.owner}/{review.pr.repo}#{review.pr.number} · round {review.round} · {review.answered}/
+                  {review.questions} decided · {when(review.generatedAt)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 const LAYERS = [
@@ -20,7 +66,7 @@ const button =
   "inline-flex h-9 items-center rounded-md px-3.5 text-sm font-medium transition-colors disabled:opacity-40";
 
 /** Where a review starts: drop a bundle, pick one, load one from a URL, or try the demo. */
-export function StartScreen({ theme, onThemeChange, error, onLoaded }: Props) {
+export function StartScreen({ theme, onThemeChange, error, reviews, onLoaded }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -51,6 +97,7 @@ export function StartScreen({ theme, onThemeChange, error, onLoaded }: Props) {
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl space-y-12 px-6 pt-14 pb-20">
+          {reviews && <ReviewList reviews={reviews} busy={busy} onOpen={(review) => run(loadReview(review.pr))} />}
           <section className="space-y-4">
             <h1 className="text-[32px] leading-tight font-semibold tracking-tight">
               Review the PR, not the wall of code.

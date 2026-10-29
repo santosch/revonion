@@ -1,7 +1,7 @@
 import type { LayerId } from "@onion-review/schema";
 import { ArrowRight, OctagonX, RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { findAnswer, groupVisit, isAnswered, layerStatus } from "../model/answers";
+import { findAnswer, isAnswered, layerStatus } from "../model/answers";
 import { LAYER_INFO, LAYERS } from "../model/review-model";
 import { Button } from "../primitives/Button";
 import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
@@ -17,13 +17,13 @@ import { RowButton, RowList } from "../primitives/RowList";
  * layer doesn't hold up (the onion's checkpoint).
  */
 export function CheckpointPage({ layer }: { layer: LayerId }) {
-  const { model, answers, setLayer, goToLayer, goToQuestion, goToGroup } = useReview();
+  const { model, answers, setLayer, goToLayer, goToQuestion, goToGroup, seen } = useReview();
   const [stopping, setStopping] = useState(false);
   const status = layerStatus(answers, layer);
   const info = LAYER_INFO[layer];
   const nextLayer = LAYERS[LAYERS.indexOf(layer) + 1];
   const open = model.questionsByLayer[layer].filter((q) => !isAnswered(findAnswer(answers, q.id)));
-  const unseen = layer === "details" ? model.groups.filter((g) => !groupVisit(answers, g.id)) : [];
+  const unseen = layer === "details" ? model.groups.filter((g) => !seen(g.id)) : [];
   const answeredStop = model.questionsByLayer[layer].some((q) =>
     q.options.some((o) => o.stopsReview && o.id === findAnswer(answers, q.id)?.optionId)
   );

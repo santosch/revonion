@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { parseBundle, SCHEMA_VERSION, type ReviewBundle, type ReviewBundleInput } from "@onion-review/schema";
 import { basicAnalyzer, type Analyzer } from "./analyzer.ts";
 import { proofFor } from "./classify.ts";
@@ -6,7 +5,7 @@ import { collectDependencyChanges } from "./dependencies.ts";
 import { collectDiff, whitespaceOnlyFiles } from "./diff.ts";
 import { Git } from "./git.ts";
 import { octokitSource, parseRemote, resolveToken, screenshotsFrom, type GitHubSource } from "./github.ts";
-import { nextRound, StateDir } from "./state.ts";
+import { defaultStateDir, nextRound, StateDir } from "./state.ts";
 import { VERSION } from "./version.ts";
 
 /** A problem the user can fix; the CLI prints these without a stack trace. */
@@ -17,7 +16,7 @@ export interface GenerateOptions {
   cwd: string;
   /** The PR number; defaults to the open PR of the current branch. */
   pr?: number;
-  /** Where rounds are kept; defaults to .onion-review/ in the repository. */
+  /** Where rounds are kept; defaults to onion-review's own storage (see `defaultStateDir`). */
   stateDir?: string;
   /** Generate even if the checkout isn't at the PR's head commit. */
   force?: boolean;
@@ -102,7 +101,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   progress("Reading CI checks…");
   const evidence = await github.checks(pr.owner, pr.repo, pr.headSha);
 
-  const state = new StateDir(options.stateDir ?? join(root, ".onion-review"));
+  const state = new StateDir(options.stateDir ?? defaultStateDir());
   const previous = await state.latest(pr);
   const analyzer = options.analyzer ?? basicAnalyzer;
   progress(`Analysing ${files.length} file(s) (${analyzer.name})…`);

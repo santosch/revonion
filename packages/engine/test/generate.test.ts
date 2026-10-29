@@ -59,7 +59,13 @@ describe("generate", () => {
   afterEach(() => repo.remove());
 
   const run = (options: Partial<Parameters<typeof generate>[0]> = {}) =>
-    generate({ cwd: repo.dir, github: fakeGitHub(() => pr), now: new Date("2026-10-21T08:00:00Z"), ...options });
+    generate({
+      cwd: repo.dir,
+      github: fakeGitHub(() => pr),
+      stateDir: join(repo.dir, ".onion-review"),
+      now: new Date("2026-10-21T08:00:00Z"),
+      ...options,
+    });
 
   it("diffs from where the branch left its base, even after the base moved on", async () => {
     const branched = pr.baseSha;
@@ -141,5 +147,17 @@ describe("generate", () => {
     repo.write({ "src/api/router.ts": "// work in progress\n" });
     const { warnings } = await run();
     expect(warnings).toEqual([expect.stringMatching(/1 file\(s\) have uncommitted changes/)]);
+  });
+});
+
+describe("where onion-review keeps its data", () => {
+  it("follows ONION_REVIEW_HOME, else the platform's place for app data", async () => {
+    const { onionReviewHome } = await import("../src/state.ts");
+    expect(onionReviewHome({ ONION_REVIEW_HOME: "/data/or" }, "linux")).toBe("/data/or");
+    expect(onionReviewHome({ XDG_DATA_HOME: "/xdg" }, "linux")).toBe("/xdg/onion-review");
+    expect(onionReviewHome({}, "darwin")).toMatch(/Library\/Application Support\/onion-review$/);
+    expect(onionReviewHome({ APPDATA: "C:/Users/a/AppData/Roaming" }, "win32")).toBe(
+      join("C:/Users/a/AppData/Roaming", "onion-review")
+    );
   });
 });

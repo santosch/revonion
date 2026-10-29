@@ -81,12 +81,18 @@ importers:
 
   packages/cli:
     dependencies:
+      '@onion-review/app':
+        specifier: workspace:*
+        version: link:../app
       '@onion-review/engine':
         specifier: workspace:*
         version: link:../engine
       '@onion-review/schema':
         specifier: workspace:*
         version: link:../schema
+      '@onion-review/service':
+        specifier: workspace:*
+        version: link:../service
       '@onion-review/viewer':
         specifier: workspace:*
         version: link:../viewer
@@ -115,6 +121,22 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/service:
+    dependencies:
+      '@octokit/graphql':
+        specifier: ^9.0.5
+        version: 9.0.5
+      '@onion-review/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@onion-review/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      '@onion-review/ui':
+        specifier: workspace:*
+        version: link:../ui
 
   packages/ui:
     dependencies:

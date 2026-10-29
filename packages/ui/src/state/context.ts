@@ -3,6 +3,10 @@ import { createContext, use } from "react";
 import type { Step } from "../model/path";
 import type { DiffMode } from "../model/preferences";
 import type { ReviewModel } from "../model/review-model";
+import type { SeenState } from "../model/viewed";
+
+/** Syncing viewed files with GitHub: not offered by the host, working, or failing (and why). */
+export type SyncStatus = { state: "off" } | { state: "ok" } | { state: "failed"; error: string };
 
 /** Where the reviewer is: a step of the path, and which way the last move went. */
 export interface Position {
@@ -30,6 +34,9 @@ export interface ReviewContextValue {
 
   answer: (questionId: string, patch: { optionId?: string | undefined; comment?: string | undefined }) => void;
   visit: (groupId: string, state: "skimmed" | "reviewed" | null) => void;
+  /** Whether a group counts as seen, and how: marked here, or all its files viewed on GitHub. */
+  seen: (groupId: string) => SeenState | undefined;
+  sync: SyncStatus;
   setLayer: (layer: LayerId, state: "done" | "stopped" | null, note?: string) => void;
 
   diffMode: DiffMode;

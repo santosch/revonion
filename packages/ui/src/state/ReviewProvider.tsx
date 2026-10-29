@@ -1,5 +1,5 @@
 import type { LayerId, ReviewAnswers, ReviewBundle } from "@onion-review/schema";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   answersMatchBundle,
   emptyAnswers,
@@ -26,8 +26,9 @@ import { newCommentId } from "../model/line-comments";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
 import { answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model/stores";
+import { seenState, viewedChanges, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
-import { ReviewContext, type Position, type ReviewContextValue } from "./context";
+import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus } from "./context";
 import { useShortcuts } from "./useShortcuts";
 
 const LAYER_ORDER: (LayerId | "summary")[] = ["big-picture", "architecture", "details", "summary"];
@@ -35,6 +36,8 @@ const LAYER_ORDER: (LayerId | "summary")[] = ["big-picture", "architecture", "de
 export interface ReviewProviderProps {
   bundle: ReviewBundle;
   answerStore?: AnswerStore | undefined;
+  /** Viewed files on GitHub, if the host can reach them. */
+  viewedSync?: ViewedSync | undefined;
   /** Shortcuts on the whole page, or only while focus is inside the review. */
   shortcuts: "global" | "within";
   /** The element shortcuts and focus actions are scoped to. */
@@ -43,7 +46,10 @@ export interface ReviewProviderProps {
 }
 
 /** Holds a review's state (answers, position, preferences) and the actions on it. */
-export function ReviewProvider({ bundle, answerStore, shortcuts, root, children }: ReviewProviderProps) {
+/** How often viewed files are read from GitHub while the review is open (and on returning to it). */
+const VIEWED_REFRESH_MS = 60_000;
+
+export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, root, children }: ReviewProviderProps) {
   const model = useMemo(() => buildModel(bundle), [bundle]);
   const path = useMemo(() => buildPath(model), [model]);
   const store = useMemo(() => answerStore ?? memoryAnswerStore(), [answerStore]);
@@ -96,6 +102,33 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
       .catch((error: unknown) => console.error("onion-review: couldn't save the answers", error));
   }, [store, answers]);
 
+  // Viewed files on GitHub: read when the review opens, when it's looked at again, and every minute.
+  const [viewedOnGitHub, setViewedOnGitHub] = useState<ReadonlySet<string>>(() => new Set());
+  const [sync, setSync] = useState<SyncStatus>(viewedSync ? { state: "ok" } : { state: "off" });
+  const failed = (error: unknown) => setSync({ state: "failed", error: (error as Error).message });
+  const loadViewed = () => {
+    viewedSync?.load().then((paths) => {
+      setViewedOnGitHub(new Set(paths));
+      setSync({ state: "ok" });
+    }, failed);
+  };
+  const refreshViewed = useEffectEvent(loadViewed);
+  useEffect(() => {
+    if (!viewedSync) return;
+    refreshViewed();
+    const onReturn = () => {
+      if (document.visibilityState === "visible") refreshViewed();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    const timer = setInterval(refreshViewed, VIEWED_REFRESH_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+      clearInterval(timer);
+    };
+  }, [viewedSync]);
+
   const step = path[Math.min(position.index, path.length - 1)]!;
 
   useEffect(() => {
@@ -146,7 +179,35 @@ export function ReviewProvider({ bundle, answerStore, shortcuts, root, children 
     goToLayer,
 
     answer: (questionId, patch) => update((a) => setAnswer(a, questionId, patch, new Date())),
-    visit: (groupId, state) => update((a) => visitGroup(a, groupId, state, new Date())),
+    visit: (groupId, state) => {
+      const next = visitGroup(answers, groupId, state, new Date());
+      update((a) => visitGroup(a, groupId, state, new Date()));
+      const group = model.groupById.get(groupId);
+      if (!viewedSync || !group) return;
+      // GitHub follows right away; shown at once, and read back from GitHub if it didn't take.
+      const { viewed, unviewed } = viewedChanges(model, next, group);
+      setViewedOnGitHub((current) => {
+        const updated = new Set(current);
+        for (const file of viewed) updated.add(file);
+        for (const file of unviewed) updated.delete(file);
+        return updated;
+      });
+      Promise.all([
+        viewed.length > 0 ? viewedSync.mark(viewed, true) : undefined,
+        unviewed.length > 0 ? viewedSync.mark(unviewed, false) : undefined,
+      ]).then(
+        () => setSync({ state: "ok" }),
+        (error: unknown) => {
+          failed(error);
+          loadViewed();
+        }
+      );
+    },
+    seen: (groupId) => {
+      const group = model.groupById.get(groupId);
+      return group ? seenState(model, answers, viewedOnGitHub, group) : undefined;
+    },
+    sync,
     setLayer: (layer, state, note) => update((a) => setLayerStatus(a, layer, state, new Date(), note)),
 
     diffMode,

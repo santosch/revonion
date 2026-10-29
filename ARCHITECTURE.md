@@ -95,18 +95,18 @@ Rules for questions:
 |---|---|---|
 | `@onion-review/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@onion-review/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
-| `@onion-review/service` (planned) | What every front end needs around the engine: generate a PR's review (on this machine or in GitHub Actions), keep reviews and answers per PR, sync viewed files with GitHub, submit the review | its own cache |
-| `onion-review` (cli) | `generate` (with `--ai`), `html`; planned: `post`, `serve`. JSON on stdout for integrations | `generate` in a checkout |
+| `@onion-review/service` | What every front end needs around the engine: reviews and answers per PR in onion-review's storage, viewed files on GitHub, the local server for the app. Planned: generate a PR's review (on this machine or in GitHub Actions), submit the review | its own cache (planned) |
+| `onion-review` (cli) | `generate` (with `--ai`), `serve`, `html`; planned: `post`. JSON on stdout for integrations | `generate` in a checkout |
 | `@onion-review/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@onion-review/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
-| `@onion-review/app` | Standalone app: opens a bundle and runs the review in the browser. Planned: `onion-review serve` (a local server on the service) to pick a PR, generate, sync viewed files and submit | no |
+| `@onion-review/app` | Standalone app in the browser. On `onion-review serve`: lists the reviews on this machine, keeps answers there and syncs viewed files with GitHub; elsewhere it opens a bundle file. Planned: generate and submit from the app | no |
 
 ### Design rules
 
 1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
 2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs (plus the reviewer's comments on lines of code). The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
 3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@onion-review/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
-4. **Front ends share one service** (planned: `@onion-review/service`). The CLI, the standalone app and the weltmaschine plugin use the same functions for generating, answers, viewed sync and submitting; the CLI's JSON output stays for scripts and CI.
+4. **Front ends share one service** (`@onion-review/service`). The CLI, the standalone app and the weltmaschine plugin use the same functions for generating, answers, viewed sync and submitting; the CLI's JSON output stays for scripts and CI.
 
 ### UI package must embed cleanly
 
@@ -155,19 +155,23 @@ PR #123
 
 ### State
 
-- Local state dir, default `.onion-review/` in the repo (gitignored), configurable via `--state-dir` (hosts like weltmaschine keep it in their own data dir, since their checkouts are shared).
-- Contents: bundles per round (planned: analysis cache, answers).
+- onion-review's own storage, outside any repository: `ONION_REVIEW_HOME`, else `~/.local/share/onion-review/` (`XDG_DATA_HOME`; Application Support on macOS, `%APPDATA%` on Windows); `reviews/` holds each PR's rounds. `--state-dir` points elsewhere.
+- Contents: the bundle of each round and the reviewer's answers next to it (`round-N.json`, `round-N.answers.json`); answers that can't be read are kept aside, never overwritten. Planned: the analysis cache.
 - GitHub review threads are the shared truth across people and machines.
 
 ## 6. Integrations
 
 ### Front ends on one service
 
-> Status: planned. Today the CLI generates inside a checkout, and the app opens bundles.
+> Status: the service keeps reviews and answers and syncs viewed files, behind `onion-review serve` and the app. Generating from the app, submitting and the weltmaschine plugin are planned; the CLI generates inside a checkout.
 
 The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@onion-review/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
 
-### Where the analysis runs
+### The local server
+
+`onion-review serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, and its viewed files on GitHub. Other websites can't use it: requests must be addressed to this server by name (no DNS rebinding), and changes need an `x-onion-review` header that a cross-site request can't send unasked. Without a GitHub token, reviews still open; the app shows that viewed files aren't synced, and why.
+
+### Where the analysis runs (planned)
 
 Every front end that uses the service can choose:
 
@@ -184,8 +188,8 @@ The service keeps rounds and answers per PR in its own storage (not in a reposit
 
 Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
-- **Viewed files, both ways, on the fly:** marking a group reviewed or skimmed marks its files viewed on GitHub right away (GraphQL `markFileAsViewed` / `unmarkFileAsViewed`); a file split across groups once all of them are done. The app reads `viewerViewedState` while open, so files ticked on GitHub or in weltmaschine count as seen. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
-- **Submit:** the review goes out as one GitHub review with inline comments, after a preview, as Comment, Request changes or Approve (Approve only when nothing asks for a change). Posted answers and comments are marked (`postedUrl`) so later rounds don't send them twice.
+- **Viewed files, both ways, on the fly:** marking a group reviewed or skimmed marks its files viewed on GitHub right away (GraphQL `markFileAsViewed` / `unmarkFileAsViewed`); a file split across groups once all of them are done; unmarking a group un-views its files. The app reads `viewerViewedState` when a review opens, when it's looked at again and every minute, so files ticked on GitHub or in weltmaschine count their groups as seen. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
+- **Submit** (planned): the review goes out as one GitHub review with inline comments, after a preview, as Comment, Request changes or Approve (Approve only when nothing asks for a change). Posted answers and comments are marked (`postedUrl`) so later rounds don't send them twice.
 
 ### CI
 

@@ -2,6 +2,7 @@ import type { ReviewBundle } from "@onion-review/schema";
 import { MotionConfig } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import type { AnswerStore } from "./model/stores";
+import type { ViewedSync } from "./model/viewed";
 import { ReviewLayout } from "./shell/ReviewLayout";
 import { ReviewProvider } from "./state/ReviewProvider";
 import { cx } from "./util";
@@ -11,6 +12,11 @@ export interface OnionReviewProps {
   bundle: ReviewBundle;
   /** Where answers are loaded from and saved to. Defaults to memory only. */
   answerStore?: AnswerStore;
+  /**
+   * Viewed files on GitHub, if the host can reach them: marking groups marks their files viewed,
+   * and files viewed on GitHub count their groups as seen.
+   */
+  viewedSync?: ViewedSync;
   /** "system" follows the OS. */
   theme?: "light" | "dark" | "system";
   /**
@@ -30,6 +36,7 @@ export interface OnionReviewProps {
 export function OnionReview({
   bundle,
   answerStore,
+  viewedSync,
   theme = "system",
   shortcuts = "global",
   actions,
@@ -39,7 +46,13 @@ export function OnionReview({
   return (
     <div ref={root} data-theme={theme} className={cx("or-root or:h-full or:w-full", className)}>
       <MotionConfig reducedMotion="user">
-        <ReviewProvider bundle={bundle} answerStore={answerStore} shortcuts={shortcuts} root={root}>
+        <ReviewProvider
+          bundle={bundle}
+          answerStore={answerStore}
+          viewedSync={viewedSync}
+          shortcuts={shortcuts}
+          root={root}
+        >
           <ReviewLayout actions={actions} />
         </ReviewProvider>
       </MotionConfig>

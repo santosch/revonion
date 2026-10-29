@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { findReferenceProblems, type Evidence, type PullRequest } from "@onion-review/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aiAnalyzer, type Pass } from "../src/ai/ai-analyzer.ts";
@@ -164,6 +165,7 @@ describe("the AI analyzer", () => {
     generate({
       cwd: repo.dir,
       github,
+      stateDir: join(repo.dir, ".onion-review"),
       analyzer: aiAnalyzer({ runtime, model: "test-model", ...(maxCostUsd ? { maxCostUsd } : {}) }),
     });
 

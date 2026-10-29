@@ -2,16 +2,27 @@ import { answersStorageKey, localStorageAnswerStore, OnionReview, ReviewSkeleton
 import { FolderOpen } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
+import {
+  listReviews,
+  loadReview,
+  parsePrParam,
+  prParam,
+  serverAnswerStore,
+  serverViewedSync,
+  type ReviewSummary,
+} from "./service";
 import { StartScreen } from "./StartScreen";
 import { loadTheme, saveTheme, type Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
-/** Reads ?demo or ?bundle=<url> so a review can be linked to. */
-function initialRequest(): { kind: "demo" } | { kind: "url"; url: string } | null {
+/** Reads ?demo, ?bundle=<url> or ?review=<owner/repo/number> so a review can be linked to. */
+function initialRequest() {
   const params = new URLSearchParams(window.location.search);
-  if (params.has("demo")) return { kind: "demo" };
+  if (params.has("demo")) return loadDemo;
   const url = params.get("bundle");
-  return url ? { kind: "url", url } : null;
+  if (url) return () => loadUrl(url);
+  const pr = parsePrParam(params.get("review") ?? "");
+  return pr ? () => loadReview(pr) : null;
 }
 
 function setQuery(query: string) {
@@ -22,12 +33,14 @@ export function App() {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
+  // The reviews on this machine when the app runs on `onion-review serve`; null on a static host.
+  const [reviews, setReviews] = useState<ReviewSummary[] | null>(null);
 
   useEffect(() => {
     const request = initialRequest();
     if (!request) return;
     let cancelled = false;
-    void (request.kind === "demo" ? loadDemo() : loadUrl(request.url)).then((loaded) => {
+    void request().then((loaded) => {
       if (cancelled) return;
       setResult(loaded);
       setLoading(false);
@@ -38,11 +51,40 @@ export function App() {
   }, []);
 
   const bundle = result?.ok ? result.bundle : null;
-  const store = useMemo(() => (bundle ? localStorageAnswerStore(answersStorageKey(bundle)) : null), [bundle]);
+  const fromServer = result?.ok === true && result.source === "service";
+
+  // The list is read again whenever the start screen shows, so new rounds appear.
+  useEffect(() => {
+    if (bundle) return;
+    let cancelled = false;
+    void listReviews().then((list) => {
+      if (!cancelled) setReviews(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bundle]);
+
+  // Reviews from the server keep their answers there and sync viewed files with GitHub; others
+  // keep answers in this browser.
+  const store = useMemo(
+    () =>
+      bundle
+        ? fromServer
+          ? serverAnswerStore(bundle.pr, bundle.round.number)
+          : localStorageAnswerStore(answersStorageKey(bundle))
+        : null,
+    [bundle, fromServer]
+  );
+  const viewedSync = useMemo(
+    () => (bundle && fromServer ? serverViewedSync(bundle.pr) : undefined),
+    [bundle, fromServer]
+  );
 
   const open = (loaded: LoadResult) => {
     setResult(loaded);
-    if (loaded.ok && loaded.source === "demo") setQuery("?demo");
+    if (loaded.ok && loaded.source === "service") setQuery(`?review=${prParam(loaded.bundle.pr)}`);
+    else if (loaded.ok && loaded.source === "demo") setQuery("?demo");
     else if (loaded.ok && /^https?:/.test(loaded.source)) setQuery(`?bundle=${encodeURIComponent(loaded.source)}`);
     else setQuery("");
   };
@@ -60,6 +102,7 @@ export function App() {
         key={`${answersStorageKey(bundle)}@${bundle.pr.headSha}`}
         bundle={bundle}
         answerStore={store}
+        {...(viewedSync ? { viewedSync } : {})}
         theme={theme}
         actions={
           <>
@@ -87,6 +130,7 @@ export function App() {
       theme={theme}
       onThemeChange={changeTheme}
       error={result && !result.ok ? result.error : null}
+      reviews={reviews}
       onLoaded={open}
     />
   );

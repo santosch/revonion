@@ -1,7 +1,19 @@
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@onion-review/engine";
+import {
+  aiAnalyzer,
+  claudeCodeRuntime,
+  DEFAULT_MODEL,
+  defaultStateDir,
+  generate,
+  GenerateError,
+  resolveToken,
+  VERSION,
+} from "@onion-review/engine";
+import { createReviewServer, githubViewedFiles, Reviews } from "@onion-review/service";
 import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { renderReviewHtml } from "@onion-review/viewer";
 
@@ -15,13 +27,14 @@ const HELP = `onion-review ${VERSION}: review large pull requests from the outsi
 
 Usage:
   onion-review generate [options]      Review the PR of the checked-out branch
+  onion-review serve [options]         Open your reviews in the browser
   onion-review html <bundle.json>      Turn a review bundle into a single HTML file
 
 generate options:
   --pr <number>        The PR to review (default: the open PR of the current branch)
   --json               Print the bundle as JSON on stdout (progress goes to stderr)
   --html <file>        Also write the review as a single HTML file
-  --state-dir <dir>    Where rounds are kept (default: .onion-review/ in the repository)
+  --state-dir <dir>    Where rounds are kept (default: onion-review's storage, see below)
   --force              Review even if the checkout isn't at the PR's head commit
 
   --ai                 Explain the PR and ask the questions that need a human, using your
@@ -33,8 +46,15 @@ generate options:
   --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed
                        lines, at least $2)
 
+serve options:
+  --port <number>      The port on localhost (default: 4420)
+  --state-dir <dir>    Where rounds are kept (default: onion-review's storage)
+
 html options:
   --out <file>         Where to write the HTML (default: next to the bundle)
+
+Reviews are kept in onion-review's storage: ONION_REVIEW_HOME, else ~/.local/share/onion-review
+(Application Support on macOS, %APPDATA% on Windows).
 
 Run inside the checked-out repository, on the PR's branch, with GITHUB_TOKEN set or
 the GitHub CLI signed in.
@@ -120,6 +140,48 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
   return 0;
 }
 
+/** The built app that `serve` hands to the browser. */
+function appDir(): string {
+  return join(dirname(fileURLToPath(import.meta.resolve("@onion-review/app/package.json"))), "dist");
+}
+
+async function runServe(args: string[], io: Io): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: { "port": { type: "string", default: "4420" }, "state-dir": { type: "string" } },
+    strict: true,
+  });
+  const port = Number(values.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new UsageError(`--port must be a port number, got "${values.port}"`);
+  const app = appDir();
+  if (!existsSync(join(app, "index.html"))) throw new GenerateError(`The app isn't built (${app}). Run: pnpm build`);
+  // Without a GitHub token the reviews still open; syncing viewed files says why it can't.
+  const viewed = await resolveToken().then(githubViewedFiles, (error: unknown) => error as Error);
+  const server = createReviewServer({
+    reviews: new Reviews(values["state-dir"] ?? defaultStateDir()),
+    viewed,
+    appDir: app,
+  });
+  await new Promise<void>((started, failed) => {
+    server.once("error", (error: NodeJS.ErrnoException) =>
+      failed(
+        error.code === "EADDRINUSE" ? new GenerateError(`Port ${port} is in use. Pick another with --port.`) : error
+      )
+    );
+    server.listen(port, "127.0.0.1", started);
+  });
+  const { port: actual } = server.address() as { port: number };
+  io.stderr(`onion-review is running at http://127.0.0.1:${actual} (Ctrl+C to stop)`);
+  if (viewed instanceof Error) io.stderr(`warning: viewed files won't sync with GitHub: ${viewed.message}`);
+  await new Promise<void>((stopped) => {
+    const stop = () => server.close(() => stopped());
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  });
+  return 0;
+}
+
 async function runHtml(args: string[], io: Io): Promise<number> {
   const { values, positionals } = parseArgs({
     args,
@@ -150,6 +212,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
     switch (command) {
       case "generate":
         return await runGenerate(args, io);
+      case "serve":
+        return await runServe(args, io);
       case "html":
         return await runHtml(args, io);
       case "--version":
