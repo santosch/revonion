@@ -1,5 +1,5 @@
-import { parseAnswers } from "@onion-review/schema";
-import type { ReviewAnswers, ReviewBundle } from "@onion-review/schema";
+import { parseAnswers } from "@revonion/schema";
+import type { ReviewAnswers, ReviewBundle } from "@revonion/schema";
 
 /**
  * Where a host keeps the reviewer's answers. The UI loads once on mount and saves after every
@@ -23,7 +23,7 @@ export function memoryAnswerStore(initial: ReviewAnswers | null = null): AnswerS
 /** A storage key unique per PR and round. */
 export function answersStorageKey(bundle: ReviewBundle): string {
   const { owner, repo, number } = bundle.pr;
-  return `onion-review:${owner}/${repo}#${number}:round-${bundle.round.number}`;
+  return `revonion:${owner}/${repo}#${number}:round-${bundle.round.number}`;
 }
 
 /**

@@ -13,9 +13,9 @@ import {
   defaultStateDir,
   GenerateError,
   octokitSource,
-  onionReviewHome,
+  revonionHome,
   resolveToken,
-} from "@onion-review/engine";
+} from "@revonion/engine";
 import {
   createReviewServer,
   Generations,
@@ -25,7 +25,7 @@ import {
   RepoCache,
   Reviews,
   TOKEN_ENV,
-} from "@onion-review/service";
+} from "@revonion/service";
 import { openWindow, thisHost } from "./app-window.ts";
 import type { Io } from "./cli.ts";
 import { install, thisCli } from "./install.ts";
@@ -40,7 +40,7 @@ import {
 } from "./server-record.ts";
 import { UsageError } from "./usage.ts";
 
-// The app's commands: `serve` runs the server, `open` (plain `onion-review`) starts one in the
+// The app's commands: `serve` runs the server, `open` (plain `revonion`) starts one in the
 // background if none runs and opens the app's window, `stop` stops it, `install` adds a menu entry.
 
 const DEFAULT_PORT = 4420;
@@ -49,7 +49,7 @@ const IDLE_MS = 30 * 60_000;
 
 /** The built app that `serve` hands to the browser. */
 function appDir(): string {
-  return join(dirname(fileURLToPath(import.meta.resolve("@onion-review/app/package.json"))), "dist");
+  return join(dirname(fileURLToPath(import.meta.resolve("@revonion/app/package.json"))), "dist");
 }
 
 function listen(server: Server, port: number): Promise<number> {
@@ -84,7 +84,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
       "port": { type: "string" },
       "state-dir": { type: "string" },
       "billing": { type: "string", default: "auto" },
-      // Started by `onion-review`: any free port when the default is taken, and stop when idle.
+      // Started by `revonion`: any free port when the default is taken, and stop when idle.
       "background": { type: "boolean", default: false },
     },
     strict: true,
@@ -102,7 +102,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
   // Another server owns the record (and the cache's checkouts): a second one only runs alongside.
   const other = await running();
   if (other && values.background) {
-    io.stderr(`onion-review is already running (process ${other.pid}).`);
+    io.stderr(`Revonion is already running (process ${other.pid}).`);
     return 0;
   }
   // Without a GitHub token the reviews still open; what needs GitHub says why it can't.
@@ -114,7 +114,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     process.env[TOKEN_ENV] = token;
     process.env.GIT_TERMINAL_PROMPT = "0";
   }
-  const cache = new RepoCache(join(onionReviewHome(), "cache"));
+  const cache = new RepoCache(join(revonionHome(), "cache"));
   const generations = withToken(
     (t) =>
       new Generations({
@@ -150,8 +150,8 @@ export async function runServe(args: string[], io: Io): Promise<number> {
   }
   const record: ServerRecord = { pid: process.pid, port: actual, key };
   if (!other) await writeRecord(record);
-  io.stderr(`onion-review is running. Open: ${keyLink(record)}`);
-  io.stderr(values.background ? "(It stops when idle, or with: onion-review stop)" : "(Ctrl+C to stop)");
+  io.stderr(`Revonion is running. Open: ${keyLink(record)}`);
+  io.stderr(values.background ? "(It stops when idle, or with: revonion stop)" : "(Ctrl+C to stop)");
   if (token instanceof Error) {
     io.stderr(
       `warning: without a GitHub token, viewed files don't sync and nothing can be generated: ${token.message}`
@@ -173,7 +173,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
       const busy = () => !(generations instanceof Error) && generations.list().some((g) => g.state === "running");
       setInterval(() => {
         if (performance.now() - lastRequest > IDLE_MS && !busy()) {
-          io.stderr("onion-review stops: the app hasn't been open for a while.");
+          io.stderr("Revonion stops: the app hasn't been open for a while.");
           stop();
         }
       }, 60_000).unref();
@@ -194,7 +194,7 @@ const LOG_LIMIT = 1_000_000;
 
 /** Starts `serve --background` detached, its output in a log, and waits until a server answers. */
 async function startInBackground(): Promise<ServerRecord> {
-  const logPath = join(onionReviewHome(), "server.log");
+  const logPath = join(revonionHome(), "server.log");
   await mkdir(dirname(logPath), { recursive: true });
   if (((await stat(logPath).catch(() => null))?.size ?? 0) > LOG_LIMIT) await rm(logPath, { force: true });
   // The log has the link with the key in it.
@@ -217,12 +217,12 @@ async function startInBackground(): Promise<ServerRecord> {
   const record = await running();
   if (record) return record;
   const output = (await readFile(logPath, "utf8").catch(() => "")).trim().split("\n").slice(-5).join("\n");
-  throw new GenerateError(`onion-review didn't start (its log: ${logPath}):\n${output}`);
+  throw new GenerateError(`Revonion didn't start (its log: ${logPath}):\n${output}`);
 }
 
 /** Only one launch starts a server at a time; another one waits for that server. */
 async function startOnce(): Promise<ServerRecord> {
-  const lock = join(onionReviewHome(), "starting.lock");
+  const lock = join(revonionHome(), "starting.lock");
   await mkdir(dirname(lock), { recursive: true });
   for (const deadline = Date.now() + 40_000; Date.now() < deadline;) {
     const handle = await open(lock, "wx").catch((error: NodeJS.ErrnoException) => {
@@ -244,7 +244,7 @@ async function startOnce(): Promise<ServerRecord> {
     if (age > 35_000) await rm(lock, { force: true });
     await delay(250);
   }
-  throw new GenerateError("onion-review didn't start: another launch is still starting it.");
+  throw new GenerateError("Revonion didn't start: another launch is still starting it.");
 }
 
 export async function runOpen(args: string[], io: Io): Promise<number> {
@@ -256,14 +256,14 @@ export async function runOpen(args: string[], io: Io): Promise<number> {
   });
   let record = await running();
   if (!record) {
-    io.stderr("Starting onion-review…");
+    io.stderr("Starting revonion…");
     record = await startOnce();
   }
   const link = await launchLink(record);
   const opened = await openWindow(link);
   io.stderr(
     opened
-      ? "onion-review is open. It stops when idle, or with: onion-review stop"
+      ? "Revonion is open. It stops when idle, or with: revonion stop"
       : `No browser could be started. Open (once, within a minute): ${link}`
   );
   if (values.wait) while (isAlive(record.pid)) await delay(5000);
@@ -273,14 +273,14 @@ export async function runOpen(args: string[], io: Io): Promise<number> {
 export async function runStop(io: Io): Promise<number> {
   const record = await running();
   if (!record) {
-    io.stderr("onion-review isn't running.");
+    io.stderr("Revonion isn't running.");
     return 0;
   }
   process.kill(record.pid, "SIGTERM");
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline && isAlive(record.pid)) await delay(100);
-  if (isAlive(record.pid)) throw new GenerateError(`onion-review (process ${record.pid}) didn't stop.`);
-  io.stderr("Stopped onion-review.");
+  if (isAlive(record.pid)) throw new GenerateError(`revonion (process ${record.pid}) didn't stop.`);
+  io.stderr("Stopped Revonion.");
   return 0;
 }
 
@@ -296,8 +296,8 @@ export async function runInstall(args: string[], io: Io): Promise<number> {
   );
   io.stderr(
     values.remove
-      ? `Removed onion-review from the app menu (${installed.paths.join(", ")}).`
-      : `Added onion-review to the app menu: ${installed.paths.join(", ")}\nIt runs onion-review as this shell does (run install again after moving onion-review or changing Node).`
+      ? `Removed Revonion from the app menu (${installed.paths.join(", ")}).`
+      : `Added Revonion to the app menu: ${installed.paths.join(", ")}\nIt runs revonion as this shell does (run install again after moving revonion or changing Node).`
   );
   return 0;
 }

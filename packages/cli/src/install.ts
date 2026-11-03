@@ -5,10 +5,10 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { Host } from "./app-window.ts";
 
-// `onion-review install`: an entry in the system's app menu that opens onion-review, the way the
-// running CLI was started (so a checkout of onion-review works as well as an installed one).
+// `revonion install`: an entry in the system's app menu that opens revonion, the way the
+// running CLI was started (so a checkout of revonion works as well as an installed one).
 
-const NAME = "onion-review";
+const NAME = "revonion";
 const DESCRIPTION = "Review large pull requests from the outside in";
 
 /** The command that starts this CLI, e.g. [node, --conditions=source, …/bin.ts]. */
@@ -107,13 +107,13 @@ export function hiddenRunner(command: string): string {
   return `CreateObject("WScript.Shell").Run "${command.replace(/"/g, '""')}", 0, False\r\n`;
 }
 
-/** The command the WSL shortcut runs: onion-review in the distribution, with no shell in between. */
+/** The command the WSL shortcut runs: revonion in the distribution, with no shell in between. */
 export function wslCommand(distro: string, argv: readonly string[]): string {
   return ["wsl.exe", "-d", distro, "--cd", "~", "--exec", ...argv, "open", "--wait"].map(winArg).join(" ");
 }
 
 /**
- * On WSL, a Windows Start menu shortcut that runs onion-review in the distribution, through a
+ * On WSL, a Windows Start menu shortcut that runs revonion in the distribution, through a
  * script that shows no window. It waits while the server runs: WSL stops a distribution's processes
  * once nothing Windows started in it runs any more.
  */
@@ -148,16 +148,16 @@ async function wsl({ host, argv, remove }: Options): Promise<Installed> {
 }
 
 /**
- * The command with this shell's PATH: a menu starts it with a bare one, which lacks what onion-review
+ * The command with this shell's PATH: a menu starts it with a bare one, which lacks what revonion
  * runs (claude, gh, git) when they live in ~/.local/bin or a node version manager. On WSL, the
  * Windows folders are left out (the shortcut's command line is limited in length).
  */
 export function withPath(argv: readonly string[], host: Host): string[] {
-  // Where onion-review keeps its things, if this shell says so.
-  const home = host.env.ONION_REVIEW_HOME ? [`ONION_REVIEW_HOME=${host.env.ONION_REVIEW_HOME}`] : [];
+  // Where revonion keeps its things, if this shell says so.
+  const home = host.env.REVONION_HOME ? [`REVONION_HOME=${host.env.REVONION_HOME}`] : [];
   const kept = (dir: string) =>
     dir !== "" &&
-    // What a package manager adds while it runs a script (as with `pnpm onion-review install`).
+    // What a package manager adds while it runs a script (as with `pnpm revonion install`).
     !dir.includes("/node_modules/.bin") &&
     !dir.includes("node-gyp-bin") &&
     !(host.wsl && dir.startsWith("/mnt/"));
@@ -165,7 +165,7 @@ export function withPath(argv: readonly string[], host: Host): string[] {
   return ["/usr/bin/env", `PATH=${[...dirs].join(":")}`, ...home, ...argv];
 }
 
-/** Adds onion-review to the app menu (or removes it again). */
+/** Adds revonion to the app menu (or removes it again). */
 export function install(options: Options): Promise<Installed> {
   const { host } = options;
   const withEnv = { ...options, argv: withPath(options.argv, host) };

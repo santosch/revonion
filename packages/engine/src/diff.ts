@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { FileChange, Hunk, OmittedFile } from "@onion-review/schema";
+import type { FileChange, Hunk, OmittedFile } from "@revonion/schema";
 import type { Git } from "./git.ts";
 import { roleFor } from "./classify.ts";
 

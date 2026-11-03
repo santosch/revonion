@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { Git } from "@onion-review/engine";
-import type { PrRef } from "@onion-review/schema";
+import { Git } from "@revonion/engine";
+import type { PrRef } from "@revonion/schema";
 
 // Checkouts for the analysis, without touching the user's own working copies: one slim clone per
 // repository (commits and trees; file contents come when needed), and for every run a temporary
@@ -13,7 +13,7 @@ import type { PrRef } from "@onion-review/schema";
 // environment (TOKEN_ENV), so the token is never written to disk or put on a command line.
 
 /** The environment variable the credential helper reads the GitHub token from. */
-export const TOKEN_ENV = "ONION_REVIEW_GITHUB_TOKEN";
+export const TOKEN_ENV = "REVONION_GITHUB_TOKEN";
 
 /** Answers only for https://github.com: a PR can't point git (or git-lfs) elsewhere to get it. */
 export const CREDENTIAL_HELPER = [
@@ -114,8 +114,8 @@ export class RepoCache {
         "--filter=blob:none",
         "--no-tags",
         "origin",
-        `+refs/pull/${pr.number}/head:refs/onion-review/pull/${pr.number}`,
-        `+refs/heads/${pr.baseRef}:refs/onion-review/base/${refPart(pr.baseRef)}`,
+        `+refs/pull/${pr.number}/head:refs/revonion/pull/${pr.number}`,
+        `+refs/heads/${pr.baseRef}:refs/revonion/base/${refPart(pr.baseRef)}`,
       ]);
       if (!(await repo.hasCommit(pr.headSha))) {
         throw new Error(`The PR's head ${pr.headSha.slice(0, 7)} isn't on GitHub's PR branch anymore; try again.`);

@@ -1,4 +1,4 @@
-import type { LineComment, Warning } from "@onion-review/schema";
+import type { LineComment, Warning } from "@revonion/schema";
 import { useEffect, useId, useState } from "react";
 import type { Side } from "../model/line-comments";
 import { useCodeComments } from "./comments";

@@ -7,14 +7,14 @@ import {
   type ReviewSummary,
   type Runner,
   type WritingStyle,
-} from "@onion-review/schema";
-import { readChoice, writePreference } from "@onion-review/ui";
+} from "@revonion/schema";
+import { readChoice, writePreference } from "@revonion/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboard } from "../dashboard";
 import { listGenerations, listPrs, listReviews, startGeneration } from "../local-server";
 
-const RUNNER_KEY = "onion-review:runner";
-const STYLE_KEY = "onion-review:style";
+const RUNNER_KEY = "revonion:runner";
+const STYLE_KEY = "revonion:style";
 /** How often running generations are asked about. */
 const POLL_MS = 2000;
 

@@ -1,7 +1,7 @@
 {
-  "name": "@onion-review/service",
+  "name": "@revonion/service",
   "version": "0.0.0",
-  "description": "What every onion-review front end needs: reviews and answers per PR, viewed files on GitHub, the local server",
+  "description": "What every revonion front end needs: reviews and answers per PR, viewed files on GitHub, the local server",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
@@ -24,11 +24,11 @@
   "dependencies": {
     "@octokit/graphql": "^9.0.5",
     "@octokit/rest": "^22.0.1",
-    "@onion-review/engine": "workspace:*",
-    "@onion-review/schema": "workspace:*",
+    "@revonion/engine": "workspace:*",
+    "@revonion/schema": "workspace:*",
     "fflate": "^0.8.3"
   },
   "devDependencies": {
-    "@onion-review/ui": "workspace:*"
+    "@revonion/ui": "workspace:*"
   }
 }

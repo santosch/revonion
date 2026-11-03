@@ -1,4 +1,4 @@
-import type { Group, OutlineEntry } from "@onion-review/schema";
+import type { Group, OutlineEntry } from "@revonion/schema";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { cx } from "../util";

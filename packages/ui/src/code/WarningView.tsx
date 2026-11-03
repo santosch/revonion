@@ -1,4 +1,4 @@
-import type { Warning } from "@onion-review/schema";
+import type { Warning } from "@revonion/schema";
 import { EyeOff, MessageSquare, TriangleAlert } from "lucide-react";
 import type { WarningState } from "../model/answers";
 import { Button } from "../primitives/Button";

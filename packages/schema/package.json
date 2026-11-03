@@ -1,7 +1,7 @@
 {
-  "name": "@onion-review/schema",
+  "name": "@revonion/schema",
   "version": "0.0.0",
-  "description": "The review bundle and answers contract of onion-review",
+  "description": "The review bundle and answers contract of revonion",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {

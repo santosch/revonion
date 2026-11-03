@@ -2,12 +2,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StateDir, type GitHubSource } from "@onion-review/engine";
-import { parseBundle, type Generation, type PullRequest, type ReviewBundle } from "@onion-review/schema";
-import { demoBundle } from "@onion-review/ui/demo";
+import { StateDir, type GitHubSource } from "@revonion/engine";
+import { parseBundle, type Generation, type PullRequest, type ReviewBundle } from "@revonion/schema";
+import { demoBundle } from "@revonion/ui/demo";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TestRepo } from "@onion-review/engine/testing";
+import { TestRepo } from "@revonion/engine/testing";
 import { ARTIFACT_NAME, generateInActions, octokitActions, type ActionsApi } from "../src/actions.ts";
 import { Generations, GenerationBusy } from "../src/generations.ts";
 import { CREDENTIAL_HELPER, RepoCache, TOKEN_ENV } from "../src/repo-cache.ts";
@@ -57,7 +57,7 @@ describe("generating on this machine", () => {
   let dir: string;
   let source: ReturnType<typeof upstream>;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "onion-review-generate-"));
+    dir = mkdtempSync(join(tmpdir(), "revonion-generate-"));
     source = upstream();
   });
   afterEach(() => {
@@ -149,7 +149,7 @@ describe("the cache's credential helper", () => {
 describe("generating in GitHub Actions", () => {
   let dir: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "onion-review-actions-"));
+    dir = mkdtempSync(join(tmpdir(), "revonion-actions-"));
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -206,16 +206,16 @@ describe("generating in GitHub Actions", () => {
       // As GitHub lists runs: `name` is the workflow's, the run-name is the `display_title`.
       {
         id: 7,
-        name: "onion-review",
-        display_title: "onion-review #482 (other)",
+        name: "revonion",
+        display_title: "revonion #482 (other)",
         html_url: "u7",
         status: "completed",
         conclusion: "success",
       },
       {
         id: 8,
-        name: "onion-review",
-        display_title: "onion-review #482 (req-1)",
+        name: "revonion",
+        display_title: "revonion #482 (req-1)",
         html_url: "u8",
         status: "queued",
         conclusion: null,
@@ -234,7 +234,7 @@ describe("generating in GitHub Actions", () => {
       status: "queued",
       conclusion: null,
     });
-    expect(asked[0]).toContain("/repos/acme/shop/actions/workflows/onion-review.yml/runs");
+    expect(asked[0]).toContain("/repos/acme/shop/actions/workflows/revonion.yml/runs");
     expect(await api.findRun("acme", "shop", "req-2", new Date())).toBeNull();
   });
 
@@ -251,7 +251,7 @@ describe("generating in GitHub Actions", () => {
         throw Object.assign(new Error("Not Found"), { status: 404 });
       },
     };
-    await expect(generateInActions(missing, demo().pr, options)).rejects.toThrow("has no onion-review.yml workflow");
+    await expect(generateInActions(missing, demo().pr, options)).rejects.toThrow("has no revonion.yml workflow");
     expect(existsSync(join(dir, "reviews"))).toBe(false);
   });
 });

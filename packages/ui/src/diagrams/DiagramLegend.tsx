@@ -1,4 +1,4 @@
-import type { DiagramNode } from "@onion-review/schema";
+import type { DiagramNode } from "@revonion/schema";
 
 /** Explains the outline colours of the nodes. */
 export function DiagramLegend({ nodes }: { nodes: DiagramNode[] }) {

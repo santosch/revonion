@@ -1,4 +1,4 @@
-import type { DiagramNode } from "@onion-review/schema";
+import type { DiagramNode } from "@revonion/schema";
 import type { KeyboardEvent, ReactNode } from "react";
 import { cx } from "../util";
 

@@ -4,8 +4,8 @@ import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseBundle, SCHEMA_VERSION, type PrRef, type ReviewAnswers, type ReviewBundle } from "@onion-review/schema";
-import { demoBundle } from "@onion-review/ui/demo";
+import { parseBundle, SCHEMA_VERSION, type PrRef, type ReviewAnswers, type ReviewBundle } from "@revonion/schema";
+import { demoBundle } from "@revonion/ui/demo";
 import { GraphqlResponseError } from "@octokit/graphql";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Generations } from "../src/generations.ts";
@@ -44,7 +44,7 @@ describe("reviews kept on this machine", () => {
   let dir: string;
   let reviews: Reviews;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "onion-review-reviews-"));
+    dir = mkdtempSync(join(tmpdir(), "revonion-reviews-"));
     reviews = new Reviews(dir);
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -158,7 +158,7 @@ describe("marking files viewed on GitHub", () => {
 });
 
 describe("the local server", () => {
-  const dir = mkdtempSync(join(tmpdir(), "onion-review-server-"));
+  const dir = mkdtempSync(join(tmpdir(), "revonion-server-"));
   const appDir = join(dir, "app");
   const secret = join(dir, "secret.txt");
   const key = "launch-key-123";
@@ -186,7 +186,7 @@ describe("the local server", () => {
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     const port = (server.address() as AddressInfo).port;
     base = `http://127.0.0.1:${port}`;
-    cookie = `onion-review-key-${port}=${key}`;
+    cookie = `revonion-key-${port}=${key}`;
   });
   afterAll(() => {
     server.close();
@@ -197,7 +197,7 @@ describe("the local server", () => {
   const change = (path: string, body: unknown) =>
     fetch(`${base}${path}`, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-onion-review": "1", cookie },
+      headers: { "content-type": "application/json", "x-revonion": "1", cookie },
       body: JSON.stringify(body),
     });
   /** A raw request: fetch won't send another Host, a page whose name was rebound to 127.0.0.1 would. */
@@ -214,22 +214,21 @@ describe("the local server", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/?review=acme%2Fshop%2F482");
     expect(response.headers.get("set-cookie")).toMatch(
-      /^onion-review-key-\d+=launch-key-123; Path=\/; HttpOnly; SameSite=Strict$/
+      /^revonion-key-\d+=launch-key-123; Path=\/; HttpOnly; SameSite=Strict$/
     );
     expect((await fetch(`${base}/?key=wrong`, { redirect: "manual" })).status).toBe(403);
   });
 
   it("opens a browser with a one-time code instead of the key", async () => {
-    const mint = () =>
-      fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-onion-review": "1", cookie } });
-    expect(
-      (await fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-onion-review": "1" } })).status
-    ).toBe(401);
+    const mint = () => fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-revonion": "1", cookie } });
+    expect((await fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-revonion": "1" } })).status).toBe(
+      401
+    );
     const { code } = (await (await mint()).json()) as { code: string };
     const first = await fetch(`${base}/?code=${code}`, { redirect: "manual" });
     expect(first.status).toBe(303);
     expect(first.headers.get("location")).toBe("/");
-    expect(first.headers.get("set-cookie")).toMatch(/^onion-review-key-\d+=launch-key-123;/);
+    expect(first.headers.get("set-cookie")).toMatch(/^revonion-key-\d+=launch-key-123;/);
     expect((await fetch(`${base}/?code=${code}`, { redirect: "manual" })).status).toBe(403);
     expect((await get("/api/ping")).status).toBe(200);
   });
@@ -321,11 +320,11 @@ describe("the local server", () => {
     await new Promise<void>((done) => withGenerations.listen(0, "127.0.0.1", done));
     const port = (withGenerations.address() as AddressInfo).port;
     const at = `http://127.0.0.1:${port}`;
-    const auth = { cookie: `onion-review-key-${port}=${key}` };
+    const auth = { cookie: `revonion-key-${port}=${key}` };
     const post = (body: unknown) =>
       fetch(`${at}/api/generations`, {
         method: "POST",
-        headers: { ...auth, "content-type": "application/json", "x-onion-review": "1" },
+        headers: { ...auth, "content-type": "application/json", "x-revonion": "1" },
         body: JSON.stringify(body),
       });
     try {
@@ -363,7 +362,7 @@ describe("the local server", () => {
     await new Promise<void>((done) => offline.listen(0, "127.0.0.1", done));
     const port = (offline.address() as AddressInfo).port;
     const response = await fetch(`http://127.0.0.1:${port}/api/reviews/acme/shop/482/viewed`, {
-      headers: { cookie: `onion-review-key-${port}=${key}` },
+      headers: { cookie: `revonion-key-${port}=${key}` },
     });
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "No GitHub token." });

@@ -1,4 +1,4 @@
-import type { PrRef, ReviewSummary, Runner } from "@onion-review/schema";
+import type { PrRef, ReviewSummary, Runner } from "@revonion/schema";
 import { RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import type { DashboardRow } from "../dashboard";
@@ -103,7 +103,7 @@ interface Props extends ThemeProps {
   onLoaded: (result: LoadResult) => void;
 }
 
-/** The app on `onion-review serve`: your PRs, their reviews, and generating new ones. */
+/** The app on `revonion serve`: your PRs, their reviews, and generating new ones. */
 export function Dashboard({ reviews, error, onLoaded, ...theme }: Props) {
   const { dashboard, prsLoaded, errors, clearStartError, runner, setRunner, style, setStyle, generate, refresh } =
     useDashboard(reviews);

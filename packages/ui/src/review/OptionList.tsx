@@ -1,4 +1,4 @@
-import type { Question } from "@onion-review/schema";
+import type { Question } from "@revonion/schema";
 import { Check } from "lucide-react";
 import { Kbd } from "../primitives/Kbd";
 import { cx } from "../util";

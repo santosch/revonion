@@ -1,5 +1,5 @@
 /*
- * onion-review UI styles. Design: "Calm focus", see docs/design.md.
+ * revonion UI styles. Design: "Calm focus", see docs/design.md.
  *
  * Embeddable by design: every utility is prefixed (`or:`), there is no global preflight, and
  * nothing styles html, body or `*` outside `.or-root`. Hosts theme the UI by overriding the

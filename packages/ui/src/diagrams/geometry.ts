@@ -1,5 +1,5 @@
 import { Graph, layout } from "@dagrejs/dagre";
-import type { Visual } from "@onion-review/schema";
+import type { Visual } from "@revonion/schema";
 
 // Layout for the diagrams the UI draws itself. Text widths are estimated (no DOM measuring), which
 // is good enough for short labels.

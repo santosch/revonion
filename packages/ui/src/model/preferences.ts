@@ -29,7 +29,7 @@ export function readChoice<T extends string>(key: string, options: readonly T[],
 
 export type DiffMode = "split" | "unified";
 
-const DIFF_MODE_KEY = "onion-review:diff-mode";
+const DIFF_MODE_KEY = "revonion:diff-mode";
 
 /** Side by side unless the viewer chose otherwise. */
 export function loadDiffMode(): DiffMode {

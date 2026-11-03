@@ -8,7 +8,7 @@ import type {
   Question,
   ReviewBundle,
   Warning,
-} from "@onion-review/schema";
+} from "@revonion/schema";
 
 export const LAYERS: readonly LayerId[] = ["big-picture", "architecture", "details"];
 

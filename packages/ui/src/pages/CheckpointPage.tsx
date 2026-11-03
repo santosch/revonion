@@ -1,4 +1,4 @@
-import type { LayerId } from "@onion-review/schema";
+import type { LayerId } from "@revonion/schema";
 import { ArrowRight, OctagonX, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { findAnswer, isAnswered, layerStatus } from "../model/answers";

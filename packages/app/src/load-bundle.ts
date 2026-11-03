@@ -1,4 +1,4 @@
-import { parseBundle, type ReviewBundle } from "@onion-review/schema";
+import { parseBundle, type ReviewBundle } from "@revonion/schema";
 
 /** Where a review came from: it decides where answers go (the server, or this browser). */
 export type LoadKind = "file" | "url" | "demo" | "service";
@@ -35,7 +35,7 @@ export async function loadUrl(url: string): Promise<LoadResult> {
 }
 
 export async function loadDemo(): Promise<LoadResult> {
-  const { demoBundle } = await import("@onion-review/ui/demo");
+  const { demoBundle } = await import("@revonion/ui/demo");
   const parsed = parseBundle(demoBundle);
   return parsed.ok
     ? { ok: true, bundle: parsed.value, kind: "demo", source: "demo" }

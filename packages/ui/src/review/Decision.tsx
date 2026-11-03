@@ -1,4 +1,4 @@
-import type { Question } from "@onion-review/schema";
+import type { Question } from "@revonion/schema";
 import { History } from "lucide-react";
 import { SnippetBlock } from "../code/SnippetBlock";
 import { findAnswer } from "../model/answers";

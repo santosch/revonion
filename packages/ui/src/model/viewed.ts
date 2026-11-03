@@ -1,10 +1,10 @@
-import type { Group, ReviewAnswers } from "@onion-review/schema";
+import type { Group, ReviewAnswers } from "@revonion/schema";
 import { groupVisit } from "./answers";
 import { groupFiles, type ReviewModel } from "./review-model";
 
 // Viewed files on GitHub and groups here describe the same progress in two shapes: GitHub ticks
-// files, onion-review marks groups. GitHub is the source of truth for files: a file gets ticked
-// there once every group with changes in it is done here, and onion-review never unticks anything.
+// files, revonion marks groups. GitHub is the source of truth for files: a file gets ticked
+// there once every group with changes in it is done here, and revonion never unticks anything.
 // A group counts as seen when it was marked here, or when all its files are viewed on GitHub.
 
 /** How the host reads and writes viewed files on GitHub, for the commit the review covered. */

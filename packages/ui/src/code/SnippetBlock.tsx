@@ -1,4 +1,4 @@
-import type { CodeSnippet } from "@onion-review/schema";
+import type { CodeSnippet } from "@revonion/schema";
 import { snippetLines } from "../model/diff";
 import { languageFor } from "../model/language";
 import { CodeBlock } from "./CodeBlock";

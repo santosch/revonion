@@ -1,6 +1,6 @@
 import "./styles.css";
 
-export { OnionReview, type OnionReviewProps } from "./OnionReview";
+export { Revonion, type RevonionProps } from "./Revonion";
 export { ReviewSkeleton } from "./shell/ReviewSkeleton";
 export { localStorageAnswerStore, memoryAnswerStore, answersStorageKey, type AnswerStore } from "./model/stores";
 export type { ViewedSync } from "./model/viewed";

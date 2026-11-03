@@ -1,4 +1,4 @@
-// Lint rules for onion-review, the same as in our other TypeScript projects where they apply
+// Lint rules for revonion, the same as in our other TypeScript projects where they apply
 // here (their Prisma, ts-pattern, translation and Tailwind-conflict rules don't). Run
 // with `pnpm lint` (type-aware: the type-checked rules need tsgolint).
 import { defineConfig, type DummyRuleMap } from "oxlint";

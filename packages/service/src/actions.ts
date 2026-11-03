@@ -1,13 +1,13 @@
 import { Octokit } from "@octokit/rest";
-import { nextRound, StateDir } from "@onion-review/engine";
-import { parseBundle, type AnalysisSettings, type PrRef, type ReviewBundle } from "@onion-review/schema";
+import { nextRound, StateDir } from "@revonion/engine";
+import { parseBundle, type AnalysisSettings, type PrRef, type ReviewBundle } from "@revonion/schema";
 import { unzipSync } from "fflate";
 
-// Generating in GitHub Actions: start the workflow onion-review ships (workflows/onion-review.yml,
+// Generating in GitHub Actions: start the workflow revonion ships (workflows/revonion.yml,
 // copied into the repository), follow the run, and take its bundle from the run's artifact.
 
-export const WORKFLOW_FILE = "onion-review.yml";
-export const ARTIFACT_NAME = "onion-review-bundle";
+export const WORKFLOW_FILE = "revonion.yml";
+export const ARTIFACT_NAME = "revonion-bundle";
 
 export interface WorkflowRun {
   id: number;
@@ -28,7 +28,7 @@ export interface ActionsApi {
 }
 
 export function octokitActions(token: string, fetch: typeof globalThis.fetch = globalThis.fetch): ActionsApi {
-  const octokit = new Octokit({ auth: token, userAgent: "onion-review", request: { fetch } });
+  const octokit = new Octokit({ auth: token, userAgent: "revonion", request: { fetch } });
   const asRun = (run: { id: number; html_url: string; status: string | null; conclusion: string | null }) => ({
     id: run.id,
     url: run.html_url,
@@ -125,7 +125,7 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
   const patient = patience();
   const since = new Date(Date.now() - 60_000); // the run's clock and ours may differ a little
   const ref = await api.defaultBranch(pr.owner, pr.repo);
-  log(`Starting the onion-review workflow on ${pr.owner}/${pr.repo} (${ref})…`);
+  log(`Starting the revonion workflow on ${pr.owner}/${pr.repo} (${ref})…`);
   await api
     .dispatch(pr.owner, pr.repo, ref, {
       "pr": String(pr.number),
@@ -139,7 +139,7 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
       const status = (error as { status?: number }).status;
       throw new Error(
         status === 404
-          ? `${pr.owner}/${pr.repo} has no ${WORKFLOW_FILE} workflow on ${ref}. Copy it from onion-review's workflows/ folder.`
+          ? `${pr.owner}/${pr.repo} has no ${WORKFLOW_FILE} workflow on ${ref}. Copy it from revonion's workflows/ folder.`
           : `Couldn't start the workflow: ${(error as Error).message}`
       );
     });

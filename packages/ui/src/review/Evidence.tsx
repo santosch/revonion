@@ -1,4 +1,4 @@
-import type { Evidence, FeedbackCheck } from "@onion-review/schema";
+import type { Evidence, FeedbackCheck } from "@revonion/schema";
 import { CircleCheck, CircleDashed, CircleDot, CircleX, ExternalLink } from "lucide-react";
 import { SnippetBlock } from "../code/SnippetBlock";
 import { Markdown } from "../primitives/Markdown";

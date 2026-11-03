@@ -1,8 +1,8 @@
-import { answersStorageKey, localStorageAnswerStore, OnionReview, ReviewSkeleton } from "@onion-review/ui";
+import { answersStorageKey, localStorageAnswerStore, Revonion, ReviewSkeleton } from "@revonion/ui";
 import { FolderOpen, LayoutList } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
-import type { ReviewSummary } from "@onion-review/schema";
+import type { ReviewSummary } from "@revonion/schema";
 import {
   keepServerAlive,
   listReviews,
@@ -37,7 +37,7 @@ export function App() {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
-  // The reviews on this machine when the app runs on `onion-review serve`, null on a static host;
+  // The reviews on this machine when the app runs on `revonion serve`, null on a static host;
   // undefined until known.
   const [reviews, setReviews] = useState<ReviewSummary[] | "locked" | null>();
 
@@ -108,7 +108,7 @@ export function App() {
 
   if (bundle && store) {
     return (
-      <OnionReview
+      <Revonion
         key={`${answersStorageKey(bundle)}@${bundle.pr.headSha}`}
         bundle={bundle}
         answerStore={store}

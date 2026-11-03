@@ -2,14 +2,8 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { StateDir } from "@onion-review/engine";
-import {
-  parseAnswers,
-  type PrRef,
-  type ReviewAnswers,
-  type ReviewBundle,
-  type ReviewSummary,
-} from "@onion-review/schema";
+import { StateDir } from "@revonion/engine";
+import { parseAnswers, type PrRef, type ReviewAnswers, type ReviewBundle, type ReviewSummary } from "@revonion/schema";
 
 // The reviews kept on this machine: every round's bundle (as the engine saves them) and the
 // reviewer's answers next to it, one file per round.

@@ -1,6 +1,6 @@
 import { isWritingStyle, WRITING_STYLES, type PrRef, type WritingStyle } from "./common.ts";
 
-// What the local server (onion-review serve) and the app exchange besides bundles and answers.
+// What the local server (revonion serve) and the app exchange besides bundles and answers.
 
 /** A review kept on this machine, as a list shows it. */
 export interface ReviewSummary {
@@ -21,7 +21,7 @@ export type Runner = (typeof RUNNERS)[number];
 
 export const isRunner = (value: unknown): value is Runner => RUNNERS.some((runner) => runner === value);
 
-/** How the AI analysis runs; what isn't set takes onion-review's default. */
+/** How the AI analysis runs; what isn't set takes revonion's default. */
 export interface AnalysisSettings {
   model?: string;
   /** The cost limit in dollars. */

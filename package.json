@@ -1,5 +1,5 @@
 {
-  "name": "onion-review-monorepo",
+  "name": "revonion-monorepo",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "onion-review": "node --conditions=source packages/cli/src/bin.ts",
+    "revonion": "node --conditions=source packages/cli/src/bin.ts",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "test": "vitest run",
     "lint": "oxlint --type-aware",

@@ -1,4 +1,4 @@
-import type { LineComment } from "@onion-review/schema";
+import type { LineComment } from "@revonion/schema";
 import { createContext, use } from "react";
 
 /** A comment as the code views write it; the store fills in id and time for new ones. */

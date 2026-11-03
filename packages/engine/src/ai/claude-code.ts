@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import type { ModelRun } from "@onion-review/schema";
+import type { ModelRun } from "@revonion/schema";
 import { ModelError, type ModelRequest, type ModelResponse, type Runtime } from "./runtime.ts";
 
 // Runs the user's own Claude Code headless (`claude -p`). It bills whatever that Claude Code is
-// signed in with: the user's subscription, or an API key. onion-review never touches credentials.
+// signed in with: the user's subscription, or an API key. revonion never touches credentials.
 //
 // The checkout is someone's PR, so nothing in it may run or steer the model: --safe-mode skips the
 // repository's CLAUDE.md, hooks, skills, agents and MCP servers; --restricted ignores settings
@@ -158,7 +158,7 @@ export function claudeCodeRuntime(options: ClaudeCodeOptions = {}): Runtime {
         child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
         const timer = setTimeout(() => {
           child.kill("SIGTERM");
-          // One that doesn't stop is killed, so it can't keep onion-review from exiting.
+          // One that doesn't stop is killed, so it can't keep revonion from exiting.
           setTimeout(() => child.kill("SIGKILL"), 5000).unref();
           reject(new ModelError(`The ${request.pass} run took longer than ${Math.round(timeoutMs / 60000)} minutes`));
         }, timeoutMs);

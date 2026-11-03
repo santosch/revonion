@@ -1,4 +1,4 @@
-import type { Anchor, CodeSnippet, FileChange } from "@onion-review/schema";
+import type { Anchor, CodeSnippet, FileChange } from "@revonion/schema";
 import type { Git } from "../git.ts";
 
 // The model points at code; the engine checks that the code is there and copies it itself. A

@@ -1,4 +1,4 @@
-import type { Warning } from "@onion-review/schema";
+import type { Warning } from "@revonion/schema";
 import { createContext, use } from "react";
 import type { WarningState } from "../model/answers";
 

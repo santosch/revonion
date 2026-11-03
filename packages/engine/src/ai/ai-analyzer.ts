@@ -12,7 +12,7 @@ import {
   type QuestionOption,
   type Warning,
   type WritingStyle,
-} from "@onion-review/schema";
+} from "@revonion/schema";
 import type { z } from "zod";
 import {
   basicAnalyzer,

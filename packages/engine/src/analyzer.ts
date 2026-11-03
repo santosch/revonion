@@ -14,7 +14,7 @@ import type {
   Visual,
   Warning,
   WritingStyle,
-} from "@onion-review/schema";
+} from "@revonion/schema";
 import type { DependencyChange } from "./dependencies.ts";
 
 /** Everything known about a PR before any judgment: the facts an analyzer works from. */

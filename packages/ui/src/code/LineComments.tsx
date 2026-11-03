@@ -1,4 +1,4 @@
-import type { LineComment } from "@onion-review/schema";
+import type { LineComment } from "@revonion/schema";
 import { Pencil, Trash2 } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { bodyParts, lineLabel, suggestionBlock, type Side } from "../model/line-comments";

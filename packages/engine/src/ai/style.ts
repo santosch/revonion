@@ -1,4 +1,4 @@
-import type { WritingStyle } from "@onion-review/schema";
+import type { WritingStyle } from "@revonion/schema";
 
 // How the review's texts are written. The whole point of the review is to make a large PR easy to
 // take in, so its own texts have to be easy to read. Each style has rules for the model, and the

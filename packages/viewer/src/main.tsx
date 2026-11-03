@@ -1,6 +1,6 @@
-import { parseBundle } from "@onion-review/schema";
-import { answersStorageKey, localStorageAnswerStore, OnionReview } from "@onion-review/ui";
-import "@onion-review/ui/style.css";
+import { parseBundle } from "@revonion/schema";
+import { answersStorageKey, localStorageAnswerStore, Revonion } from "@revonion/ui";
+import "@revonion/ui/style.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
@@ -17,13 +17,13 @@ function Message({ title, detail }: { title: string; detail: string }) {
 }
 
 function render() {
-  const raw = document.getElementById("onion-review-bundle")?.textContent?.trim() ?? "";
+  const raw = document.getElementById("revonion-bundle")?.textContent?.trim() ?? "";
   // Until a bundle is injected, the element holds a placeholder rather than a JSON object.
   if (!raw.startsWith("{")) {
     return (
       <Message
         title="No review in this file"
-        detail="This is the empty viewer. Generate a review with the onion-review CLI."
+        detail="This is the empty viewer. Generate a review with the revonion command."
       />
     );
   }
@@ -36,7 +36,7 @@ function render() {
   const parsed = parseBundle(data);
   if (!parsed.ok) return <Message title="This review can't be read" detail={parsed.error} />;
   const bundle = parsed.value;
-  return <OnionReview bundle={bundle} answerStore={localStorageAnswerStore(answersStorageKey(bundle))} />;
+  return <Revonion bundle={bundle} answerStore={localStorageAnswerStore(answersStorageKey(bundle))} />;
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode>{render()}</StrictMode>);

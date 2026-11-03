@@ -1,5 +1,5 @@
 import { graphql } from "@octokit/graphql";
-import type { PrListing, PrLists } from "@onion-review/schema";
+import type { PrListing, PrLists } from "@revonion/schema";
 
 // The PRs a reviewer would want to start a review for: those that ask for their review, and
 // their own open ones.

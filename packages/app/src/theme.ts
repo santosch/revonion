@@ -1,8 +1,8 @@
-import { readChoice, writePreference } from "@onion-review/ui";
+import { readChoice, writePreference } from "@revonion/ui";
 
 export type Theme = "system" | "light" | "dark";
 
-const KEY = "onion-review:theme";
+const KEY = "revonion:theme";
 const ORDER: Theme[] = ["system", "light", "dark"];
 
 /** The remembered theme choice; "system" (follow the OS) unless the viewer picked one. */

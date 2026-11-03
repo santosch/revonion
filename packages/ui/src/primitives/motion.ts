@@ -2,7 +2,7 @@ import type { Transition, Variants } from "motion/react";
 
 // Motion in the UI is short and calm: things slide a little in the direction you're going and
 // fade, nothing bounces. A page leaving and the next arriving move at the same time, so there's
-// never an empty moment between them. Users who ask for reduced motion get none (see MotionConfig in OnionReview).
+// never an empty moment between them. Users who ask for reduced motion get none (see MotionConfig in Revonion).
 
 export const EASE: Transition = { duration: 0.2, ease: [0.25, 0.1, 0.25, 1] };
 

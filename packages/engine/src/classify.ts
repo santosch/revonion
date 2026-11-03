@@ -1,4 +1,4 @@
-import type { FileChange, HarmlessProof, HunkRole } from "@onion-review/schema";
+import type { FileChange, HarmlessProof, HunkRole } from "@revonion/schema";
 
 // Deterministic facts about changed files. Nothing here guesses: a proof is only given when the
 // file's path or git itself establishes it.

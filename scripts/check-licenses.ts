@@ -1,6 +1,6 @@
 // Fails when any installed dependency has a license outside the allowlist.
-// onion-review is AGPL-3.0 licensed. Shipped dependencies stay permissive, so the license of
-// onion-review itself remains our choice (e.g. a commercial license next to the AGPL).
+// revonion is AGPL-3.0 licensed. Shipped dependencies stay permissive, so the license of
+// revonion itself remains our choice (e.g. a commercial license next to the AGPL).
 import { execFileSync } from "node:child_process";
 
 const ALLOWED = new Set([
@@ -19,7 +19,7 @@ const ALLOWED = new Set([
 ]);
 
 // Weak copyleft is acceptable for build/test tooling that never ships with
-// onion-review (e.g. lightningcss, used unmodified by Vite and Tailwind).
+// revonion (e.g. lightningcss, used unmodified by Vite and Tailwind).
 const DEV_ONLY_ALLOWED = new Set(["MPL-2.0"]);
 
 // Exceptions need a reason. Format: "package-name": "why it's fine".

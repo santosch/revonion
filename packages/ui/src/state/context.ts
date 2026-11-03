@@ -1,4 +1,4 @@
-import type { LayerId, Question, ReviewAnswers } from "@onion-review/schema";
+import type { LayerId, Question, ReviewAnswers } from "@revonion/schema";
 import { createContext, use } from "react";
 import type { Step } from "../model/path";
 import type { DiffMode } from "../model/preferences";
@@ -54,6 +54,6 @@ export const ReviewContext = createContext<ReviewContextValue | null>(null);
 
 export function useReview(): ReviewContextValue {
   const value = use(ReviewContext);
-  if (!value) throw new Error("useReview must be used inside <OnionReview>");
+  if (!value) throw new Error("useReview must be used inside <Revonion>");
   return value;
 }

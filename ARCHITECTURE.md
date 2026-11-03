@@ -1,4 +1,4 @@
-# onion-review — Architecture
+# Revonion — Architecture
 
 > Turn a wall of code into a short, ordered list of decisions only a human can make — each with just enough context to make it.
 
@@ -6,12 +6,12 @@
 
 Large pull requests, increasingly written by AI agents, are walls of code. Reading them top to bottom is passive, exhausting and ineffective. At the same time, most of the line-by-line reading can (and should) be done by machines.
 
-onion-review combines two ideas:
+Revonion combines two ideas:
 
 1. **The review onion** ([trstringer.com/code-review-onion](https://trstringer.com/code-review-onion/)): review from the outside in — **big picture → architecture → details** — and stop at a layer if it fails, instead of polishing code that needs to be rethought.
 2. **Humans only where humans are needed** ([Solving code review at Anthropic](https://claude.dev/blog/solving-code-review-at-anthropic/)): a person decides *whether to build it*, reviews *risky code*, judges *architecture that sets a pattern*, *reads the evidence*, and *owns the outcome*. Everything else goes to machines.
 
-onion-review is **not** another AI bug finder. It makes sure a human **understands** the change and **makes the decisions** that are theirs to make.
+Revonion is **not** another AI bug finder. It makes sure a human **understands** the change and **makes the decisions** that are theirs to make.
 
 ## 2. The review experience
 
@@ -77,38 +77,38 @@ Rules for questions:
 
 ```
                     ┌────────────────────────┐
-  repo + PR ──────▶ │  @onion-review/engine  │  needs checkout + AI + GitHub
+  repo + PR ──────▶ │  @revonion/engine  │  needs checkout + AI + GitHub
                     └───────────┬────────────┘
                                 ▼
                     ┌────────────────────────┐
-                    │  review bundle (JSON)  │  ◀── @onion-review/schema (versioned contract)
+                    │  review bundle (JSON)  │  ◀── @revonion/schema (versioned contract)
                     └───────────┬────────────┘
            ┌────────────────────┼──────────────────────┐
            ▼                    ▼                      ▼
-     CLI --json          static HTML file        @onion-review/ui (React)
+     CLI --json          static HTML file        @revonion/ui (React)
    (CI, agents, jq)    (CI artifact, 1 click)          │
                                               ┌────────┴─────────┐
                                               ▼                  ▼
-                                   @onion-review/app      weltmaschine plugin
+                                   @revonion/app      weltmaschine plugin
                                    (standalone)            (and other hosts)
 ```
 
 | Package | Responsibility | Needs repo? |
 |---|---|---|
-| `@onion-review/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
-| `@onion-review/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
-| `@onion-review/service` | What every front end needs around the engine: reviews and answers per PR in onion-review's storage, viewed files on GitHub, the local server for the app. Planned: generate a PR's review (on this machine or in GitHub Actions), submit the review | its own cache (planned) |
-| `onion-review` (cli) | `generate` (with `--ai`), `serve`, `html`; planned: `post`. JSON on stdout for integrations | `generate` in a checkout |
-| `@onion-review/ui` | React components: `bundle + answerStore → review experience` | no |
-| `@onion-review/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
-| `@onion-review/app` | Standalone app in the browser. On `onion-review serve`: lists the reviews on this machine, keeps answers there and syncs viewed files with GitHub; elsewhere it opens a bundle file. Planned: generate and submit from the app | no |
+| `@revonion/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
+| `@revonion/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
+| `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files on GitHub, the local server for the app. Planned: generate a PR's review (on this machine or in GitHub Actions), submit the review | its own cache (planned) |
+| `revonion` (cli) | `generate` (with `--ai`), `serve`, `html`; planned: `post`. JSON on stdout for integrations | `generate` in a checkout |
+| `@revonion/ui` | React components: `bundle + answerStore → review experience` | no |
+| `@revonion/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
+| `@revonion/app` | Standalone app in the browser. On `revonion serve`: lists the reviews on this machine, keeps answers there and syncs viewed files with GitHub; elsewhere it opens a bundle file. Planned: generate and submit from the app | no |
 
 ### Design rules
 
 1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
 2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs (plus the reviewer's comments on lines of code). The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
-3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@onion-review/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
-4. **Front ends share one service** (`@onion-review/service`). The CLI, the standalone app and the weltmaschine plugin use the same functions for generating, answers, viewed sync and submitting; the CLI's JSON output stays for scripts and CI.
+3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@revonion/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
+4. **Front ends share one service** (`@revonion/service`). The CLI, the standalone app and the weltmaschine plugin use the same functions for generating, answers, viewed sync and submitting; the CLI's JSON output stays for scripts and CI.
 
 ### UI package must embed cleanly
 
@@ -122,10 +122,10 @@ Rules for questions:
 Usage in a host:
 
 ```tsx
-import { OnionReview, localStorageAnswerStore, answersStorageKey } from "@onion-review/ui";
-import "@onion-review/ui/style.css";
+import { Revonion, localStorageAnswerStore, answersStorageKey } from "@revonion/ui";
+import "@revonion/ui/style.css";
 
-<OnionReview bundle={bundle} answerStore={localStorageAnswerStore(answersStorageKey(bundle))} />
+<Revonion bundle={bundle} answerStore={localStorageAnswerStore(answersStorageKey(bundle))} />
 ```
 
 ### Diagrams
@@ -157,7 +157,7 @@ PR #123
 
 ### State
 
-- onion-review's own storage, outside any repository: `ONION_REVIEW_HOME`, else `~/.local/share/onion-review/` (`XDG_DATA_HOME`; Application Support on macOS, `%APPDATA%` on Windows); `reviews/` holds each PR's rounds. `--state-dir` points elsewhere.
+- Revonion's own storage, outside any repository: `REVONION_HOME`, else `~/.local/share/revonion/` (`XDG_DATA_HOME`; Application Support on macOS, `%APPDATA%` on Windows); `reviews/` holds each PR's rounds. `--state-dir` points elsewhere.
 - Contents: the bundle of each round and the reviewer's answers next to it (`round-N.json`, `round-N.answers.json`); answers that can't be read are kept aside, never overwritten. Planned: the analysis cache.
 - GitHub review threads are the shared truth across people and machines.
 
@@ -165,27 +165,27 @@ PR #123
 
 ### Front ends on one service
 
-> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, behind `onion-review serve` and the app. Submitting and the weltmaschine plugin are planned.
+> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, behind `revonion serve` and the app. Submitting and the weltmaschine plugin are planned.
 
-The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@onion-review/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
+The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@revonion/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
 
 ### The local server
 
-`onion-review serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, and its viewed files on GitHub. Only the person who started it can use the API, since it acts with their GitHub token:
+`revonion serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, and its viewed files on GitHub. Only the person who started it can use the API, since it acts with their GitHub token:
 - requests must be addressed to this server by name (no DNS rebinding);
 - the API needs the launch key, new for every launch: the link `serve` prints carries it once and turns it into an `HttpOnly`, `SameSite=Strict` cookie, which other sites' requests never carry and other local programs or users don't have;
-- changes also need an `x-onion-review` header that a cross-site request can't send unasked.
+- changes also need an `x-revonion` header that a cross-site request can't send unasked.
 
 Nothing a request does can stop the server; errors that aren't the client's are logged to the terminal. Without a GitHub token, reviews still open, and the app shows that viewed files aren't synced, and why.
 
-**Launching.** Plain `onion-review` is how people start the app. It reuses the running server or starts `serve --background` detached (output in `server.log` in onion-review's storage), then opens the app as a Chromium app window (`--app=<link>`: Chrome, Edge, Chromium or Brave; on WSL the Windows browser, which reaches the server through WSL's localhost forwarding), else the default browser. The window's link carries a one-time code that expires after a minute (the server swaps it for the key cookie), so the key isn't on a browser's command line or in its history; only one launch at a time starts a server (a lock file), and every launch takes the server that answers. The running server is recorded in `server.json` in onion-review's storage (pid, port, key; readable only by the user), so a second launch and `onion-review stop` find it; a record counts only if its server still takes its key. A record counts only if its server answers `/api/ping` with its key. A background server takes a free port when 4420 is taken, and stops after 30 minutes in which no app asked it anything (an open app pings it every minute; time asleep doesn't count) and no generation ran; generations still running stop with it. A second server (e.g. `serve --port` in a terminal) runs alongside without taking over the record. `onion-review install` adds a menu entry that runs `onion-review` with the PATH (and `ONION_REVIEW_HOME`) of the shell it was installed from, since a menu starts programs with a bare PATH that lacks `claude`, `gh` or a version manager's node: a desktop entry on Linux, an app in `~/Applications` on macOS, and on WSL a Windows Start menu shortcut to a script that runs `wsl.exe --exec … open --wait` without a window. That process waits while the server runs, since WSL stops a distribution's processes once nothing Windows started in it runs.
+**Launching.** Plain `revonion` is how people start the app. It reuses the running server or starts `serve --background` detached (output in `server.log` in Revonion's storage), then opens the app as a Chromium app window (`--app=<link>`: Chrome, Edge, Chromium or Brave; on WSL the Windows browser, which reaches the server through WSL's localhost forwarding), else the default browser. The window's link carries a one-time code that expires after a minute (the server swaps it for the key cookie), so the key isn't on a browser's command line or in its history; only one launch at a time starts a server (a lock file), and every launch takes the server that answers. The running server is recorded in `server.json` in Revonion's storage (pid, port, key; readable only by the user), so a second launch and `revonion stop` find it; a record counts only if its server still takes its key. A record counts only if its server answers `/api/ping` with its key. A background server takes a free port when 4420 is taken, and stops after 30 minutes in which no app asked it anything (an open app pings it every minute; time asleep doesn't count) and no generation ran; generations still running stop with it. A second server (e.g. `serve --port` in a terminal) runs alongside without taking over the record. `revonion install` adds a menu entry that runs `revonion` with the PATH (and `REVONION_HOME`) of the shell it was installed from, since a menu starts programs with a bare PATH that lacks `claude`, `gh` or a version manager's node: a desktop entry on Linux, an app in `~/Applications` on macOS, and on WSL a Windows Start menu shortcut to a script that runs `wsl.exe --exec … open --wait` without a window. That process waits while the server runs, since WSL stops a distribution's processes once nothing Windows started in it runs.
 
 ### Where the analysis runs
 
 Every front end that uses the service can choose:
 
 - **On this machine:** the service keeps one slim clone per repository in its cache (`--filter=blob:none`), checks out exactly the PR's head commit in a temporary worktree per run and deletes it once the bundle is written. Git gets the token from a credential helper that answers for `https://github.com` only, and checkouts don't run git-lfs (a PR's `.lfsconfig` could point it elsewhere). A run asked for the AI analysis fails when it can't start (e.g. Claude Code isn't on the PATH) instead of saving a review without it. The user's own working copies are never touched, and the commit can't be wrong. Billed to the local Claude Code's sign-in (subscription) or an API key.
-- **In GitHub Actions:** the service starts a `workflow_dispatch` workflow (`packages/service/workflows/onion-review.yml`, to copy into the repository) with the PR, model, cost limit, writing style and a request id; it checks out the PR, runs `generate --ai` with an API key secret, and uploads the bundle as an artifact. The service finds the run by its request id, follows it, downloads the artifact, checks that it is the PR's review, and numbers it as the next round of the reviews on this machine. Nothing runs on the user's machine; the workflow runs from the default branch, and the PR's code is only read, never executed.
+- **In GitHub Actions:** the service starts a `workflow_dispatch` workflow (`packages/service/workflows/revonion.yml`, to copy into the repository) with the PR, model, cost limit, writing style and a request id; it checks out the PR, runs `generate --ai` with an API key secret, and uploads the bundle as an artifact. The service finds the run by its request id, follows it, downloads the artifact, checks that it is the PR's review, and numbers it as the next round of the reviews on this machine. Nothing runs on the user's machine; the workflow runs from the default branch, and the PR's code is only read, never executed.
 
 The CLI's `generate` runs inside an existing checkout as well (for CI and scripts).
 
@@ -197,19 +197,19 @@ The service keeps rounds and answers per PR in its own storage (not in a reposit
 
 Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
-- **Viewed files, both ways, on the fly:** GitHub is the source of truth for files. The app reads `viewerViewedState` when a review opens, when it's looked at again and every minute while it's visible, so files ticked on GitHub or in weltmaschine count their groups as seen. Files whose groups are all done here get ticked there (GraphQL `markFileAsViewed`, many per request): reconciled after every change, so answers that load late or a sync that failed earlier catch up. onion-review never unticks a file, and it refuses to tick anything when the PR's head has moved past the commit the review covered (those changes are unseen). Files GitHub refuses are reported, and the app shows that it isn't in sync, and why. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
+- **Viewed files, both ways, on the fly:** GitHub is the source of truth for files. The app reads `viewerViewedState` when a review opens, when it's looked at again and every minute while it's visible, so files ticked on GitHub or in weltmaschine count their groups as seen. Files whose groups are all done here get ticked there (GraphQL `markFileAsViewed`, many per request): reconciled after every change, so answers that load late or a sync that failed earlier catch up. Revonion never unticks a file, and it refuses to tick anything when the PR's head has moved past the commit the review covered (those changes are unseen). Files GitHub refuses are reported, and the app shows that it isn't in sync, and why. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
 - **Submit** (planned): the review goes out as one GitHub review with inline comments, after a preview, as Comment, Request changes or Approve (Approve only when nothing asks for a change). Posted answers and comments are marked (`postedUrl`) so later rounds don't send them twice.
 
 ### CI
 
-`onion-review generate --ai --pr $PR --html out/review.html`, triggered on demand (label or `/onion-review` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
+`revonion generate --ai --pr $PR --html out/review.html`, triggered on demand (label or `/revonion` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
 
 ### weltmaschine (claubsidian)
 
 Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no routes, no React).
 
-- **Step A — plugin only:** an `onion-review` plugin adds an action to GitHub PR cards. It uses `@onion-review/service` directly: generation on this machine or in GitHub Actions (a background job follows the run), round status in its kv store (badges like "round 2 · analysing in GitHub Actions…", "3 open decisions"), and opens the standalone app via `openUrl` for the review itself.
-- **Step B — embedded:** weltmaschine gains a `/reviews/:id` page that renders `@onion-review/ui` directly, plus a route serving bundles/answers. Requires a generic "plugins contribute routes/pages" extension in weltmaschine core/web.
+- **Step A — plugin only:** an `revonion` plugin adds an action to GitHub PR cards. It uses `@revonion/service` directly: generation on this machine or in GitHub Actions (a background job follows the run), round status in its kv store (badges like "round 2 · analysing in GitHub Actions…", "3 open decisions"), and opens the standalone app via `openUrl` for the review itself.
+- **Step B — embedded:** weltmaschine gains a `/reviews/:id` page that renders `@revonion/ui` directly, plus a route serving bundles/answers. Requires a generic "plugins contribute routes/pages" extension in weltmaschine core/web.
 
 ## 7. Engine
 
@@ -236,7 +236,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 ## 9. Licensing
 
-- onion-review is licensed under **AGPL-3.0-only**. Anyone may use, change and share it. Whoever builds it into a product or runs it as a service for others must publish that product's source under the AGPL too. This keeps onion-review out of closed products; it does not forbid commercial use as such.
+- Revonion is licensed under **AGPL-3.0-only**. Anyone may use, change and share it. Whoever builds it into a product or runs it as a service for others must publish that product's source under the AGPL too. This keeps Revonion out of closed products; it does not forbid commercial use as such.
 - No contributor agreement for now. Note: as long as all code is ours, we can grant exceptions or commercial licenses; outside contributions without a CLA would end that.
 - Shipped dependencies must be AGPL-compatible. We keep them permissive (MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, …).
 - Build/test tooling that never ships may additionally be MPL-2.0 (e.g. `lightningcss`, used unmodified by Vite and Tailwind).

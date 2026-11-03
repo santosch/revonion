@@ -1,4 +1,4 @@
-import type { FileChange, Hunk } from "@onion-review/schema";
+import type { FileChange, Hunk } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { fileSegments, gapLines, lineCount, revealGap, wholeFileLines } from "../src/model/file-view";
 

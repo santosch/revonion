@@ -1,5 +1,5 @@
-import { SCHEMA_VERSION } from "@onion-review/schema";
-import type { Answer, LayerId, LineComment, ReviewAnswers, ReviewBundle, Warning } from "@onion-review/schema";
+import { SCHEMA_VERSION } from "@revonion/schema";
+import type { Answer, LayerId, LineComment, ReviewAnswers, ReviewBundle, Warning } from "@revonion/schema";
 import { LAYERS, type ReviewModel } from "./review-model";
 
 // Pure updates of a ReviewAnswers document. Every function returns a new document.

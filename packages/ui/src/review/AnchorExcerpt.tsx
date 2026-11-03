@@ -1,4 +1,4 @@
-import type { Anchor } from "@onion-review/schema";
+import type { Anchor } from "@revonion/schema";
 import { ArrowRight } from "lucide-react";
 import { CodeBlock } from "../code/CodeBlock";
 import { DiffView } from "../code/DiffView";

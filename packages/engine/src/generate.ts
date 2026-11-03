@@ -1,4 +1,4 @@
-import { parseBundle, SCHEMA_VERSION, type ReviewBundle, type ReviewBundleInput } from "@onion-review/schema";
+import { parseBundle, SCHEMA_VERSION, type ReviewBundle, type ReviewBundleInput } from "@revonion/schema";
 import { basicAnalyzer, type Analyzer } from "./analyzer.ts";
 import { proofFor } from "./classify.ts";
 import { collectDependencyChanges } from "./dependencies.ts";
@@ -25,7 +25,7 @@ export interface GenerateOptions {
   pr?: number;
   /** The PR's repository; defaults to the checkout's `origin` remote. */
   repository?: { owner: string; repo: string };
-  /** Where rounds are kept; defaults to onion-review's own storage (see `defaultStateDir`). */
+  /** Where rounds are kept; defaults to revonion's own storage (see `defaultStateDir`). */
   stateDir?: string;
   /** Generate even if the checkout isn't at the PR's head commit. */
   force?: boolean;
@@ -149,7 +149,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     schemaVersion: SCHEMA_VERSION,
     generatedAt: (options.now ?? new Date()).toISOString(),
     generator: {
-      name: "onion-review",
+      name: "revonion",
       version: VERSION,
       ...(analysis.model ? { model: analysis.model } : {}),
       ...(analysis.runtime ? { runtime: analysis.runtime } : {}),
@@ -168,7 +168,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     feedbackChecks: analysis.feedbackChecks,
   };
   const parsed = parseBundle(input);
-  if (!parsed.ok) throw new Error(`The generated bundle is invalid (a bug in onion-review):\n${parsed.error}`);
+  if (!parsed.ok) throw new Error(`The generated bundle is invalid (a bug in revonion):\n${parsed.error}`);
   const path = await state.save(parsed.value);
   return { bundle: parsed.value, path, warnings };
 }

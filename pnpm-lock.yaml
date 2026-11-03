@@ -47,10 +47,10 @@ importers:
 
   packages/app:
     dependencies:
-      '@onion-review/schema':
+      '@revonion/schema':
         specifier: workspace:*
         version: link:../schema
-      '@onion-review/ui':
+      '@revonion/ui':
         specifier: workspace:*
         version: link:../ui
       lucide-react:
@@ -84,23 +84,23 @@ importers:
 
   packages/cli:
     dependencies:
-      '@onion-review/app':
+      '@revonion/app':
         specifier: workspace:*
         version: link:../app
-      '@onion-review/engine':
+      '@revonion/engine':
         specifier: workspace:*
         version: link:../engine
-      '@onion-review/schema':
+      '@revonion/schema':
         specifier: workspace:*
         version: link:../schema
-      '@onion-review/service':
+      '@revonion/service':
         specifier: workspace:*
         version: link:../service
-      '@onion-review/viewer':
+      '@revonion/viewer':
         specifier: workspace:*
         version: link:../viewer
     devDependencies:
-      '@onion-review/ui':
+      '@revonion/ui':
         specifier: workspace:*
         version: link:../ui
 
@@ -112,7 +112,7 @@ importers:
       '@octokit/rest':
         specifier: ^22.0.1
         version: 22.0.1
-      '@onion-review/schema':
+      '@revonion/schema':
         specifier: workspace:*
         version: link:../schema
       zod:
@@ -133,17 +133,17 @@ importers:
       '@octokit/rest':
         specifier: ^22.0.1
         version: 22.0.1
-      '@onion-review/engine':
+      '@revonion/engine':
         specifier: workspace:*
         version: link:../engine
-      '@onion-review/schema':
+      '@revonion/schema':
         specifier: workspace:*
         version: link:../schema
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
     devDependencies:
-      '@onion-review/ui':
+      '@revonion/ui':
         specifier: workspace:*
         version: link:../ui
 
@@ -152,7 +152,7 @@ importers:
       '@dagrejs/dagre':
         specifier: ^3.1.1
         version: 3.1.1
-      '@onion-review/schema':
+      '@revonion/schema':
         specifier: workspace:*
         version: link:../schema
       lucide-react:
@@ -198,11 +198,11 @@ importers:
 
   packages/viewer:
     dependencies:
-      '@onion-review/schema':
+      '@revonion/schema':
         specifier: workspace:*
         version: link:../schema
     devDependencies:
-      '@onion-review/ui':
+      '@revonion/ui':
         specifier: workspace:*
         version: link:../ui
       '@tailwindcss/vite':

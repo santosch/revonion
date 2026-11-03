@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { demoBundle } from "@onion-review/ui/demo";
+import { demoBundle } from "@revonion/ui/demo";
 import { afterEach, describe, expect, it } from "vitest";
 import { run, type Io } from "../src/cli.ts";
 
@@ -12,14 +12,14 @@ function io(cwd = process.cwd()) {
   return { io: value, out, err };
 }
 
-describe("onion-review", () => {
-  const dir = mkdtempSync(join(tmpdir(), "onion-review-cli-"));
+describe("revonion", () => {
+  const dir = mkdtempSync(join(tmpdir(), "revonion-cli-"));
   afterEach(() => rmSync(join(dir, "review.html"), { force: true }));
 
   it("prints help and version", async () => {
     const help = io();
     expect(await run(["--help"], help.io)).toBe(0);
-    expect(help.out[0]).toContain("onion-review generate");
+    expect(help.out[0]).toContain("revonion generate");
     const version = io();
     expect(await run(["--version"], version.io)).toBe(0);
     expect(version.out[0]).toMatch(/^\d+\.\d+\.\d+$/);
@@ -42,7 +42,7 @@ describe("onion-review", () => {
     const result = io(dir);
     expect(await run(["html", bundlePath], result.io)).toBe(0);
     const html = readFileSync(join(dir, "review.html"), "utf8");
-    expect(html).toContain("<title>#482 Download invoices as PDF · onion-review</title>");
+    expect(html).toContain("<title>#482 Download invoices as PDF · Revonion</title>");
     expect(html).toContain('"title":"Download invoices as PDF"');
   });
 

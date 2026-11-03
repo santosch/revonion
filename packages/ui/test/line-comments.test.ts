@@ -1,4 +1,4 @@
-import { parseAnswers, parseBundle, type LineComment, type ReviewBundle } from "@onion-review/schema";
+import { parseAnswers, parseBundle, type LineComment, type ReviewBundle } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { emptyAnswers, putLineComment, removeLineComment } from "../src/model/answers";

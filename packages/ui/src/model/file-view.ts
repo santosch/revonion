@@ -1,4 +1,4 @@
-import type { FileChange, Hunk } from "@onion-review/schema";
+import type { FileChange, Hunk } from "@revonion/schema";
 import { parsePatch, type CodeLine } from "./diff";
 
 // A changed file as the reviewer sees it: its hunks, and the unchanged stretches between them

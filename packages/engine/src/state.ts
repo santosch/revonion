@@ -1,24 +1,24 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseBundle, type PrRef, type ReviewBundle } from "@onion-review/schema";
+import { parseBundle, type PrRef, type ReviewBundle } from "@revonion/schema";
 
 // Bundles are kept per PR and round in a state directory: one bundle per PR and round. By default
-// that's onion-review's own storage, outside any repository, shared by the CLI and the app.
+// that's revonion's own storage, outside any repository, shared by the CLI and the app.
 
 /**
- * Where onion-review keeps its data: ONION_REVIEW_HOME, else the platform's place for app data
+ * Where revonion keeps its data: REVONION_HOME, else the platform's place for app data
  * (XDG_DATA_HOME or ~/.local/share on Linux, Application Support on macOS, APPDATA on Windows).
  */
-export function onionReviewHome(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string {
-  if (env.ONION_REVIEW_HOME) return env.ONION_REVIEW_HOME;
-  if (platform === "darwin") return join(homedir(), "Library", "Application Support", "onion-review");
-  if (platform === "win32") return join(env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "onion-review");
-  return join(env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "onion-review");
+export function revonionHome(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string {
+  if (env.REVONION_HOME) return env.REVONION_HOME;
+  if (platform === "darwin") return join(homedir(), "Library", "Application Support", "revonion");
+  if (platform === "win32") return join(env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "revonion");
+  return join(env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "revonion");
 }
 
 /** Where reviews are kept by default: the rounds of every PR. */
-export const defaultStateDir = (env: NodeJS.ProcessEnv = process.env) => join(onionReviewHome(env), "reviews");
+export const defaultStateDir = (env: NodeJS.ProcessEnv = process.env) => join(revonionHome(env), "reviews");
 
 /** Names as GitHub allows them, so a PR's folder can't reach outside the state directory. */
 const OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
@@ -44,7 +44,7 @@ export class InvalidPrRef extends Error {
 
 /**
  * Where a repository's own `.onion-review/` folder kept a PR's rounds (`owner-repo-number`), for
- * taking them over into onion-review's storage.
+ * taking them over into revonion's storage.
  */
 export function legacyPrDir(root: string, pr: PrRef): string {
   const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_");

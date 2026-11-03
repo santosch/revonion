@@ -44,8 +44,8 @@ export function Welcome({ error, onLoaded, ...theme }: Props) {
             Review the PR, not the wall of code.
           </h1>
           <p className="text-[15px] leading-relaxed text-(--orv-muted)">
-            onion-review walks you through a pull request from the outside in, one decision at a time, and only asks
-            what a human needs to decide.
+            Revonion walks you through a pull request from the outside in, one decision at a time, and only asks what a
+            human needs to decide.
           </p>
           <ol className="space-y-2 pt-2">
             {LAYERS.map(([title, text], i) => (
@@ -81,7 +81,7 @@ export function Welcome({ error, onLoaded, ...theme }: Props) {
             <p className="font-medium">Drop a review bundle here</p>
             <p className="text-[13px] text-(--orv-muted)">
               The <code className="font-mono">review.json</code> that{" "}
-              <code className="font-mono">onion-review generate</code> writes.
+              <code className="font-mono">revonion generate</code> writes.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               <button type="button" disabled={busy} onClick={() => run(loadDemo())} className={button("primary")}>

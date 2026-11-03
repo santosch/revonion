@@ -1,4 +1,4 @@
-import type { LayerId, Question } from "@onion-review/schema";
+import type { LayerId, Question } from "@revonion/schema";
 import { groupQuestions, LAYERS, layerQuestions, type ReviewModel } from "./review-model";
 
 /**

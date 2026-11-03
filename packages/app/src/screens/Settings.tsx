@@ -1,4 +1,4 @@
-import type { WritingStyle } from "@onion-review/schema";
+import type { WritingStyle } from "@revonion/schema";
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { iconButton } from "../styles";

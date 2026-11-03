@@ -1,10 +1,10 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { onionReviewHome } from "@onion-review/engine";
-import { CHANGE_HEADER, cookieName } from "@onion-review/service";
+import { revonionHome } from "@revonion/engine";
+import { CHANGE_HEADER, cookieName } from "@revonion/service";
 
-// The running `onion-review serve`, written down so `onion-review` can reuse it and
-// `onion-review stop` can find it. It holds the launch key, so only this user may read it.
+// The running `revonion serve`, written down so `revonion` can reuse it and
+// `revonion stop` can find it. It holds the launch key, so only this user may read it.
 
 export interface ServerRecord {
   pid: number;
@@ -12,7 +12,7 @@ export interface ServerRecord {
   key: string;
 }
 
-export const recordPath = () => join(onionReviewHome(), "server.json");
+export const recordPath = () => join(revonionHome(), "server.json");
 
 export async function writeRecord(record: ServerRecord): Promise<void> {
   const path = recordPath();

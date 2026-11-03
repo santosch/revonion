@@ -1,4 +1,4 @@
-import type { CodeSnippet, LineComment } from "@onion-review/schema";
+import type { CodeSnippet, LineComment } from "@revonion/schema";
 import { parsePatch, snippetLines, type CodeLine } from "./diff";
 import type { ReviewModel } from "./review-model";
 

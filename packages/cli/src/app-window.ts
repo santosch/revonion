@@ -53,11 +53,11 @@ const WINDOWS = [
 
 /**
  * The ways to open `url` on this host, best first: app windows, then the default browser.
- * ONION_REVIEW_BROWSER names a Chromium browser to use instead.
+ * REVONION_BROWSER names a Chromium browser to use instead.
  */
 export function windowCommands(url: string, host: Host): Command[] {
   const app = `--app=${url}`;
-  const chosen = host.env.ONION_REVIEW_BROWSER;
+  const chosen = host.env.REVONION_BROWSER;
   const commands: Command[] = chosen ? [{ command: chosen, args: [app] }] : [];
   if (host.platform === "darwin") {
     const installed = MAC.filter((name) =>

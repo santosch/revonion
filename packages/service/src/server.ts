@@ -2,8 +2,8 @@ import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { InvalidPrRef, isPrRef } from "@onion-review/engine";
-import { isRunner, parseAnalysisSettings, type PrRef } from "@onion-review/schema";
+import { InvalidPrRef, isPrRef } from "@revonion/engine";
+import { isRunner, parseAnalysisSettings, type PrRef } from "@revonion/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, type Generations } from "./generations.ts";
 import type { PrFinder } from "./prs.ts";
@@ -34,7 +34,7 @@ export interface ServerOptions {
 }
 
 /** The header every change must carry. */
-export const CHANGE_HEADER = "x-onion-review";
+export const CHANGE_HEADER = "x-revonion";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -222,7 +222,7 @@ async function appFile(appDir: string, pathname: string): Promise<{ body: Buffer
 
 /** The cookie that carries the launch key; per port, so several servers don't mix. */
 /** The cookie that carries the launch key (per port, so two servers don't share one). */
-export const cookieName = (port: number) => `onion-review-key-${port}`;
+export const cookieName = (port: number) => `revonion-key-${port}`;
 
 /** How long a launch code (see below) can be used. */
 const CODE_MS = 60_000;
@@ -240,7 +240,7 @@ function hasKey(request: IncomingMessage, port: number, key: string): boolean {
 
 export function createReviewServer(options: ServerOptions): Server {
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
-  // One-time codes that stand in for the key in a link (e.g. the app window `onion-review` opens),
+  // One-time codes that stand in for the key in a link (e.g. the app window `revonion` opens),
   // so the key isn't on a browser's command line or in its history; each opens one browser.
   const codes = new Map<string, number>();
   const takeCode = (code: string) => {
@@ -260,7 +260,7 @@ export function createReviewServer(options: ServerOptions): Server {
       return send(response, 400, { error: "Not a valid address." });
     }
 
-    // The link `serve` prints (with the key) or `onion-review` opens (with a launch code): the key
+    // The link `serve` prints (with the key) or `revonion` opens (with a launch code): the key
     // becomes a cookie, and the address loses it again.
     const offered = url.searchParams.get("key");
     const code = url.searchParams.get("code");
@@ -269,7 +269,7 @@ export function createReviewServer(options: ServerOptions): Server {
         return send(response, 403, { error: "This link is from another launch." });
       }
       if (offered === null && !takeCode(code!)) {
-        return send(response, 403, { error: "This link was used already or is too old. Run onion-review again." });
+        return send(response, 403, { error: "This link was used already or is too old. Run revonion again." });
       }
       url.searchParams.delete("key");
       url.searchParams.delete("code");
@@ -282,7 +282,7 @@ export function createReviewServer(options: ServerOptions): Server {
 
     if (pathname.startsWith("/api/")) {
       if (!hasKey(request, port, options.key)) {
-        return send(response, 401, { error: "Open the link `onion-review serve` printed." });
+        return send(response, 401, { error: "Open the link `revonion serve` printed." });
       }
       const changes = request.method !== "GET" && request.method !== "HEAD";
       if (changes && request.headers[CHANGE_HEADER] !== "1") {
@@ -301,7 +301,7 @@ export function createReviewServer(options: ServerOptions): Server {
         if (error instanceof HttpError) return send(response, error.status, { error: error.message });
         if (error instanceof InvalidPrRef) return send(response, 400, { error: error.message });
         // Anything else is this machine's or GitHub's problem: the detail goes to the terminal.
-        log(`onion-review: ${request.method} ${url.pathname} failed: ${(error as Error).stack ?? String(error)}`);
+        log(`revonion: ${request.method} ${url.pathname} failed: ${(error as Error).stack ?? String(error)}`);
         return send(response, 500, { error: (error as Error).message.split("\n")[0]?.slice(0, 300) ?? "Failed." });
       }
     }
@@ -317,7 +317,7 @@ export function createReviewServer(options: ServerOptions): Server {
     const port = (server.address() as { port: number } | null)?.port ?? 0;
     handle(request, response, port).catch((error: unknown) => {
       // Nothing a request does may stop the server.
-      log(`onion-review: ${request.method} ${request.url} failed: ${(error as Error).stack ?? String(error)}`);
+      log(`revonion: ${request.method} ${request.url} failed: ${(error as Error).stack ?? String(error)}`);
       if (!response.headersSent) send(response, 500, { error: "Failed." });
       else response.destroy();
     });

@@ -1,7 +1,7 @@
 import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Evidence, PullRequest } from "@onion-review/schema";
+import type { Evidence, PullRequest } from "@revonion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generate, GenerateError } from "../src/generate.ts";
 import type { GitHubSource } from "../src/github.ts";
@@ -84,13 +84,13 @@ describe("generate", () => {
   });
 
   it("takes over a PR's rounds from the repository's own .onion-review/ into the storage", async () => {
-    const home = mkdtempSync(join(tmpdir(), "onion-review-home-"));
+    const home = mkdtempSync(join(tmpdir(), "revonion-home-"));
     const legacy = join(repo.dir, ".onion-review");
     const before = await run({ stateDir: legacy });
     // The repository's own folder kept rounds as owner-repo-number.
     renameSync(join(legacy, "acme", "shop", "7"), join(legacy, "acme-shop-7"));
-    const previousHome = process.env.ONION_REVIEW_HOME;
-    process.env.ONION_REVIEW_HOME = home;
+    const previousHome = process.env.REVONION_HOME;
+    process.env.REVONION_HOME = home;
     try {
       repo.write({ "src/api/router.ts": "export const routes = ['/invoice.pdf', '/receipt.pdf'];\n" });
       pr = { ...pr, headSha: repo.commit("Another push") };
@@ -100,8 +100,8 @@ describe("generate", () => {
       );
       expect(bundle.round).toEqual({ number: 2, previous: { number: 1, headSha: before.bundle.pr.headSha } });
     } finally {
-      if (previousHome === undefined) delete process.env.ONION_REVIEW_HOME;
-      else process.env.ONION_REVIEW_HOME = previousHome;
+      if (previousHome === undefined) delete process.env.REVONION_HOME;
+      else process.env.REVONION_HOME = previousHome;
       rmSync(home, { recursive: true, force: true });
     }
   });
@@ -175,14 +175,14 @@ describe("generate", () => {
   });
 });
 
-describe("where onion-review keeps its data", () => {
-  it("follows ONION_REVIEW_HOME, else the platform's place for app data", async () => {
-    const { onionReviewHome } = await import("../src/state.ts");
-    expect(onionReviewHome({ ONION_REVIEW_HOME: "/data/or" }, "linux")).toBe("/data/or");
-    expect(onionReviewHome({ XDG_DATA_HOME: "/xdg" }, "linux")).toBe("/xdg/onion-review");
-    expect(onionReviewHome({}, "darwin")).toMatch(/Library\/Application Support\/onion-review$/);
-    expect(onionReviewHome({ APPDATA: "C:/Users/a/AppData/Roaming" }, "win32")).toBe(
-      join("C:/Users/a/AppData/Roaming", "onion-review")
+describe("where Revonion keeps its data", () => {
+  it("follows REVONION_HOME, else the platform's place for app data", async () => {
+    const { revonionHome } = await import("../src/state.ts");
+    expect(revonionHome({ REVONION_HOME: "/data/or" }, "linux")).toBe("/data/or");
+    expect(revonionHome({ XDG_DATA_HOME: "/xdg" }, "linux")).toBe("/xdg/revonion");
+    expect(revonionHome({}, "darwin")).toMatch(/Library\/Application Support\/revonion$/);
+    expect(revonionHome({ APPDATA: "C:/Users/a/AppData/Roaming" }, "win32")).toBe(
+      join("C:/Users/a/AppData/Roaming", "revonion")
     );
   });
 });

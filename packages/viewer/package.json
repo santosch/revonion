@@ -1,7 +1,7 @@
 {
-  "name": "@onion-review/viewer",
+  "name": "@revonion/viewer",
   "version": "0.0.0",
-  "description": "Single-file HTML viewer for onion-review bundles",
+  "description": "Single-file HTML viewer for revonion bundles",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
@@ -21,10 +21,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@onion-review/schema": "workspace:*"
+    "@revonion/schema": "workspace:*"
   },
   "devDependencies": {
-    "@onion-review/ui": "workspace:*",
+    "@revonion/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

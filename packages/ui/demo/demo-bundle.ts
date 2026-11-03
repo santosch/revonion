@@ -1,4 +1,4 @@
-import type { ReviewBundleInput } from "@onion-review/schema";
+import type { ReviewBundleInput } from "@revonion/schema";
 
 // A hand-written review of a realistic PR, used by the app's demo mode and the UI tests.
 // Round 2: the agent has already reacted to one round of feedback.
@@ -510,7 +510,7 @@ describe("GET /orders/:id/invoice.pdf", () => {
 export const demoBundle: ReviewBundleInput = {
   schemaVersion: 1,
   generatedAt: "2026-10-21T09:30:00.000Z",
-  generator: { name: "onion-review", version: "0.0.0", model: "claude-opus-5-5" },
+  generator: { name: "revonion", version: "0.0.0", model: "claude-opus-5-5" },
   pr: {
     owner: "acme",
     repo: "shop",

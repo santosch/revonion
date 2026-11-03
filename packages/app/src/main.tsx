@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@onion-review/ui/style.css";
+import "@revonion/ui/style.css";
 import "./app.css";
 import { App } from "./App";
 

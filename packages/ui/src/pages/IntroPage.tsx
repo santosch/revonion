@@ -1,4 +1,4 @@
-import type { LayerId } from "@onion-review/schema";
+import type { LayerId } from "@revonion/schema";
 import { ArchitectureIntro } from "./ArchitectureIntro";
 import { BigPictureIntro } from "./BigPictureIntro";
 import { DetailsIntro } from "./DetailsIntro";

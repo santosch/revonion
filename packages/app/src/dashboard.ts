@@ -1,4 +1,4 @@
-import type { Generation, PrListing, PrLists, PrRef, ReviewSummary } from "@onion-review/schema";
+import type { Generation, PrListing, PrLists, PrRef, ReviewSummary } from "@revonion/schema";
 import { prKey } from "./local-server";
 
 // The dashboard's rows: every PR worth showing, with its review on this machine and its latest

@@ -1,4 +1,4 @@
-import type { Group } from "@onion-review/schema";
+import type { Group } from "@revonion/schema";
 import type { Tone } from "../primitives/Tag";
 
 /** How each triage level looks and is called, everywhere in the UI. */

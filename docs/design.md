@@ -1,6 +1,6 @@
 # Design: Calm focus
 
-onion-review is about one thing: helping a person really engage with a change that's too big to read. The UI follows from that. It is calm, it shows one thing at a time, and it makes progress feel good without pressure.
+Revonion is about one thing: helping a person really engage with a change that's too big to read. The UI follows from that. It is calm, it shows one thing at a time, and it makes progress feel good without pressure.
 
 The philosophy combines **Calm Technology** (technology that informs without demanding attention) with **editorial typography** (hierarchy from type and space, not from decoration).
 

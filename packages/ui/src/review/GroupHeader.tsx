@@ -1,4 +1,4 @@
-import type { Group } from "@onion-review/schema";
+import type { Group } from "@revonion/schema";
 import { warningState } from "../model/answers";
 import { groupStats } from "../model/review-model";
 import { Markdown } from "../primitives/Markdown";

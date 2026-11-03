@@ -1,8 +1,8 @@
 import { graphql, GraphqlResponseError } from "@octokit/graphql";
-import type { PrRef } from "@onion-review/schema";
+import type { PrRef } from "@revonion/schema";
 
-// Viewed files live on GitHub, per user: the checkbox on each file of a PR. onion-review reads and
-// writes the same state, so progress is the same wherever it's looked at (GitHub, onion-review,
+// Viewed files live on GitHub, per user: the checkbox on each file of a PR. revonion reads and
+// writes the same state, so progress is the same wherever it's looked at (GitHub, revonion,
 // tools that read it from GitHub). A file that changed after it was viewed counts as not viewed.
 
 export interface ViewedFiles {

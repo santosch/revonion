@@ -7,8 +7,8 @@ import {
   type Analyzer,
   type GitHubSource,
   type Runtime,
-} from "@onion-review/engine";
-import type { AnalysisSettings, Generation, PrRef, ReviewBundle, Runner } from "@onion-review/schema";
+} from "@revonion/engine";
+import type { AnalysisSettings, Generation, PrRef, ReviewBundle, Runner } from "@revonion/schema";
 import { generateInActions, type ActionsApi } from "./actions.ts";
 import type { RepoCache } from "./repo-cache.ts";
 

@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@onion-review/engine";
-import { isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@onion-review/schema";
-import { renderReviewHtml } from "@onion-review/viewer";
+import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@revonion/engine";
+import { isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@revonion/schema";
+import { renderReviewHtml } from "@revonion/viewer";
 import { runInstall, runOpen, runServe, runStop } from "./app-commands.ts";
 import { UsageError } from "./usage.ts";
 
@@ -13,21 +13,21 @@ export interface Io {
   stderr: (text: string) => void;
 }
 
-const HELP = `onion-review ${VERSION}: review large pull requests from the outside in
+const HELP = `revonion ${VERSION}: review large pull requests from the outside in
 
 Usage:
-  onion-review                         Open the app in its own window (starts it if needed)
-  onion-review stop                    Stop the app's server
-  onion-review install [--remove]      Add onion-review to the system's app menu
-  onion-review generate [options]      Review the PR of the checked-out branch
-  onion-review serve [options]         Run the app's server in this terminal
-  onion-review html <bundle.json>      Turn a review bundle into a single HTML file
+  revonion                         Open the app in its own window (starts it if needed)
+  revonion stop                    Stop the app's server
+  revonion install [--remove]      Add Revonion to the system's app menu
+  revonion generate [options]      Review the PR of the checked-out branch
+  revonion serve [options]         Run the app's server in this terminal
+  revonion html <bundle.json>      Turn a review bundle into a single HTML file
 
 generate options:
   --pr <number>        The PR to review (default: the open PR of the current branch)
   --json               Print the bundle as JSON on stdout (progress goes to stderr)
   --html <file>        Also write the review as a single HTML file
-  --state-dir <dir>    Where rounds are kept (default: onion-review's storage, see below)
+  --state-dir <dir>    Where rounds are kept (default: Revonion's storage, see below)
   --force              Review even if the checkout isn't at the PR's head commit
 
   --ai                 Explain the PR and ask the questions that need a human, using your
@@ -42,15 +42,15 @@ generate options:
                        sentences, default), detailed, or caveman
 
 serve options:
-  --port <number>      The port on localhost (default: 4420; plain onion-review takes a free
+  --port <number>      The port on localhost (default: 4420; plain revonion takes a free
                        one when that's taken)
-  --state-dir <dir>    Where rounds are kept (default: onion-review's storage)
+  --state-dir <dir>    Where rounds are kept (default: Revonion's storage)
   --billing <mode>     For analyses on this machine, as with generate (default: auto)
 
 html options:
   --out <file>         Where to write the HTML (default: next to the bundle)
 
-Reviews are kept in onion-review's storage: ONION_REVIEW_HOME, else ~/.local/share/onion-review
+Reviews are kept in Revonion's storage: REVONION_HOME, else ~/.local/share/revonion
 (Application Support on macOS, %APPDATA% on Windows).
 
 Run inside the checked-out repository, on the PR's branch, with GITHUB_TOKEN set or
@@ -76,7 +76,7 @@ function summary(bundle: ReviewBundle, path: string, cwd: string): string {
         ]
       : []),
     `  saved  ${relative(cwd, path) || path}`,
-    `  view   onion-review html ${relative(cwd, path) || path}`,
+    `  view   revonion html ${relative(cwd, path) || path}`,
   ].join("\n");
 }
 
@@ -198,7 +198,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
     }
   } catch (error) {
     if (error instanceof UsageError || (error as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) {
-      io.stderr(`${(error as Error).message}\nRun onion-review --help for usage.`);
+      io.stderr(`${(error as Error).message}\nRun revonion --help for usage.`);
       return 2;
     }
     if (error instanceof GenerateError) {

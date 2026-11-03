@@ -1,11 +1,11 @@
 {
-  "name": "onion-review",
+  "name": "revonion",
   "version": "0.0.0",
   "description": "Review large, AI-written pull requests from the outside in",
   "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {
-    "onion-review": "./dist/bin.js"
+    "revonion": "./dist/bin.js"
   },
   "exports": {
     ".": {
@@ -25,13 +25,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@onion-review/app": "workspace:*",
-    "@onion-review/engine": "workspace:*",
-    "@onion-review/schema": "workspace:*",
-    "@onion-review/service": "workspace:*",
-    "@onion-review/viewer": "workspace:*"
+    "@revonion/app": "workspace:*",
+    "@revonion/engine": "workspace:*",
+    "@revonion/schema": "workspace:*",
+    "@revonion/service": "workspace:*",
+    "@revonion/viewer": "workspace:*"
   },
   "devDependencies": {
-    "@onion-review/ui": "workspace:*"
+    "@revonion/ui": "workspace:*"
   }
 }

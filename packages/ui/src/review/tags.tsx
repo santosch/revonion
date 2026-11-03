@@ -1,4 +1,4 @@
-import type { FeedbackCheck, Group, Question } from "@onion-review/schema";
+import type { FeedbackCheck, Group, Question } from "@revonion/schema";
 import { Dot, Tag, type Tone } from "../primitives/Tag";
 import { KIND_ICON } from "./kind-icons";
 import { TRIAGE } from "./triage";

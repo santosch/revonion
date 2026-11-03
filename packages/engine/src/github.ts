@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { graphql } from "@octokit/graphql";
 import { Octokit } from "@octokit/rest";
-import type { Evidence, PullRequest, Visual } from "@onion-review/schema";
+import type { Evidence, PullRequest, Visual } from "@revonion/schema";
 
 /** What the engine needs from GitHub. Tests use a fake; `octokitSource` is the real one. */
 export interface GitHubSource {
@@ -216,7 +216,7 @@ interface LinkedIssuesResult {
 }
 
 export function octokitSource(token: string): GitHubSource {
-  const octokit = new Octokit({ auth: token, userAgent: "onion-review" });
+  const octokit = new Octokit({ auth: token, userAgent: "revonion" });
   const gql = graphql.defaults({ headers: { authorization: `token ${token}` } });
 
   return {

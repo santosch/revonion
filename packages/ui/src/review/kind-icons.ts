@@ -1,4 +1,4 @@
-import type { Question } from "@onion-review/schema";
+import type { Question } from "@revonion/schema";
 import {
   Fingerprint,
   FlaskConical,

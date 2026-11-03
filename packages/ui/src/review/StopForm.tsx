@@ -1,4 +1,4 @@
-import type { LayerId } from "@onion-review/schema";
+import type { LayerId } from "@revonion/schema";
 import { useState } from "react";
 import { Button } from "../primitives/Button";
 

@@ -1,4 +1,4 @@
-import type { Generation, PrRef } from "@onion-review/schema";
+import type { Generation, PrRef } from "@revonion/schema";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { rowView, type DashboardRow } from "../dashboard";

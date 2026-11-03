@@ -1,4 +1,4 @@
-import type { Visual } from "@onion-review/schema";
+import type { Visual } from "@revonion/schema";
 import { ExternalLink, ImageOff } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { DiagramLegend } from "../diagrams/DiagramLegend";

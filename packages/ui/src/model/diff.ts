@@ -1,4 +1,4 @@
-import type { Anchor, CodeSnippet, Hunk } from "@onion-review/schema";
+import type { Anchor, CodeSnippet, Hunk } from "@revonion/schema";
 
 export interface CodeLine {
   kind: "add" | "del" | "ctx";

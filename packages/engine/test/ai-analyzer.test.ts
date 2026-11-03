@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { findReferenceProblems, type Evidence, type PullRequest } from "@onion-review/schema";
+import { findReferenceProblems, type Evidence, type PullRequest } from "@revonion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aiAnalyzer, type Pass } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";

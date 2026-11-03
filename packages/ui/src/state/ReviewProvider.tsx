@@ -1,4 +1,4 @@
-import type { LayerId, ReviewAnswers, ReviewBundle } from "@onion-review/schema";
+import type { LayerId, ReviewAnswers, ReviewBundle } from "@revonion/schema";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   answersMatchBundle,
@@ -87,7 +87,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
       (error: unknown) => {
         if (cancelled) return;
         load.current = "failed";
-        console.error("onion-review: couldn't load the saved answers; changes won't be saved over them", error);
+        console.error("revonion: couldn't load the saved answers; changes won't be saved over them", error);
       }
     );
     return () => {
@@ -100,7 +100,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     // One save at a time, in order, so a slow save can't land after a newer one.
     saving.current = saving.current
       .then(() => store.save(answers))
-      .catch((error: unknown) => console.error("onion-review: couldn't save the answers", error));
+      .catch((error: unknown) => console.error("revonion: couldn't save the answers", error));
   }, [store, answers]);
 
   // Viewed files on GitHub: read when the review opens, when it's looked at again, and every minute.

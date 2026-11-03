@@ -7,7 +7,7 @@ import { run, type Io } from "../src/cli.ts";
 import { desktopEntry, desktopExec, hiddenRunner, install, withPath, wslCommand } from "../src/install.ts";
 import { readRecord, recordPath, removeRecord, writeRecord } from "../src/server-record.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "onion-review-launcher-"));
+const dir = mkdtempSync(join(tmpdir(), "revonion-launcher-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const host = (patch: Partial<Host>, files: string[] = []): Host => ({
@@ -43,8 +43,8 @@ describe("the app's window", () => {
     ]);
   });
 
-  it("uses the browser ONION_REVIEW_BROWSER names first", () => {
-    expect(windowCommands(URL, host({ env: { ONION_REVIEW_BROWSER: "/opt/vivaldi" } }))[0]).toEqual({
+  it("uses the browser REVONION_BROWSER names first", () => {
+    expect(windowCommands(URL, host({ env: { REVONION_BROWSER: "/opt/vivaldi" } }))[0]).toEqual({
       command: "/opt/vivaldi",
       args: [`--app=${URL}`],
     });
@@ -71,8 +71,8 @@ describe("the menu entry", () => {
     };
     const { paths } = await install(options);
     expect(paths).toEqual([
-      join(data, "applications", "onion-review.desktop"),
-      join(data, "icons", "hicolor", "scalable", "apps", "onion-review.svg"),
+      join(data, "applications", "revonion.desktop"),
+      join(data, "icons", "hicolor", "scalable", "apps", "revonion.svg"),
     ]);
     expect(readFileSync(paths[0]!, "utf8")).toBe(desktopEntry(withPath(options.argv, options.host), paths[1]!));
     // With this shell's PATH, which a menu doesn't give it.
@@ -83,7 +83,7 @@ describe("the menu entry", () => {
 });
 
 describe("the WSL shortcut", () => {
-  it("runs onion-review in the distribution without a shell, from a script that shows no window", () => {
+  it("runs revonion in the distribution without a shell, from a script that shows no window", () => {
     const command = wslCommand("Ubuntu", ["/usr/bin/env", "PATH=/a b:/c", "/home/me/bin.js"]);
     expect(command).toBe('wsl.exe -d Ubuntu --cd ~ --exec /usr/bin/env "PATH=/a b:/c" /home/me/bin.js open --wait');
     expect(hiddenRunner(command)).toBe(
@@ -106,13 +106,13 @@ describe("the menu entry's PATH", () => {
 });
 
 describe("the running server's record", () => {
-  const before = process.env.ONION_REVIEW_HOME;
+  const before = process.env.REVONION_HOME;
   beforeEach(() => {
-    process.env.ONION_REVIEW_HOME = join(dir, "home");
+    process.env.REVONION_HOME = join(dir, "home");
   });
   afterEach(() => {
-    if (before === undefined) delete process.env.ONION_REVIEW_HOME;
-    else process.env.ONION_REVIEW_HOME = before;
+    if (before === undefined) delete process.env.REVONION_HOME;
+    else process.env.REVONION_HOME = before;
   });
 
   it("is only this user's to read, and only its own server removes it", async () => {
@@ -130,6 +130,6 @@ describe("the running server's record", () => {
     const err: string[] = [];
     const io: Io = { cwd: dir, stdout: () => undefined, stderr: (t) => err.push(t) };
     expect(await run(["stop"], io)).toBe(0);
-    expect(err).toEqual(["onion-review isn't running."]);
+    expect(err).toEqual(["Revonion isn't running."]);
   });
 });

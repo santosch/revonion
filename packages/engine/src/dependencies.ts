@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { FileChange } from "@onion-review/schema";
+import type { FileChange } from "@revonion/schema";
 import type { Git } from "./git.ts";
 
 export interface DependencyChange {

@@ -1,4 +1,4 @@
-import type { ReviewBundle } from "@onion-review/schema";
+import type { ReviewBundle } from "@revonion/schema";
 import { MotionConfig } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import type { AnswerStore } from "./model/stores";
@@ -7,8 +7,8 @@ import { ReviewLayout } from "./shell/ReviewLayout";
 import { ReviewProvider } from "./state/ReviewProvider";
 import { cx } from "./util";
 
-export interface OnionReviewProps {
-  /** A parsed bundle (see `parseBundle` in @onion-review/schema). Remount with a new `key` to switch bundles. */
+export interface RevonionProps {
+  /** A parsed bundle (see `parseBundle` in @revonion/schema). Remount with a new `key` to switch bundles. */
   bundle: ReviewBundle;
   /** Where answers are loaded from and saved to. Defaults to memory only. */
   answerStore?: AnswerStore;
@@ -33,7 +33,7 @@ export interface OnionReviewProps {
  * The review of one bundle, layer by layer, one decision at a time. Fills its container; give it
  * a height.
  */
-export function OnionReview({
+export function Revonion({
   bundle,
   answerStore,
   viewedSync,
@@ -41,7 +41,7 @@ export function OnionReview({
   shortcuts = "global",
   actions,
   className,
-}: OnionReviewProps) {
+}: RevonionProps) {
   const root = useRef<HTMLDivElement>(null);
   return (
     <div ref={root} data-theme={theme} className={cx("or-root or:h-full or:w-full", className)}>

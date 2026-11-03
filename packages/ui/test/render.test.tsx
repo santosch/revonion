@@ -1,19 +1,19 @@
-import { parseBundle } from "@onion-review/schema";
+import { parseBundle } from "@revonion/schema";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
-import { OnionReview } from "../src/OnionReview";
+import { Revonion } from "../src/Revonion";
 
 // Rendering on the server is a cheap smoke test: every component of the first screen renders
 // without a browser, and nothing reaches for window or document during render.
 
-describe("OnionReview", () => {
+describe("Revonion", () => {
   it("renders the first page of the demo review with its shell", () => {
     const parsed = parseBundle(demoBundle);
     if (!parsed.ok) throw new Error(parsed.error);
     // React separates adjacent text parts with comment nodes; drop them to match plain text.
     const html = renderToString(
-      <OnionReview bundle={parsed.value} theme="dark" actions={<button type="button">host action</button>} />
+      <Revonion bundle={parsed.value} theme="dark" actions={<button type="button">host action</button>} />
     ).replaceAll("<!-- -->", "");
 
     expect(html).toContain('data-theme="dark"');

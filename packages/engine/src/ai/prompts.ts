@@ -1,4 +1,4 @@
-import type { Evidence, FileChange, Hunk, WritingStyle } from "@onion-review/schema";
+import type { Evidence, FileChange, Hunk, WritingStyle } from "@revonion/schema";
 import type { AnalysisInput } from "../analyzer.ts";
 import { STYLES } from "./style.ts";
 

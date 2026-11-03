@@ -234,7 +234,7 @@ function GeneratedBy() {
           : "Sorted without AI"}
       {generator.runs.length > 0 &&
         ` · about $${cost.toFixed(2)} in ${plural(generator.runs.length, "model run")} (estimated)`}
-      {` · onion-review ${generator.version}`}
+      {` · Revonion ${generator.version}`}
     </p>
   );
 }

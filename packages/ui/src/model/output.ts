@@ -1,4 +1,4 @@
-import type { Anchor, Answer, Question, ReviewAnswers } from "@onion-review/schema";
+import type { Anchor, Answer, Question, ReviewAnswers } from "@revonion/schema";
 import { findAnswer, isAnswered, layerStatus, stoppedAt } from "./answers";
 import { linesInRange, parsePatch, snippetLines } from "./diff";
 import { languageFor } from "./language";

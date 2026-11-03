@@ -1,4 +1,4 @@
-import type { ModelRun } from "@onion-review/schema";
+import type { ModelRun } from "@revonion/schema";
 
 // How the analyzer reaches a model. The passes describe what they need (instructions, a schema for
 // the answer, whether the model may read the repository); a runtime runs that and reports the cost.

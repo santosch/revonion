@@ -7,22 +7,22 @@ import {
   type PrRef,
   type ReviewSummary,
   type Runner,
-} from "@onion-review/schema";
-import type { AnswerStore, ViewedSync } from "@onion-review/ui";
+} from "@revonion/schema";
+import type { AnswerStore, ViewedSync } from "@revonion/ui";
 import type { LoadResult } from "./load-bundle";
 
-// The app on `onion-review serve`: reviews and answers come from the local server, and viewed
+// The app on `revonion serve`: reviews and answers come from the local server, and viewed
 // files go through it to GitHub. Without the server (a static host), none of this is there.
 
 const prPath = (pr: PrRef) =>
   `/api/reviews/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/${pr.number}`;
 
 /** Changes carry the header the server asks for (other sites can't send it). */
-const CHANGE = { "content-type": "application/json", "x-onion-review": "1" };
+const CHANGE = { "content-type": "application/json", "x-revonion": "1" };
 
 async function body<T>(response: Response): Promise<T> {
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("This page isn't running on `onion-review serve`.");
+    throw new Error("This page isn't running on `revonion serve`.");
   }
   if (!response.ok) {
     const error = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -32,7 +32,7 @@ async function body<T>(response: Response): Promise<T> {
 }
 
 /**
- * The reviews on this machine when the app runs on `onion-review serve`; "locked" when it does but
+ * The reviews on this machine when the app runs on `revonion serve`; "locked" when it does but
  * the page wasn't opened with the link `serve` printed (the server needs its launch key); null on
  * any other host.
  */
@@ -135,7 +135,7 @@ export function parsePrParam(value: string): PrRef | null {
 const PING_MS = 60_000;
 
 /**
- * Tells the server, while the app is open, that it's still used (a server `onion-review` started
+ * Tells the server, while the app is open, that it's still used (a server `revonion` started
  * in the background stops when idle). Returns the function that stops it.
  */
 export function keepServerAlive(): () => void {

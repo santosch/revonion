@@ -13,9 +13,9 @@ const ENV = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 
-/** A throwaway git repository for tests (also used by other packages' tests, as @onion-review/engine/testing). */
+/** A throwaway git repository for tests (also used by other packages' tests, as @revonion/engine/testing). */
 export class TestRepo {
-  readonly dir = mkdtempSync(join(tmpdir(), "onion-review-test-"));
+  readonly dir = mkdtempSync(join(tmpdir(), "revonion-test-"));
 
   constructor() {
     this.git("init", "--quiet", "--initial-branch=main");

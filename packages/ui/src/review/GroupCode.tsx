@@ -1,4 +1,4 @@
-import type { Group } from "@onion-review/schema";
+import type { Group } from "@revonion/schema";
 import { FileDiff } from "../code/FileDiff";
 import { CodeWarningsContext, type CodeWarnings } from "../code/warnings";
 import { warningState } from "../model/answers";

@@ -1,4 +1,4 @@
-import type { Generation, PrListing, ReviewSummary } from "@onion-review/schema";
+import type { Generation, PrListing, ReviewSummary } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { buildDashboard, rowView, type DashboardRow } from "../src/dashboard";
 import { parsePrLink } from "../src/local-server";

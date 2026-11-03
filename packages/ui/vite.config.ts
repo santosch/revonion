@@ -17,7 +17,7 @@ export default defineConfig({
       external: [
         /^react($|\/)/,
         /^react-dom($|\/)/,
-        /^@onion-review\//,
+        /^@revonion\//,
         /^shiki($|\/)/,
         /^@dagrejs\//,
         /^react-markdown/,

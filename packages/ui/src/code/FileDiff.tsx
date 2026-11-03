@@ -1,4 +1,4 @@
-import type { FileChange, Hunk } from "@onion-review/schema";
+import type { FileChange, Hunk } from "@revonion/schema";
 import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2 } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch } from "../model/diff";
