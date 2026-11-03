@@ -5,6 +5,8 @@ import { timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@onion-review/engine";
 import type { PrRef } from "@onion-review/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
+import { GenerationBusy, type Generations, type Runner } from "./generations.ts";
+import type { PrFinder } from "./prs.ts";
 import { HeadMoved, type ViewedFiles } from "./viewed.ts";
 
 // The local server behind the standalone app: the app's files, and a small JSON API over the
@@ -25,6 +27,10 @@ export interface ServerOptions {
   key: string;
   /** Where errors that aren't the client's go (default: stderr). */
   log?: (message: string) => void;
+  /** Generating reviews from the app, or why it isn't available. */
+  generations?: Generations | Error;
+  /** The PRs to start a review for, or why they can't be listed. */
+  prs?: PrFinder | Error;
 }
 
 /** The header every change must carry. */
@@ -86,6 +92,15 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
   const { reviews, viewed } = options;
   if (url.pathname === "/api/reviews" && request.method === "GET") return [200, await reviews.list()];
 
+  if (url.pathname === "/api/prs" && request.method === "GET") {
+    if (!options.prs || options.prs instanceof Error) {
+      throw new HttpError(503, options.prs?.message ?? "Listing PRs isn't available.");
+    }
+    return [200, await options.prs.lists()];
+  }
+
+  if (url.pathname.startsWith("/api/generations")) return generationsApi(options, request, url);
+
   const match = PR_PATH.exec(url.pathname);
   if (!match) throw new HttpError(404, "Not found.");
   const pr: PrRef = {
@@ -139,6 +154,56 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
         throw error;
       }
     }
+  }
+  throw new HttpError(404, "Not found.");
+}
+
+const RUNNERS: readonly Runner[] = ["local", "github-actions"];
+
+async function generationsApi(options: ServerOptions, request: IncomingMessage, url: URL): Promise<[number, unknown]> {
+  const { generations } = options;
+  if (!generations || generations instanceof Error) {
+    throw new HttpError(503, generations?.message ?? "Generating isn't available.");
+  }
+  if (url.pathname === "/api/generations" && request.method === "GET") return [200, generations.list()];
+  if (url.pathname === "/api/generations" && request.method === "POST") {
+    const body = (await readJson(request)) as Record<string, unknown>;
+    const pr = { owner: body.owner, repo: body.repo, number: body.number };
+    const runner = body.runner as Runner;
+    if (
+      typeof pr.owner !== "string" ||
+      typeof pr.repo !== "string" ||
+      typeof pr.number !== "number" ||
+      !isPrRef(pr as PrRef) ||
+      !RUNNERS.includes(runner) ||
+      (body.ai !== undefined && typeof body.ai !== "boolean") ||
+      (body.model !== undefined && (typeof body.model !== "string" || !body.model.trim())) ||
+      (body.maxCostUsd !== undefined && !(typeof body.maxCostUsd === "number" && body.maxCostUsd > 0))
+    ) {
+      throw new HttpError(
+        400,
+        'Send { owner, repo, number, runner: "local" | "github-actions", ai?, model?, maxCostUsd? }.'
+      );
+    }
+    try {
+      const started = generations.start({
+        pr: pr as PrRef,
+        runner,
+        ai: body.ai !== false,
+        ...(typeof body.model === "string" ? { model: body.model } : {}),
+        ...(typeof body.maxCostUsd === "number" ? { maxCostUsd: body.maxCostUsd } : {}),
+      });
+      return [202, started];
+    } catch (error) {
+      if (error instanceof GenerationBusy) throw new HttpError(409, error.message);
+      throw error;
+    }
+  }
+  const match = /^\/api\/generations\/([0-9a-f-]+)$/.exec(url.pathname);
+  if (match && request.method === "GET") {
+    const found = generations.get(match[1]!);
+    if (!found) throw new HttpError(404, "No such generation.");
+    return [200, found];
   }
   throw new HttpError(404, "Not found.");
 }

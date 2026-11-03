@@ -16,6 +16,8 @@ export interface GenerateOptions {
   cwd: string;
   /** The PR number; defaults to the open PR of the current branch. */
   pr?: number;
+  /** The PR's repository; defaults to the checkout's `origin` remote. */
+  repository?: { owner: string; repo: string };
   /** Where rounds are kept; defaults to onion-review's own storage (see `defaultStateDir`). */
   stateDir?: string;
   /** Generate even if the checkout isn't at the PR's head commit. */
@@ -42,7 +44,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   const repo = new Git(root);
 
-  const remote = parseRemote(await repo.remoteUrl().catch(() => ""));
+  const remote = options.repository ?? parseRemote(await repo.remoteUrl().catch(() => ""));
   if (!remote) throw new GenerateError("The repository's origin remote is not on github.com.");
   const github = options.github ?? octokitSource(await resolveToken());
 

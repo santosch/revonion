@@ -8,6 +8,8 @@ import { parseBundle, SCHEMA_VERSION, type PrRef, type ReviewAnswers, type Revie
 import { demoBundle } from "@onion-review/ui/demo";
 import { GraphqlResponseError } from "@octokit/graphql";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Generations } from "../src/generations.ts";
+import { RepoCache } from "../src/repo-cache.ts";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewServer } from "../src/server.ts";
 import { githubViewedFiles, HeadMoved, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
@@ -260,6 +262,82 @@ describe("the local server", () => {
     expect(await raw("/api/reviews/%E0/x/1", { cookie })).toBe(400);
     // Still there.
     expect((await get("/api/reviews")).status).toBe(200);
+  });
+
+  it("starts generations, lists them, and lists PRs to start from", async () => {
+    let release = () => {};
+    const generations = new Generations({
+      stateDir: join(dir, "gen-reviews"),
+      cache: new RepoCache(join(dir, "gen-cache")),
+      github: {
+        pullRequest: () =>
+          new Promise((_, fail) => {
+            release = () => fail(new Error("stopped by the test"));
+          }),
+        pullRequestForBranch: async () => null,
+        checks: async () => [],
+      },
+      runtime: () => {
+        throw new Error("no AI here");
+      },
+      actions: new Error("no Actions here"),
+    });
+    const listing = {
+      owner: "acme",
+      repo: "shop",
+      number: 482,
+      title: "T",
+      url: "https://github.com/acme/shop/pull/482",
+      author: "a",
+      isDraft: false,
+      updatedAt: "2026-11-03T10:00:00Z",
+    };
+    const withGenerations = createReviewServer({
+      reviews,
+      viewed,
+      key,
+      generations,
+      prs: { lists: async () => ({ reviewRequested: [listing], mine: [] }) },
+      log: () => {},
+    });
+    await new Promise<void>((done) => withGenerations.listen(0, "127.0.0.1", done));
+    const port = (withGenerations.address() as AddressInfo).port;
+    const at = `http://127.0.0.1:${port}`;
+    const auth = { cookie: `onion-review-key-${port}=${key}` };
+    const post = (body: unknown) =>
+      fetch(`${at}/api/generations`, {
+        method: "POST",
+        headers: { ...auth, "content-type": "application/json", "x-onion-review": "1" },
+        body: JSON.stringify(body),
+      });
+    try {
+      const started = await post({ owner: "acme", repo: "shop", number: 482, runner: "local" });
+      expect(started.status).toBe(202);
+      const { id, state } = (await started.json()) as { id: string; state: string };
+      expect(state).toBe("running");
+      expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "local" })).status).toBe(409);
+      expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "somewhere" })).status).toBe(400);
+      expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "local", maxCostUsd: -1 })).status).toBe(
+        400
+      );
+      release();
+      await new Promise((done) => setTimeout(done, 20));
+      const one = (await (await fetch(`${at}/api/generations/${id}`, { headers: auth })).json()) as {
+        state: string;
+        error: string;
+      };
+      expect(one).toMatchObject({ state: "failed", error: "stopped by the test" });
+      expect(((await (await fetch(`${at}/api/generations`, { headers: auth })).json()) as unknown[]).length).toBe(1);
+      expect(await (await fetch(`${at}/api/prs`, { headers: auth })).json()).toEqual({
+        reviewRequested: [listing],
+        mine: [],
+      });
+    } finally {
+      withGenerations.close();
+    }
+    // Without GitHub, the server says so.
+    expect((await get("/api/generations")).status).toBe(503);
+    expect((await get("/api/prs")).status).toBe(503);
   });
 
   it("says why viewed files aren't available", async () => {

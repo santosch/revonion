@@ -11,10 +11,21 @@ import {
   defaultStateDir,
   generate,
   GenerateError,
+  octokitSource,
+  onionReviewHome,
   resolveToken,
   VERSION,
 } from "@onion-review/engine";
-import { createReviewServer, githubViewedFiles, Reviews } from "@onion-review/service";
+import {
+  createReviewServer,
+  Generations,
+  githubPrFinder,
+  githubViewedFiles,
+  octokitActions,
+  RepoCache,
+  Reviews,
+  TOKEN_ENV,
+} from "@onion-review/service";
 import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { renderReviewHtml } from "@onion-review/viewer";
 
@@ -50,6 +61,7 @@ generate options:
 serve options:
   --port <number>      The port on localhost (default: 4420)
   --state-dir <dir>    Where rounds are kept (default: onion-review's storage)
+  --billing <mode>     For analyses on this machine, as with generate (default: auto)
 
 html options:
   --out <file>         Where to write the HTML (default: next to the bundle)
@@ -149,21 +161,47 @@ function appDir(): string {
 async function runServe(args: string[], io: Io): Promise<number> {
   const { values } = parseArgs({
     args,
-    options: { "port": { type: "string", default: "4420" }, "state-dir": { type: "string" } },
+    options: {
+      "port": { type: "string", default: "4420" },
+      "state-dir": { type: "string" },
+      "billing": { type: "string", default: "auto" },
+    },
     strict: true,
   });
+  const billing = values.billing;
+  if (billing !== "auto" && billing !== "subscription") {
+    throw new UsageError(`--billing must be "auto" or "subscription", got "${billing}"`);
+  }
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new UsageError(`--port must be a port number, got "${values.port}"`);
   const app = appDir();
   if (!existsSync(join(app, "index.html"))) throw new GenerateError(`The app isn't built (${app}). Run: pnpm build`);
-  // Without a GitHub token the reviews still open; syncing viewed files says why it can't.
-  const viewed = await resolveToken().then(githubViewedFiles, (error: unknown) => error as Error);
+  // Without a GitHub token the reviews still open; what needs GitHub says why it can't.
+  const token = await resolveToken().catch((error: unknown) => error as Error);
+  const stateDir = values["state-dir"] ?? defaultStateDir();
+  const withToken = <T>(make: (token: string) => T): T | Error => (token instanceof Error ? token : make(token));
+  if (typeof token === "string") {
+    // Git (cloning and fetching for the analysis) reads it here, through the cache's credential helper.
+    process.env[TOKEN_ENV] = token;
+    process.env.GIT_TERMINAL_PROMPT = "0";
+  }
   // A new key every launch: only someone who sees the link below can use this server.
   const key = randomBytes(24).toString("base64url");
   const server = createReviewServer({
-    reviews: new Reviews(values["state-dir"] ?? defaultStateDir()),
-    viewed,
+    reviews: new Reviews(stateDir),
+    viewed: withToken(githubViewedFiles),
+    prs: withToken(githubPrFinder),
+    generations: withToken(
+      (t) =>
+        new Generations({
+          stateDir,
+          github: octokitSource(t),
+          cache: new RepoCache(join(onionReviewHome(), "cache")),
+          runtime: () => claudeCodeRuntime({ billing }),
+          actions: octokitActions(t),
+        })
+    ),
     appDir: app,
     key,
   });
@@ -178,7 +216,11 @@ async function runServe(args: string[], io: Io): Promise<number> {
   const { port: actual } = server.address() as { port: number };
   io.stderr(`onion-review is running. Open: http://127.0.0.1:${actual}/?key=${key}`);
   io.stderr("(Ctrl+C to stop)");
-  if (viewed instanceof Error) io.stderr(`warning: viewed files won't sync with GitHub: ${viewed.message}`);
+  if (token instanceof Error) {
+    io.stderr(
+      `warning: without a GitHub token, viewed files don't sync and nothing can be generated: ${token.message}`
+    );
+  }
   await new Promise<void>((stopped) => {
     const stop = () => server.close(() => stopped());
     process.once("SIGINT", stop);

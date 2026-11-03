@@ -23,8 +23,10 @@
   },
   "dependencies": {
     "@octokit/graphql": "^9.0.5",
+    "@octokit/rest": "^22.0.1",
     "@onion-review/engine": "workspace:*",
-    "@onion-review/schema": "workspace:*"
+    "@onion-review/schema": "workspace:*",
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
     "@onion-review/ui": "workspace:*"

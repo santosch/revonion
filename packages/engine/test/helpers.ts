@@ -13,7 +13,7 @@ const ENV = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 
-/** A throwaway git repository for tests. */
+/** A throwaway git repository for tests (also used by other packages' tests, as @onion-review/engine/testing). */
 export class TestRepo {
   readonly dir = mkdtempSync(join(tmpdir(), "onion-review-test-"));
 

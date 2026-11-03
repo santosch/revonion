@@ -1,0 +1,92 @@
+# onion-review in GitHub Actions: the app starts this workflow for a PR, follows the run and takes
+# the review from its artifact. Copy this file to .github/workflows/onion-review.yml on the
+# repository's default branch.
+#
+# Secrets:
+#   ANTHROPIC_API_KEY        pays for the analysis (Claude Code with an API key)
+#   ONION_REVIEW_SOURCE_TOKEN  read access to the onion-review repository, which the run builds
+#                              onion-review from (until it's published on npm)
+#
+# The PR's code is only read: onion-review runs Claude Code isolated from the checkout, with
+# read-only tools, and never executes anything from the PR.
+
+name: onion-review
+run-name: "onion-review #${{ inputs.pr }} (${{ inputs.request }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The PR number
+        required: true
+      request:
+        description: Set by onion-review to find this run
+        required: true
+      model:
+        description: The model (empty for onion-review's default)
+        required: false
+        default: ""
+      max-cost:
+        description: Cost limit in dollars (empty for onion-review's default)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the PR
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          fetch-depth: 0
+          path: repo
+
+      - name: Check out onion-review
+        uses: actions/checkout@v4
+        with:
+          repository: santosch/onion-review
+          token: ${{ secrets.ONION_REVIEW_SOURCE_TOKEN }}
+          path: onion-review
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build onion-review and install Claude Code
+        working-directory: onion-review
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          npm install -g @anthropic-ai/claude-code
+
+      - name: Analyse the PR
+        working-directory: repo
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PR: ${{ inputs.pr }}
+          MODEL: ${{ inputs.model }}
+          MAX_COST: ${{ inputs.max-cost }}
+        run: |
+          args=(generate --ai --pr "$PR" --state-dir "$RUNNER_TEMP/onion-review")
+          if [ -n "$MODEL" ]; then args+=(--model "$MODEL"); fi
+          if [ -n "$MAX_COST" ]; then args+=(--max-cost "$MAX_COST"); fi
+          node ../onion-review/packages/cli/dist/bin.js "${args[@]}"
+
+      - name: Keep the review
+        uses: actions/upload-artifact@v4
+        with:
+          name: onion-review-bundle
+          path: ${{ runner.temp }}/onion-review/**/round-*.json
+          retention-days: 30
