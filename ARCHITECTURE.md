@@ -61,6 +61,7 @@ Rules for questions:
 ### Answers go somewhere
 
 - **Only what asks for something is sent.** Each option says whether it means "fine" (no comment at all) or "change" (becomes a comment). A comment of the reviewer's own is always kept.
+- **A decision's comment stands on its own**, since the author never saw the decision: the question, the chosen answer with what it means (and the options it combines, for "both"), the facts it was decided on (folded away), then the reviewer's words. Option labels are written to make sense on their own.
 - Every comment is pinned to the code its question points at: file, lines, the quoted code and a link to the lines at the reviewed commit. As one Markdown comment, or as a GitHub review with inline comments on those lines (the shape of GitHub's "create a review" API).
 - **Comments on any code**, as on GitHub: every line in every code view can be commented on, one line or a range, on the old or the new side, with ```` ```suggestion ```` blocks. They're kept in the answers (`lineComments`) and go out with the review: inline where the lines are in one hunk of the diff (GitHub only takes those), otherwise in the review's body with the code quoted and linked.
 - Colleague's PR → GitHub review comments.

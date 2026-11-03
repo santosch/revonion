@@ -252,15 +252,21 @@ function buildDiagrams(map: MapOutput, groupIdOfKey: ReadonlyMap<string, string>
   });
 }
 
-/** Options in the bundle's shape. */
-const optionsOf = (options: MapOutput["scopeQuestions"][number]["options"]): QuestionOption[] =>
-  options.map((o, i) => ({
+/** Options in the bundle's shape; the options one combines are named by label, kept by id. */
+function optionsOf(options: MapOutput["scopeQuestions"][number]["options"]): QuestionOption[] {
+  const idOf = (label: string) => {
+    const index = options.findIndex((o) => o.label.trim() === label.trim());
+    return index < 0 ? [] : [`o${index + 1}`];
+  };
+  return options.map((o, i) => ({
     id: `o${i + 1}`,
     label: o.label,
     ...(o.description.trim() ? { description: o.description } : {}),
     outcome: o.outcome,
     stopsReview: o.stopsReview,
+    combines: o.combines.flatMap(idOf).filter((id) => id !== `o${i + 1}`),
   }));
+}
 
 type ScopeQuestion = MapOutput["scopeQuestions"][number];
 type GroupQuestion = InvestigateOutput["questions"][number];

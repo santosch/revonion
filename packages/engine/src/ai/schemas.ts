@@ -18,6 +18,11 @@ const OptionSchema = z.object({
     .enum(["fine", "change"])
     .describe('"fine": nothing to tell the author; "change": asks the author for something (becomes a review comment)'),
   stopsReview: z.boolean().describe("Choosing it means the deeper layers aren't worth reviewing yet"),
+  combines: z
+    .array(z.string())
+    .describe(
+      "When this option means several of the other options together: their labels, exactly as written; else []"
+    ),
 });
 
 const QuestionFields = {

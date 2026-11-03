@@ -33,7 +33,60 @@ describe("buildReviewDraft", () => {
       now
     );
     const [comment] = buildReviewDraft(buildModel(bundle), answers).comments;
-    expect(comment?.body).toBe("We scale out in Q1, revisit then.");
+    expect(comment?.body).toMatch(
+      /^> How many instances does this service run in production\?\n\n\*\*One instance, fine for now\*\*\n\n/
+    );
+    expect(comment?.body).toMatch(/We scale out in Q1, revisit then\.$/);
+  });
+
+  it("writes a decision's comment that stands on its own: question, answer, the facts, the note", () => {
+    const bundle = demo();
+    const answers = setAnswer(
+      emptyAnswers(bundle),
+      "q-risk-auth",
+      { optionId: "auth", comment: "Must not ship public." },
+      now
+    );
+    const [comment] = buildReviewDraft(buildModel(bundle), answers).comments;
+    expect(comment?.body).toBe(
+      [
+        "> Is this route meant to be public?",
+        "**No, add withAuth and an ownership check**",
+        "<details><summary>What this was decided on</summary>\n\n" +
+          bundle.questions.find((q) => q.id === "q-risk-auth")!.context +
+          "\n\n</details>",
+        "Must not ship public.",
+      ].join("\n\n")
+    );
+  });
+
+  it("names the options an answer combines", () => {
+    const bundle = demo();
+    const question = bundle.questions.find((q) => q.id === "q-risk-backfill")!;
+    question.options = [
+      ...question.options.slice(0, 2),
+      { id: "net", label: "Own exit code for network errors", outcome: "change", stopsReview: false, combines: [] },
+      { id: "both", label: "Do both changes", outcome: "change", stopsReview: false, combines: [] },
+      {
+        id: "named",
+        label: "Both",
+        description: "The two together.",
+        outcome: "change",
+        stopsReview: false,
+        combines: ["net"],
+      },
+    ];
+    const model = buildModel(bundle);
+    const body = (optionId: string) =>
+      buildReviewDraft(model, setAnswer(emptyAnswers(bundle), question.id, { optionId }, now)).comments[0]!.body;
+    // A label that says only "both": the other options that ask for a change.
+    expect(body("both")).toContain(
+      "**Do both changes**\n- No, existing orders shouldn't be pending\n- Own exit code for network errors\n- Both: The two together."
+    );
+    // Named ones, as the analysis gave them.
+    expect(body("named")).toContain("**Both**: The two together.\n- Own exit code for network errors\n\n");
+    // "Allow both, ..." says more than "both": nothing is added.
+    expect(body("net")).toContain("**Own exit code for network errors**\n\n<details>");
   });
 
   it("quotes the code each comment is about, with a link to the lines", () => {
@@ -47,7 +100,6 @@ describe("buildReviewDraft", () => {
     const [comment] = buildReviewDraft(buildModel(bundle), answers).comments;
     expect(comment).toMatchObject({
       title: "Invoice route isn't behind withAuth",
-      body: "No, add withAuth and an ownership check\n\nMust not ship public.",
       quote: {
         path: "src/api/router.ts",
         startLine: 15,
@@ -109,13 +161,17 @@ describe("draftToGitHubReview", () => {
     answers = setAnswer(answers, "q-scope-rename", { optionId: "split" }, now);
     const review = draftToGitHubReview(model, buildReviewDraft(model, answers));
     expect(review.commit_id).toBe(bundle.pr.headSha);
-    expect(review.body).toContain("**Unrelated rename in this PR**\n\nMove it to its own PR");
+    expect(review.body).toContain(
+      "**Unrelated rename in this PR**\n\n> Should the rename stay in this PR?\n\n**Move it to its own PR**"
+    );
     expect(review.comments).toEqual([
       {
         path: "db/migrations/0042_invoice_status.sql",
         line: 2,
         side: "RIGHT",
-        body: "**Every existing order starts as pending**\n\nNo, existing orders shouldn't be pending",
+        body: expect.stringMatching(
+          /^\*\*Every existing order starts as pending\*\*\n\n> Should historical orders get invoices rendered\?\n\n\*\*No, existing orders shouldn't be pending\*\*\n\n<details>/
+        ) as string,
       },
     ]);
   });

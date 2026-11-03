@@ -1,4 +1,4 @@
-import type { Anchor, Answer, Question, ReviewAnswers } from "@revonion/schema";
+import type { Anchor, Answer, Question, QuestionOption, ReviewAnswers } from "@revonion/schema";
 import { findAnswer, isAnswered, layerStatus, stoppedAt } from "./answers";
 import { linesInRange, parsePatch, snippetLines } from "./diff";
 import { languageFor } from "./language";
@@ -93,10 +93,47 @@ function anchorQuote(model: ReviewModel, anchor: Anchor): CodeQuote | undefined 
   return codeQuote(model, anchor, rangeText(model, anchor) ?? "", languageFor(anchor.path, file?.language));
 }
 
+/** A label that says nothing but "both" or "all of them" ("Do both changes", "All of the above"). */
+const ONLY_COMBINES =
+  /^(?:(?:do|make|apply|take|choose)\s+)?(?:both|all)(?:\s+(?:of\s+)?(?:them|these|three|the\s+above|changes?|options?))*\s*\.?$/i;
+
+/**
+ * The options a chosen one stands for together: those it names, or, for a label that says only
+ * "both" or "all of them", the other options that ask for a change.
+ */
+export function combinedOptions(question: Question, option: QuestionOption): QuestionOption[] {
+  if (option.combines.length > 0) return question.options.filter((o) => option.combines.includes(o.id));
+  if (!ONLY_COMBINES.test(option.label.trim())) return [];
+  return question.options.filter((o) => o.id !== option.id && o.outcome === "change");
+}
+
+const blockquote = (text: string) =>
+  text
+    .trim()
+    .split("\n")
+    .map((line) => `> ${line}`.trimEnd())
+    .join("\n");
+
+/** An option as a line of the comment: its label (in bold, for the chosen one) and what it means. */
+const described = (option: QuestionOption, bold = false) => {
+  const label = bold ? `**${option.label}**` : option.label;
+  return option.description?.trim() ? `${label}: ${option.description.trim()}` : label;
+};
+
+/**
+ * A decision's comment, readable without the review: the question, the chosen answer (with the
+ * options it combines), the facts it was decided on (folded away), and the reviewer's own words.
+ */
 function bodyFor(question: Question, answer: Answer): string {
   const option = question.options.find((o) => o.id === answer.optionId);
-  const parts: string[] = [];
-  if (option?.outcome === "change") parts.push(option.label);
+  const parts = [blockquote(question.question)];
+  if (option) {
+    const combined = combinedOptions(question, option).map((o) => `- ${described(o)}`);
+    parts.push([described(option, true), ...combined].join("\n"));
+  }
+  if (question.context.trim()) {
+    parts.push(`<details><summary>What this was decided on</summary>\n\n${question.context.trim()}\n\n</details>`);
+  }
   if (answer.comment?.trim()) parts.push(answer.comment.trim());
   return parts.join("\n\n");
 }

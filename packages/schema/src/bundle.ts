@@ -243,6 +243,8 @@ export const QuestionOption = z.object({
   outcome: z.enum(["fine", "change"]).default("change"),
   /** Choosing this option ends the review at this layer (onion: stop and give feedback). */
   stopsReview: z.boolean().default(false),
+  /** For an option that stands for several others together ("both", "all of them"): their ids. */
+  combines: z.array(Id).default([]),
 });
 export type QuestionOption = z.infer<typeof QuestionOption>;
 

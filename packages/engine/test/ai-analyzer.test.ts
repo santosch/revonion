@@ -59,6 +59,7 @@ const options = (labels: string[]) =>
     description: "",
     outcome: i === 0 ? ("fine" as const) : ("change" as const),
     stopsReview: false,
+    combines: [] as string[],
   }));
 
 const emptyInvestigation = (patch: Partial<InvestigateOutput> = {}): InvestigateOutput => ({
@@ -250,17 +251,31 @@ describe("the AI analyzer", () => {
             },
           ],
         }),
-      edit: (request) => ({
-        ...keeping(request),
-        architectureExplanation: "One new route.",
-        warnings: [
+      edit: (request) => {
+        const kept = keeping(request);
+        kept.questions[0]!.options = [
+          ...options(["Public on purpose", "Wrap it in withAuth", "Add a test without a session"]),
           {
-            from: ["w1"],
-            text: "No test calls the route without a session.",
-            comment: "Add a test without a session.",
+            label: "Both changes",
+            description: "",
+            outcome: "change",
+            stopsReview: false,
+            // An unknown label is dropped.
+            combines: ["Wrap it in withAuth", "Add a test without a session", "Something else"],
           },
-        ],
-      }),
+        ];
+        return {
+          ...kept,
+          architectureExplanation: "One new route.",
+          warnings: [
+            {
+              from: ["w1"],
+              text: "No test calls the route without a session.",
+              comment: "Add a test without a session.",
+            },
+          ],
+        };
+      },
     });
     const { bundle, warnings } = await run(runtime);
 
@@ -284,9 +299,11 @@ describe("the AI analyzer", () => {
 
     const [risk, atypical] = bundle.questions;
     expect(risk).toMatchObject({ kind: "risk", category: "auth", groupId: "g-invoice-route", priority: 90 });
-    expect(risk!.options.map((o) => [o.id, o.outcome])).toEqual([
-      ["o1", "fine"],
-      ["o2", "change"],
+    expect(risk!.options.map((o) => [o.id, o.outcome, o.combines])).toEqual([
+      ["o1", "fine", []],
+      ["o2", "change", []],
+      ["o3", "change", []],
+      ["o4", "change", ["o2", "o3"]],
     ]);
     expect(atypical).toMatchObject({
       kind: "atypical",
