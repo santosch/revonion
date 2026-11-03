@@ -65,6 +65,8 @@ const MAX_WARNINGS = 5;
 
 /** The share of the cost limit kept for the edit pass, so the map and investigations can't use it up. */
 const EDIT_RESERVE = 0.15;
+/** The part of that reserve the edit pass leaves for the polish pass. */
+const POLISH_RESERVE = 0.03;
 
 export interface AiAnalyzerOptions {
   runtime: Runtime;
@@ -297,7 +299,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         share = 1
       ): Promise<T> => {
         // The reserve is for the last passes (edit, polish).
-        const remaining = cap - committed() - (pass === "edit" || pass === "polish" ? 0 : cap * EDIT_RESERVE);
+        const reserve = pass === "polish" ? 0 : pass === "edit" ? POLISH_RESERVE : EDIT_RESERVE;
+        const remaining = cap - committed() - cap * reserve;
         if (remaining < 0.01) throw new ModelError(`the cost limit of ${dollars(cap)} is reached`);
         // Whole cents, rounded down (with room for floating-point error, so 0.55 stays 0.55).
         const maxBudgetUsd = Math.max(0.01, Math.floor((remaining / share) * 100 + 1e-6) / 100);
@@ -577,10 +580,20 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           const question = byCandidate.get(id);
           return question?.draft ? [{ draft: question.draft, anchors: question.question.anchors }] : [];
         });
-        const [lead] = sources;
-        const [anchor] = await resolveAll(sources.flatMap((s) => s.anchors));
-        if (!lead || !anchor || !made.text.trim()) continue;
-        const groupId = lead.draft.group.id;
+        // The warning shows in its group's code, so it goes to the first source whose lines are in
+        // that group's files; lines elsewhere (callers, other groups' files) aren't on show there.
+        let placed: { draft: Draft; anchor: Anchor } | undefined;
+        for (const source of sources) {
+          const own = new Set(source.draft.files.map((f) => f.file.path));
+          const [anchor] = await resolveAll(source.anchors.filter((a) => own.has(a.path)));
+          if (anchor) {
+            placed = { draft: source.draft, anchor };
+            break;
+          }
+        }
+        if (!placed || !made.text.trim()) continue;
+        const { anchor } = placed;
+        const groupId = placed.draft.group.id;
         const count = perGroup.get(groupId) ?? 0;
         const id = `w-${hash(groupId, made.text)}`;
         if (count >= MAX_WARNINGS || codeWarnings.some((w) => w.id === id)) continue;
@@ -613,10 +626,13 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       };
 
       // 4 · Polish: the texts that break the style's rules are rewritten.
-      const texts = proseOf(analysis)
+      const breaking = proseOf(analysis)
         .map((item, i) => ({ ...item, id: `t${i + 1}`, problems: styleProblems(item.get(), style) }))
-        .filter((item) => item.problems.length > 0)
-        .slice(0, MAX_POLISH);
+        .filter((item) => item.problems.length > 0);
+      const texts = breaking.slice(0, MAX_POLISH);
+      if (breaking.length > texts.length) {
+        warnings.push(`${breaking.length - texts.length} text(s) break the writing style and weren't rewritten.`);
+      }
       if (texts.length > 0) {
         progress(`Rewriting ${texts.length} text(s) that break the writing style…`);
         try {
@@ -666,7 +682,10 @@ export function proseOf(analysis: Analysis): Prose[] {
     field(architecture, "explanation"),
     field(details, "explanation"),
     ...items(details.blindSpots ?? []),
-    ...analysis.groups.flatMap((g) => [field(g, "summary"), field(g.triage, "reason")]),
+    // Proven-harmless groups are described by the engine, in its own words.
+    ...analysis.groups
+      .filter((g) => g.triage.level !== "verified-harmless")
+      .flatMap((g) => [field(g, "summary"), field(g.triage, "reason")]),
     ...analysis.questions.flatMap((q) => [
       field(q, "context"),
       field(q, "question"),

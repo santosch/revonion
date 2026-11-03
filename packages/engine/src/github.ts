@@ -69,7 +69,9 @@ const decodeEntities = (text: string) =>
 /**
  * Where GitHub serves the description's images: in the rendered description, images attached to a
  * private repository's PR have short-lived signed links (the plain links only work in a browser
- * signed in to GitHub), and outside images go through GitHub's proxy. Unmatched URLs map to themselves.
+ * signed in to GitHub), and outside images go through GitHub's proxy. Only images GitHub rendered
+ * are downloaded (from GitHub's hosts): an image link GitHub didn't render (in an HTML comment or
+ * a code block) isn't fetched, so the description can't point the generating machine anywhere else.
  */
 export function imageLinks(html: string, urls: readonly string[]): Map<string, string> {
   const images = [...html.matchAll(IMAGE_HTML)].map((match) => ({
@@ -77,16 +79,25 @@ export function imageLinks(html: string, urls: readonly string[]): Map<string, s
     canonical: decodeEntities(ATTRIBUTE("data-canonical-src").exec(match[0])?.[1] ?? ""),
   }));
   return new Map(
-    urls.map((url) => {
-      // An attachment's id (a UUID) is the last part of its link, and part of the signed one.
-      const id = new URL(url).pathname.split("/").at(-1) ?? "";
-      const found = images.find(
-        (image) => image.canonical === url || image.src === url || (id.length >= 16 && image.src.includes(id))
-      );
-      return [url, found?.src || url];
-    })
+    urls
+      .map((url) => {
+        // An attachment's id (a UUID) is the last part of its link, and part of the signed one.
+        const id = new URL(url).pathname.split("/").at(-1) ?? "";
+        const found = images.find(
+          (image) => image.canonical === url || image.src === url || (id.length >= 16 && image.src.includes(id))
+        );
+        return found?.src && GITHUB_IMAGE_HOST.test(new URL(found.src).hostname) ? [[url, found.src] as const] : [];
+      })
+      .flat()
   );
 }
+
+/** Where GitHub serves a rendered description's images. */
+const GITHUB_IMAGE_HOST = /^(private-user-images|user-images|camo|avatars)\.githubusercontent\.com$|^github\.com$/;
+
+/** Images per review at most, and their total size. */
+const MAX_IMAGES = 12;
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024;
 
 const IMAGE_TYPE = /^image\/(png|jpeg|gif|webp|svg\+xml)$/;
 /** Images larger than this aren't embedded (a review stays small enough to open quickly). */
@@ -96,10 +107,23 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 async function download(url: string): Promise<ImageFile | null> {
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   const type = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-  if (!response.ok || !IMAGE_TYPE.test(type)) return null;
+  if (!response.ok || !response.body || !IMAGE_TYPE.test(type)) return null;
   if (Number(response.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) return null;
-  const data = new Uint8Array(await response.arrayBuffer());
-  return data.byteLength > MAX_IMAGE_BYTES ? null : { type, data };
+  // Read only as far as the limit, whatever the server says about the size.
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > MAX_IMAGE_BYTES) return null;
+    chunks.push(chunk);
+  }
+  const data = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    data.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return { type, data };
 }
 
 type Screenshot = Extract<Visual, { kind: "screenshot" }>;
@@ -238,11 +262,16 @@ export function octokitSource(token: string): GitHubSource {
     async images(owner, repo, number, urls) {
       if (urls.length === 0) return new Map();
       const { data } = await octokit.pulls.get({ owner, repo, pull_number: number, mediaType: { format: "full" } });
-      const links = imageLinks((data as { body_html?: string }).body_html ?? "", urls);
-      const files = await Promise.all(
-        urls.map(async (url) => [url, await download(links.get(url) ?? url).catch(() => null)] as const)
-      );
-      return new Map(files.flatMap(([url, file]) => (file ? [[url, file] as const] : [])));
+      const links = imageLinks((data as { body_html?: string }).body_html ?? "", urls.slice(0, MAX_IMAGES));
+      const files = new Map<string, ImageFile>();
+      let total = 0;
+      for (const [url, link] of links) {
+        const file = await download(link).catch(() => null);
+        if (!file || total + file.data.byteLength > MAX_TOTAL_BYTES) continue;
+        total += file.data.byteLength;
+        files.set(url, file);
+      }
+      return files;
     },
 
     async checks(owner, repo, sha) {

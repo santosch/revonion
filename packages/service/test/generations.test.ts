@@ -194,7 +194,7 @@ describe("generating in GitHub Actions", () => {
       log: (m) => log.push(m),
       pollMs: 1,
     });
-    expect(calls.inputs).toEqual({ "pr": "482", "request": "req-1", "model": "", "max-cost": "3", "style": "" });
+    expect(calls.inputs).toEqual({ "pr": "482", "request": "req-1", "model": "", "max-cost": "3" });
     expect(bundle.round.number).toBe(2);
     expect((await state.latest(demo().pr))?.round.number).toBe(2);
     expect(log).toContain("Running in GitHub Actions: https://github.com/run/1");

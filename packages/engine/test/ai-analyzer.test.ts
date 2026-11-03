@@ -486,6 +486,12 @@ describe("the AI analyzer", () => {
               comment: "…",
               anchor: { path: "src/api/invoice.ts", side: "new", startLine: 900, endLine: 901 },
             },
+            {
+              // In a file of another group: it wouldn't show in this group's code.
+              text: "Elsewhere.",
+              comment: "…",
+              anchor: { path: "src/util/format.ts", side: "new", startLine: 1, endLine: 1 },
+            },
           ],
         }),
       edit: (request) => ({
@@ -493,6 +499,7 @@ describe("the AI analyzer", () => {
         warnings: [
           ...candidatesIn(request.prompt).map((c) => ({ from: [c.id], text: `${c.title}.`, comment: "Fix it." })),
           { from: ["w1"], text: "Made up.", comment: "…" },
+          { from: ["w2"], text: "Elsewhere.", comment: "…" },
           ...Array.from({ length: 6 }, (_, i) => ({
             from: [candidatesIn(request.prompt)[0]!.id],
             text: `More ${i}.`,
@@ -592,7 +599,7 @@ describe("the AI analyzer", () => {
     expect(roomy.requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
       ["investigate", 0.55],
-      ["edit", 0.4],
+      ["edit", 0.37],
     ]);
 
     const tight = scripted(script, 0.3);
@@ -614,7 +621,7 @@ describe("the AI analyzer", () => {
     // map: $0.30 reported; the investigation's $0.55 budget counts as spent, so the edit pass gets $0.15.
     expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
-      ["edit", 0.15],
+      ["edit", 0.12],
     ]);
   });
 

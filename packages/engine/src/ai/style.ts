@@ -32,6 +32,8 @@ const PADDING = [
   "in short",
 ];
 
+const PADDING_PATTERN = new RegExp(`\\b(${PADDING.map((p) => p.replace(/'/g, "['’]")).join("|")})\\b`, "gi");
+
 const STE = `Write in Simplified Technical English: the rules of ASD-STE100, the standard for aircraft maintenance manuals, without its fixed dictionary. Every text the reviewer reads follows them:
 - One idea per sentence. At most 20 words in a sentence; in an explanation, at most 25.
 - Active voice: say who does what. "The workflow uploads the tarball", not "The tarball is uploaded".
@@ -58,14 +60,20 @@ export const STYLES: Record<WritingStyle, StyleRules> = {
 
 export const DEFAULT_STYLE: WritingStyle = "ste";
 
+/** The text as prose: code blocks, code spans, link targets, HTML entities and tables left out. */
+function prose(text: string): string {
+  return text
+    .replace(/```[\s\S]*?(?:```|$)/g, "\n")
+    .replace(/`[^`\n]*`/g, "CODE")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/&[a-z]+;|&#\d+;/gi, " ")
+    .replace(/^\s*\|.*$/gm, "");
+}
+
 /** The text's sentences, without code (code spans and blocks don't count as words). */
 export function sentences(text: string): string[] {
-  const prose = text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`\n]*`/g, "CODE")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
-  return prose
-    .split(/\n\s*\n|\n\s*(?:[-*+]|\d+\.)\s+|(?<=[.!?:])\s+(?=[A-Z"(*`])/)
+  return prose(text)
+    .split(/\n|(?<=[.!?:])\s+(?=[A-Z"(*])/)
     .map((s) => s.replace(/^\s*(?:[-*+]|\d+\.|#+)\s+/, "").trim())
     .filter((s) => /[A-Za-z]/.test(s));
 }
@@ -79,8 +87,9 @@ export function styleProblems(text: string, style: WritingStyle): string[] {
   const problems = sentences(text)
     .filter((s) => words(s) > maxWords)
     .map((s) => `${words(s)} words (at most ${maxWords}): "${s}"`);
-  const lower = text.toLowerCase();
-  for (const phrase of PADDING) if (lower.includes(phrase)) problems.push(`padding: "${phrase}"`);
-  if (/\w — \w|\w – \w|;\s/.test(text.replace(/`[^`\n]*`/g, ""))) problems.push("a dash or semicolon joins clauses");
+  const plain = prose(text);
+  const padding = new Set([...plain.matchAll(PADDING_PATTERN)].map((m) => m[1]!.toLowerCase().replace("’", "'")));
+  for (const phrase of padding) problems.push(`padding: "${phrase}"`);
+  if (/\w — \w|\w – \w|;\s/.test(plain)) problems.push("a dash or semicolon joins clauses");
   return problems;
 }

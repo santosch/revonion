@@ -31,16 +31,18 @@ describe("the description's images", () => {
       `<p><a href="x"><img src="https://private-user-images.githubusercontent.com/1/2-746d5031-a64c-48fd-9f6a-5c43457e5724.png?jwt=a.b&amp;c=d" alt="image"></a></p>`,
       `<img src="https://camo.githubusercontent.com/abc" data-canonical-src="${outside}">`,
     ].join("");
-    expect(imageLinks(html, [attachment, outside, "https://example.com/gone.png"])).toEqual(
+    // An image GitHub didn't render (e.g. in an HTML comment) isn't downloaded at all.
+    expect(imageLinks(html, [attachment, outside, "http://169.254.169.254/latest.png"])).toEqual(
       new Map([
         [
           attachment,
           "https://private-user-images.githubusercontent.com/1/2-746d5031-a64c-48fd-9f6a-5c43457e5724.png?jwt=a.b&c=d",
         ],
         [outside, "https://camo.githubusercontent.com/abc"],
-        ["https://example.com/gone.png", "https://example.com/gone.png"],
       ])
     );
+    // Nor one the rendered description serves from somewhere other than GitHub.
+    expect(imageLinks(`<img src="${outside}">`, [outside])).toEqual(new Map());
   });
 
   it("are embedded, linking to where they came from; the others stay links", async () => {

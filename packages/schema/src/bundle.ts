@@ -357,7 +357,7 @@ export const ArchitectureLayer = z.object({
 export const DetailsLayer = z.object({
   /** Empty when there's nothing to say beyond the groups and their warnings. */
   explanation: Markdown.default(""),
-  /** What automated checks would not catch, for the PR as a whole (reviews now put this in `warnings`). */
+  /** What automated checks would not catch, for the PR as a whole (warnings say it at their lines). */
   blindSpots: z.array(z.string()).default([]),
 });
 

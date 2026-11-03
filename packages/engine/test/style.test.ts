@@ -3,7 +3,8 @@ import { sentences, styleProblems } from "../src/ai/style.ts";
 
 describe("the writing style check", () => {
   it("splits text into sentences, list items and paragraphs, without counting code", () => {
-    expect(sentences("One. Two words here.\n\n- A list item\n- `some.code(here)` runs. Next.")).toEqual([
+    expect(sentences("**Heading**\nOne. Two words here.\n\n- A list item\n- `some.code(here)` runs. Next.")).toEqual([
+      "**Heading**",
       "One.",
       "Two words here.",
       "A list item",
@@ -18,6 +19,8 @@ describe("the writing style check", () => {
     expect(styleProblems("Notably, the job runs twice.", "ste")).toEqual(['padding: "notably"']);
     expect(styleProblems("The job runs twice; nobody notices.", "ste")).toEqual(["a dash or semicolon joins clauses"]);
     expect(styleProblems("The job runs twice. Nobody notices.", "ste")).toEqual([]);
+    // Code, entities and words that only contain a phrase don't count.
+    expect(styleProblems("Use the shortcuts.\n\n```suggestion\na(); b();\n```\nTom &amp; Jerry.", "ste")).toEqual([]);
   });
 
   it("holds caveman to 12 words, and doesn't check the detailed style", () => {

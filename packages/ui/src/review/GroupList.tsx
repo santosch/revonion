@@ -12,6 +12,7 @@ export function GroupList({ layer, showVisits = false }: { layer: "architecture"
     <RowList ordered>
       {model.groups.map((group) => {
         const stats = groupStats(model, group);
+        const warnings = model.warningsByGroup.get(group.id)?.length ?? 0;
         return (
           <RowButton key={group.id} onClick={() => goToGroup(group.id, layer)} className="or:gap-3 or:py-3">
             {showVisits ? <VisitStatus groupId={group.id} /> : <TriageDot triage={group.triage} />}
@@ -19,10 +20,10 @@ export function GroupList({ layer, showVisits = false }: { layer: "architecture"
               <span className="or:block or:truncate or:font-medium">{group.title}</span>
               <span className="or:block or:truncate or:text-[13px] or:text-muted">{group.triage.reason}</span>
             </span>
-            {layer === "details" && (model.warningsByGroup.get(group.id)?.length ?? 0) > 0 && (
+            {layer === "details" && warnings > 0 && (
               <span className="or:inline-flex or:shrink-0 or:items-center or:gap-1 or:text-xs or:text-routine-text">
                 <TriangleAlert className="or:size-3.5" aria-hidden />
-                {model.warningsByGroup.get(group.id)!.length}
+                {warnings}
                 <span className="or:sr-only"> warnings</span>
               </span>
             )}

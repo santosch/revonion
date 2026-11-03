@@ -132,7 +132,8 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
       "request": request,
       "model": options.settings.model ?? "",
       "max-cost": options.settings.maxCostUsd === undefined ? "" : String(options.settings.maxCostUsd),
-      "style": options.settings.style ?? "",
+      // Only when set: a workflow copied before it had this input refuses inputs it doesn't know.
+      ...(options.settings.style ? { style: options.settings.style } : {}),
     })
     .catch((error: unknown) => {
       const status = (error as { status?: number }).status;

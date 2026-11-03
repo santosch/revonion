@@ -24,7 +24,7 @@ export function DetailsIntro() {
       {details.explanation.trim() && (
         <Markdown className="or:text-[15px] or:leading-relaxed">{details.explanation}</Markdown>
       )}
-      {/* Reviews made before warnings went into the code list what the checks don't catch here. */}
+      {/* A review can list what the checks don't catch for the PR as a whole. */}
       {details.blindSpots.length > 0 && (
         <section className="or:space-y-3">
           <SectionTitle>What the checks won't catch</SectionTitle>
