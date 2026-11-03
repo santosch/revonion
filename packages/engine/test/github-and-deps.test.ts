@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { areaOf } from "../src/analyzer.ts";
 import { diffManifests } from "../src/dependencies.ts";
-import { evidenceFromCheckRun, evidenceFromStatus, parseRemote, screenshotsFrom } from "../src/github.ts";
+import {
+  embedScreenshots,
+  evidenceFromCheckRun,
+  evidenceFromStatus,
+  imageLinks,
+  parseRemote,
+  screenshotsFrom,
+  type GitHubSource,
+} from "../src/github.ts";
 
 describe("parseRemote", () => {
   it.each([
@@ -11,6 +19,36 @@ describe("parseRemote", () => {
     ["https://gitlab.com/acme/shop.git", null],
   ])("%s", (url, expected) => {
     expect(parseRemote(url)).toEqual(expected);
+  });
+});
+
+describe("the description's images", () => {
+  const attachment = "https://github.com/user-attachments/assets/746d5031-a64c-48fd-9f6a-5c43457e5724";
+  const outside = "https://example.com/shot.png";
+
+  it("are downloaded from where GitHub's rendered description serves them", () => {
+    const html = [
+      `<p><a href="x"><img src="https://private-user-images.githubusercontent.com/1/2-746d5031-a64c-48fd-9f6a-5c43457e5724.png?jwt=a.b&amp;c=d" alt="image"></a></p>`,
+      `<img src="https://camo.githubusercontent.com/abc" data-canonical-src="${outside}">`,
+    ].join("");
+    expect(imageLinks(html, [attachment, outside, "https://example.com/gone.png"])).toEqual(
+      new Map([
+        [attachment, "https://private-user-images.githubusercontent.com/1/2-746d5031-a64c-48fd-9f6a-5c43457e5724.png?jwt=a.b&c=d"],
+        [outside, "https://camo.githubusercontent.com/abc"],
+        ["https://example.com/gone.png", "https://example.com/gone.png"],
+      ])
+    );
+  });
+
+  it("are embedded, linking to where they came from; the others stay links", async () => {
+    const github = {
+      images: async () => new Map([[attachment, { type: "image/png", data: new Uint8Array([1, 2, 3]) }]]),
+    } as unknown as GitHubSource;
+    const shots = screenshotsFrom(`![a](${attachment}) ![b](${outside})`);
+    const { screenshots, missing } = await embedScreenshots(shots, github, { owner: "o", repo: "r", number: 1 });
+    expect(screenshots[0]).toMatchObject({ url: "data:image/png;base64,AQID", source: attachment });
+    expect(screenshots[1]).toEqual(shots[1]);
+    expect(missing).toBe(1);
   });
 });
 

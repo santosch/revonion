@@ -15,9 +15,9 @@ function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
   return (
     <figure className="or:space-y-2">
       {failed ? (
-        // Images from private repositories only load for viewers signed in to GitHub.
+        // An image that isn't embedded, from a private repository, only loads when signed in to GitHub.
         <a
-          href={screenshot.url}
+          href={screenshot.source ?? screenshot.url}
           target="_blank"
           rel="noreferrer"
           className="or:flex or:h-40 or:flex-col or:items-center or:justify-center or:gap-2 or:rounded-lg or:border or:border-dashed or:border-line-strong or:text-muted or:transition-colors or:hover:text-accent"
@@ -28,7 +28,8 @@ function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
           </span>
         </a>
       ) : (
-        <a href={screenshot.url} target="_blank" rel="noreferrer">
+        // An embedded image opens where it came from (browsers don't open data URLs as pages).
+        <a href={screenshot.source ?? screenshot.url} target="_blank" rel="noreferrer">
           <img
             src={screenshot.url}
             alt={screenshot.alt}

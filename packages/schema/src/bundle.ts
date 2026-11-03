@@ -164,6 +164,8 @@ export const Visual = z.discriminatedUnion("kind", [
     kind: z.literal("screenshot"),
     id: Id,
     url: ImageUrl,
+    /** Where the image is on the web, when `url` embeds it. */
+    source: WebUrl.optional(),
     alt: z.string().default(""),
     caption: z.string().optional(),
   }),

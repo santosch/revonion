@@ -4,7 +4,14 @@ import { proofFor } from "./classify.ts";
 import { collectDependencyChanges } from "./dependencies.ts";
 import { collectDiff, whitespaceOnlyFiles } from "./diff.ts";
 import { Git } from "./git.ts";
-import { octokitSource, parseRemote, resolveToken, screenshotsFrom, type GitHubSource } from "./github.ts";
+import {
+  embedScreenshots,
+  octokitSource,
+  parseRemote,
+  resolveToken,
+  screenshotsFrom,
+  type GitHubSource,
+} from "./github.ts";
 import { defaultStateDir, legacyPrDir, nextRound, StateDir } from "./state.ts";
 import { VERSION } from "./version.ts";
 
@@ -115,6 +122,15 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   }
   const analyzer = options.analyzer ?? basicAnalyzer;
   progress(`Analysing ${files.length} file(s) (${analyzer.name})…`);
+  const found = screenshotsFrom(pr.body);
+  if (found.length > 0) progress(`Downloading ${found.length} image(s) of the description…`);
+  const { screenshots, missing } = await embedScreenshots(found, github, pr).catch(() => ({
+    screenshots: found,
+    missing: found.length,
+  }));
+  if (missing > 0) {
+    warnings.push(`${missing} image(s) of the description couldn't be downloaded; the review links to them on GitHub.`);
+  }
   const analysis = await analyzer.analyze({
     pr,
     files,
@@ -122,7 +138,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     proofs,
     dependencyChanges,
     evidence,
-    screenshots: screenshotsFrom(pr.body),
+    screenshots,
     root,
     ...(previous ? { previous } : {}),
     progress,
