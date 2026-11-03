@@ -286,8 +286,13 @@ export async function runStop(io: Io): Promise<number> {
 
 export async function runInstall(args: string[], io: Io): Promise<number> {
   const { values } = parseArgs({ args, options: { remove: { type: "boolean", default: false } }, strict: true });
-  const icon = join(appDir(), "favicon.svg");
-  const installed = await install({ host: thisHost(), argv: thisCli(), icon, remove: values.remove }).catch(
+  const app = appDir();
+  const icons = {
+    svg: join(app, "favicon.svg"),
+    png256: join(app, "icon-256.png"),
+    tile512: join(app, "icon-tile-512.png"),
+  };
+  const installed = await install({ host: thisHost(), argv: thisCli(), icons, remove: values.remove }).catch(
     (error: unknown) => {
       throw new GenerateError(
         `Couldn't ${values.remove ? "remove" : "add"} the menu entry: ${(error as Error).message}`

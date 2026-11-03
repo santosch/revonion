@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { windowCommands, type Host } from "../src/app-window.ts";
 import { run, type Io } from "../src/cli.ts";
+import { icnsFromPng, icoFromPng } from "../src/icons.ts";
 import { desktopEntry, desktopExec, hiddenRunner, install, withPath, wslCommand } from "../src/install.ts";
 import { readRecord, recordPath, removeRecord, writeRecord } from "../src/server-record.ts";
 
@@ -67,7 +68,7 @@ describe("the menu entry", () => {
     const options = {
       host: host({ env: { XDG_DATA_HOME: data, PATH: "/usr/bin:/bin" } }),
       argv: ["/usr/bin/node", "/x/bin.js"],
-      icon,
+      icons: { svg: icon, png256: "", tile512: "" },
     };
     const { paths } = await install(options);
     expect(paths).toEqual([
@@ -79,6 +80,33 @@ describe("the menu entry", () => {
     expect(readFileSync(paths[0]!, "utf8")).toContain("Exec=/usr/bin/env PATH=/usr/bin:/bin /usr/bin/node /x/bin.js\n");
     await install({ ...options, remove: true });
     expect(() => statSync(paths[0]!)).toThrow();
+  });
+});
+
+describe("the icon files", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+  it("wrap the PNG in an .ico: one entry, the PNG right after the header", () => {
+    const ico = icoFromPng(png, 256);
+    const view = new DataView(ico.buffer);
+    expect([view.getUint16(0, true), view.getUint16(2, true), view.getUint16(4, true)]).toEqual([0, 1, 1]);
+    expect([ico[6], ico[7], view.getUint16(12, true)]).toEqual([0, 0, 32]);
+    expect([view.getUint32(14, true), view.getUint32(18, true)]).toEqual([png.length, 22]);
+    expect([...ico.slice(22)]).toEqual([...png]);
+    expect(() => icoFromPng(png, 512)).toThrow(RangeError);
+  });
+
+  it("wrap the PNG in an .icns as its 512×512 image", () => {
+    const icns = icnsFromPng(png);
+    const text = (from: number) => String.fromCharCode(...icns.slice(from, from + 4));
+    const view = new DataView(icns.buffer);
+    expect([text(0), view.getUint32(4), text(8), view.getUint32(12)]).toEqual([
+      "icns",
+      16 + png.length,
+      "ic09",
+      8 + png.length,
+    ]);
+    expect([...icns.slice(16)]).toEqual([...png]);
   });
 });
 
