@@ -1,17 +1,21 @@
 import { answersStorageKey, localStorageAnswerStore, OnionReview, ReviewSkeleton } from "@onion-review/ui";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, LayoutList } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
+import type { ReviewSummary } from "@onion-review/schema";
 import {
+  keepServerAlive,
   listReviews,
   loadReview,
   parsePrParam,
   prParam,
   serverAnswerStore,
   serverViewedSync,
-  type ReviewSummary,
-} from "./service";
-import { StartScreen } from "./StartScreen";
+} from "./local-server";
+import { Dashboard } from "./screens/Dashboard";
+import { Locked } from "./screens/Locked";
+import { Welcome } from "./screens/Welcome";
+import { iconButton } from "./styles";
 import { loadTheme, saveTheme, type Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -33,8 +37,9 @@ export function App() {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
-  // The reviews on this machine when the app runs on `onion-review serve`; null on a static host.
-  const [reviews, setReviews] = useState<ReviewSummary[] | "locked" | null>(null);
+  // The reviews on this machine when the app runs on `onion-review serve`, null on a static host;
+  // undefined until known.
+  const [reviews, setReviews] = useState<ReviewSummary[] | "locked" | null>();
 
   useEffect(() => {
     const request = initialRequest();
@@ -53,9 +58,10 @@ export function App() {
   const bundle = result?.ok ? result.bundle : null;
   const fromServer = result?.ok === true && result.kind === "service";
 
-  // The list is read again whenever the start screen shows, so new rounds appear.
+  // Which screen the app starts on depends on its host (the dashboard keeps its list fresh itself).
+  const hostUnknown = !bundle && reviews === undefined;
   useEffect(() => {
-    if (bundle) return;
+    if (!hostUnknown) return;
     let cancelled = false;
     void listReviews().then((list) => {
       if (!cancelled) setReviews(list);
@@ -63,7 +69,10 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [bundle]);
+  }, [hostUnknown]);
+
+  const onServer = fromServer || Array.isArray(reviews);
+  useEffect(() => (onServer ? keepServerAlive() : undefined), [onServer]);
 
   // Reviews from the server keep their answers there and sync viewed files with GitHub; others
   // keep answers in this browser.
@@ -113,11 +122,15 @@ export function App() {
                 setResult(null);
                 setQuery("");
               }}
-              title="Open another review"
-              aria-label="Open another review"
-              className="flex size-7 items-center justify-center rounded-md text-(--orv-muted) hover:bg-(--orv-sunken) hover:text-(--orv-fg)"
+              title={fromServer ? "Your PRs" : "Open another review"}
+              aria-label={fromServer ? "Your PRs" : "Open another review"}
+              className={iconButton}
             >
-              <FolderOpen className="size-4" aria-hidden />
+              {fromServer ? (
+                <LayoutList className="size-4" aria-hidden />
+              ) : (
+                <FolderOpen className="size-4" aria-hidden />
+              )}
             </button>
           </>
         }
@@ -125,13 +138,10 @@ export function App() {
     );
   }
 
-  return (
-    <StartScreen
-      theme={theme}
-      onThemeChange={changeTheme}
-      error={result && !result.ok ? result.error : null}
-      reviews={reviews}
-      onLoaded={open}
-    />
-  );
+  const error = result && !result.ok ? result.error : null;
+  const screen = { theme, onThemeChange: changeTheme };
+  if (reviews === undefined) return null;
+  if (reviews === "locked") return <Locked {...screen} />;
+  if (reviews === null) return <Welcome {...screen} error={error} onLoaded={open} />;
+  return <Dashboard {...screen} reviews={reviews} error={error} onLoaded={open} />;
 }

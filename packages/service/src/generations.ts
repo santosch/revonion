@@ -8,15 +8,13 @@ import {
   type GitHubSource,
   type Runtime,
 } from "@onion-review/engine";
-import type { PrRef, ReviewBundle } from "@onion-review/schema";
+import type { Generation, PrRef, ReviewBundle, Runner } from "@onion-review/schema";
 import { generateInActions, type ActionsApi } from "./actions.ts";
 import type { RepoCache } from "./repo-cache.ts";
 
 // Generating a PR's review from the app: on this machine (in a checkout from the repository cache)
 // or in GitHub Actions. Each generation keeps a log for the app to show while it runs; they live
 // as long as the server.
-
-export type Runner = "local" | "github-actions";
 
 export interface GenerationRequest {
   pr: PrRef;
@@ -25,22 +23,6 @@ export interface GenerationRequest {
   ai: boolean;
   model?: string;
   maxCostUsd?: number;
-}
-
-export interface Generation {
-  id: string;
-  pr: PrRef;
-  runner: Runner;
-  ai: boolean;
-  state: "running" | "done" | "failed";
-  log: { at: string; message: string }[];
-  startedAt: string;
-  finishedAt?: string;
-  /** The round it made. */
-  round?: number;
-  /** What the analysis cost, as estimated. */
-  costUsd?: number;
-  error?: string;
 }
 
 export interface GenerationDeps {

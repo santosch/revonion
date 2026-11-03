@@ -3,23 +3,16 @@ import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { StateDir } from "@onion-review/engine";
-import { parseAnswers, type PrRef, type ReviewAnswers, type ReviewBundle } from "@onion-review/schema";
+import {
+  parseAnswers,
+  type PrRef,
+  type ReviewAnswers,
+  type ReviewBundle,
+  type ReviewSummary,
+} from "@onion-review/schema";
 
 // The reviews kept on this machine: every round's bundle (as the engine saves them) and the
 // reviewer's answers next to it, one file per round.
-
-/** What a list of reviews shows about each. */
-export interface ReviewSummary {
-  pr: PrRef & { title: string; url: string; author: string; isDraft: boolean };
-  round: number;
-  headSha: string;
-  generatedAt: string;
-  model?: string;
-  groups: number;
-  questions: number;
-  /** Decisions answered in this round so far. */
-  answered: number;
-}
 
 export class Reviews {
   readonly state: StateDir;

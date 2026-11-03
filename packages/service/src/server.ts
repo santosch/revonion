@@ -3,9 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@onion-review/engine";
-import type { PrRef } from "@onion-review/schema";
+import type { PrRef, Runner } from "@onion-review/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
-import { GenerationBusy, type Generations, type Runner } from "./generations.ts";
+import { GenerationBusy, type Generations } from "./generations.ts";
 import type { PrFinder } from "./prs.ts";
 import { HeadMoved, type ViewedFiles } from "./viewed.ts";
 
@@ -90,6 +90,8 @@ const PR_PATH = /^\/api\/reviews\/([^/]+)\/([^/]+)\/(\d+)(\/.*)?$/;
 
 async function api(options: ServerOptions, request: IncomingMessage, url: URL): Promise<[number, unknown]> {
   const { reviews, viewed } = options;
+  // An open app says it's still there (a server started in the background stops when idle).
+  if (url.pathname === "/api/ping" && request.method === "GET") return [200, { ok: true }];
   if (url.pathname === "/api/reviews" && request.method === "GET") return [200, await reviews.list()];
 
   if (url.pathname === "/api/prs" && request.method === "GET") {

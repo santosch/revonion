@@ -3,7 +3,8 @@
 
 const memory = new Map<string, string>();
 
-function read(key: string): string | null {
+/** A remembered preference (null when there's none). */
+export function readPreference(key: string): string | null {
   try {
     return globalThis.localStorage?.getItem(key) ?? memory.get(key) ?? null;
   } catch {
@@ -11,7 +12,7 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string) {
+export function writePreference(key: string, value: string) {
   memory.set(key, value);
   try {
     globalThis.localStorage?.setItem(key, value);
@@ -26,18 +27,18 @@ const DIFF_MODE_KEY = "onion-review:diff-mode";
 
 /** Side by side unless the viewer chose otherwise. */
 export function loadDiffMode(): DiffMode {
-  return read(DIFF_MODE_KEY) === "unified" ? "unified" : "split";
+  return readPreference(DIFF_MODE_KEY) === "unified" ? "unified" : "split";
 }
 
 export function saveDiffMode(mode: DiffMode) {
-  write(DIFF_MODE_KEY, mode);
+  writePreference(DIFF_MODE_KEY, mode);
 }
 
 /** Where a viewer was in a review (a step key), so a reload continues there. */
 export function loadPosition(reviewKey: string): string | null {
-  return read(`${reviewKey}:position`);
+  return readPreference(`${reviewKey}:position`);
 }
 
 export function savePosition(reviewKey: string, stepKey: string) {
-  write(`${reviewKey}:position`, stepKey);
+  writePreference(`${reviewKey}:position`, stepKey);
 }

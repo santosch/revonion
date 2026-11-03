@@ -1,33 +1,11 @@
-import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import {
-  aiAnalyzer,
-  claudeCodeRuntime,
-  DEFAULT_MODEL,
-  defaultStateDir,
-  generate,
-  GenerateError,
-  octokitSource,
-  onionReviewHome,
-  resolveToken,
-  VERSION,
-} from "@onion-review/engine";
-import {
-  createReviewServer,
-  Generations,
-  githubPrFinder,
-  githubViewedFiles,
-  octokitActions,
-  RepoCache,
-  Reviews,
-  TOKEN_ENV,
-} from "@onion-review/service";
+import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@onion-review/engine";
 import { parseBundle, type ReviewBundle } from "@onion-review/schema";
 import { renderReviewHtml } from "@onion-review/viewer";
+import { runInstall, runOpen, runServe, runStop } from "./app-commands.ts";
+import { UsageError } from "./usage.ts";
 
 export interface Io {
   cwd: string;
@@ -38,8 +16,11 @@ export interface Io {
 const HELP = `onion-review ${VERSION}: review large pull requests from the outside in
 
 Usage:
+  onion-review                         Open the app in its own window (starts it if needed)
+  onion-review stop                    Stop the app's server
+  onion-review install [--remove]      Add onion-review to the system's app menu
   onion-review generate [options]      Review the PR of the checked-out branch
-  onion-review serve [options]         Open your reviews in the browser
+  onion-review serve [options]         Run the app's server in this terminal
   onion-review html <bundle.json>      Turn a review bundle into a single HTML file
 
 generate options:
@@ -59,7 +40,8 @@ generate options:
                        lines, at least $2)
 
 serve options:
-  --port <number>      The port on localhost (default: 4420)
+  --port <number>      The port on localhost (default: 4420; plain onion-review takes a free
+                       one when that's taken)
   --state-dir <dir>    Where rounds are kept (default: onion-review's storage)
   --billing <mode>     For analyses on this machine, as with generate (default: auto)
 
@@ -72,9 +54,6 @@ Reviews are kept in onion-review's storage: ONION_REVIEW_HOME, else ~/.local/sha
 Run inside the checked-out repository, on the PR's branch, with GITHUB_TOKEN set or
 the GitHub CLI signed in.
 `;
-
-/** A usage mistake: printed with a hint to --help, exit code 2. */
-class UsageError extends Error {}
 
 function parsePr(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -153,82 +132,6 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
   return 0;
 }
 
-/** The built app that `serve` hands to the browser. */
-function appDir(): string {
-  return join(dirname(fileURLToPath(import.meta.resolve("@onion-review/app/package.json"))), "dist");
-}
-
-async function runServe(args: string[], io: Io): Promise<number> {
-  const { values } = parseArgs({
-    args,
-    options: {
-      "port": { type: "string", default: "4420" },
-      "state-dir": { type: "string" },
-      "billing": { type: "string", default: "auto" },
-    },
-    strict: true,
-  });
-  const billing = values.billing;
-  if (billing !== "auto" && billing !== "subscription") {
-    throw new UsageError(`--billing must be "auto" or "subscription", got "${billing}"`);
-  }
-  const port = Number(values.port);
-  if (!Number.isInteger(port) || port < 0 || port > 65535)
-    throw new UsageError(`--port must be a port number, got "${values.port}"`);
-  const app = appDir();
-  if (!existsSync(join(app, "index.html"))) throw new GenerateError(`The app isn't built (${app}). Run: pnpm build`);
-  // Without a GitHub token the reviews still open; what needs GitHub says why it can't.
-  const token = await resolveToken().catch((error: unknown) => error as Error);
-  const stateDir = values["state-dir"] ?? defaultStateDir();
-  const withToken = <T>(make: (token: string) => T): T | Error => (token instanceof Error ? token : make(token));
-  if (typeof token === "string") {
-    // Git (cloning and fetching for the analysis) reads it here, through the cache's credential helper.
-    process.env[TOKEN_ENV] = token;
-    process.env.GIT_TERMINAL_PROMPT = "0";
-  }
-  // A new key every launch: only someone who sees the link below can use this server.
-  const key = randomBytes(24).toString("base64url");
-  const server = createReviewServer({
-    reviews: new Reviews(stateDir),
-    viewed: withToken(githubViewedFiles),
-    prs: withToken(githubPrFinder),
-    generations: withToken(
-      (t) =>
-        new Generations({
-          stateDir,
-          github: octokitSource(t),
-          cache: new RepoCache(join(onionReviewHome(), "cache")),
-          runtime: () => claudeCodeRuntime({ billing }),
-          actions: octokitActions(t),
-        })
-    ),
-    appDir: app,
-    key,
-  });
-  await new Promise<void>((started, failed) => {
-    server.once("error", (error: NodeJS.ErrnoException) =>
-      failed(
-        error.code === "EADDRINUSE" ? new GenerateError(`Port ${port} is in use. Pick another with --port.`) : error
-      )
-    );
-    server.listen(port, "127.0.0.1", started);
-  });
-  const { port: actual } = server.address() as { port: number };
-  io.stderr(`onion-review is running. Open: http://127.0.0.1:${actual}/?key=${key}`);
-  io.stderr("(Ctrl+C to stop)");
-  if (token instanceof Error) {
-    io.stderr(
-      `warning: without a GitHub token, viewed files don't sync and nothing can be generated: ${token.message}`
-    );
-  }
-  await new Promise<void>((stopped) => {
-    const stop = () => server.close(() => stopped());
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
-  });
-  return 0;
-}
-
 async function runHtml(args: string[], io: Io): Promise<number> {
   const { values, positionals } = parseArgs({
     args,
@@ -259,15 +162,21 @@ export async function run(argv: string[], io: Io): Promise<number> {
     switch (command) {
       case "generate":
         return await runGenerate(args, io);
+      case undefined:
+      case "open":
+        return await runOpen(args, io);
       case "serve":
         return await runServe(args, io);
+      case "stop":
+        return await runStop(io);
+      case "install":
+        return await runInstall(args, io);
       case "html":
         return await runHtml(args, io);
       case "--version":
       case "-v":
         io.stdout(VERSION);
         return 0;
-      case undefined:
       case "help":
       case "--help":
       case "-h":

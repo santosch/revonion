@@ -2,13 +2,13 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StateDir, type GitHubSource } from "@onion-review/engine";
-import { parseBundle, type PullRequest, type ReviewBundle } from "@onion-review/schema";
+import { parseBundle, type Generation, type PullRequest, type ReviewBundle } from "@onion-review/schema";
 import { demoBundle } from "@onion-review/ui/demo";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TestRepo } from "@onion-review/engine/testing";
 import { ARTIFACT_NAME, generateInActions, type ActionsApi } from "../src/actions.ts";
-import { Generations, GenerationBusy, type Generation } from "../src/generations.ts";
+import { Generations, GenerationBusy } from "../src/generations.ts";
 import { RepoCache } from "../src/repo-cache.ts";
 
 /** A repository standing in for GitHub: a base, a PR branch, and the PR's ref as GitHub has it. */

@@ -1,21 +1,17 @@
-import { parseAnswers, parseBundle, type PrRef } from "@onion-review/schema";
+import {
+  parseAnswers,
+  parseBundle,
+  type Generation,
+  type PrLists,
+  type PrRef,
+  type ReviewSummary,
+  type Runner,
+} from "@onion-review/schema";
 import type { AnswerStore, ViewedSync } from "@onion-review/ui";
 import type { LoadResult } from "./load-bundle";
 
 // The app on `onion-review serve`: reviews and answers come from the local server, and viewed
 // files go through it to GitHub. Without the server (a static host), none of this is there.
-
-/** A review on this machine, as the server lists it. */
-export interface ReviewSummary {
-  pr: PrRef & { title: string; url: string; author: string; isDraft: boolean };
-  round: number;
-  headSha: string;
-  generatedAt: string;
-  model?: string;
-  groups: number;
-  questions: number;
-  answered: number;
-}
 
 const prPath = (pr: PrRef) =>
   `/api/reviews/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/${pr.number}`;
@@ -93,10 +89,51 @@ export function serverViewedSync(pr: PrRef, headSha: string): ViewedSync {
   };
 }
 
+/** The PRs to start a review for (from GitHub, through the server). */
+export async function listPrs(): Promise<PrLists> {
+  return body<PrLists>(await fetch("/api/prs"));
+}
+
+/** The generations the server ran since it started, newest first. */
+export async function listGenerations(): Promise<Generation[]> {
+  return body<Generation[]>(await fetch("/api/generations"));
+}
+
+/** Starts generating a PR's review (with the AI analysis); it runs on in the background. */
+export async function startGeneration(pr: PrRef, runner: Runner): Promise<Generation> {
+  return body<Generation>(
+    await fetch("/api/generations", { method: "POST", headers: CHANGE, body: JSON.stringify({ ...pr, runner }) })
+  );
+}
+
+/** A PR from what someone pastes: its GitHub link, or owner/repo#number. */
+export function parsePrLink(text: string): PrRef | null {
+  const trimmed = text.trim();
+  const link = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/.exec(trimmed);
+  const short = /^([^/\s#]+)\/([^/\s#]+)#(\d+)$/.exec(trimmed);
+  const match = link ?? short;
+  return match ? { owner: match[1]!, repo: match[2]!, number: Number(match[3]) } : null;
+}
+
+/** A PR as one string, e.g. to key lists by. */
+export const prKey = (pr: PrRef) => `${pr.owner}/${pr.repo}#${pr.number}`;
+
 /** A PR as it appears in the address: owner/repo/number. */
 export const prParam = (pr: PrRef) => `${pr.owner}/${pr.repo}/${pr.number}`;
 
 export function parsePrParam(value: string): PrRef | null {
   const match = /^([^/]+)\/([^/]+)\/(\d+)$/.exec(value);
   return match ? { owner: match[1]!, repo: match[2]!, number: Number(match[3]) } : null;
+}
+
+/** How often an open app tells the server it's there. */
+const PING_MS = 60_000;
+
+/**
+ * Tells the server, while the app is open, that it's still used (a server `onion-review` started
+ * in the background stops when idle). Returns the function that stops it.
+ */
+export function keepServerAlive(): () => void {
+  const timer = setInterval(() => void fetch("/api/ping").catch(() => undefined), PING_MS);
+  return () => clearInterval(timer);
 }

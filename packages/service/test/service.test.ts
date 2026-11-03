@@ -12,6 +12,7 @@ import { Generations } from "../src/generations.ts";
 import { RepoCache } from "../src/repo-cache.ts";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewServer } from "../src/server.ts";
+import { githubPrFinder } from "../src/prs.ts";
 import { githubViewedFiles, HeadMoved, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
 
 function demo(round = 1): ReviewBundle {
@@ -291,6 +292,7 @@ describe("the local server", () => {
       author: "a",
       isDraft: false,
       updatedAt: "2026-11-03T10:00:00Z",
+      headSha: "abc1234",
     };
     const withGenerations = createReviewServer({
       reviews,
@@ -350,5 +352,44 @@ describe("the local server", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "No GitHub token." });
     offline.close();
+  });
+});
+
+describe("the PRs to review", () => {
+  it("are the open PRs that ask for your review and your own, with their newest commit", async () => {
+    const queries: string[] = [];
+    const call = async (_query: string, { q }: { q: string }) => {
+      queries.push(q);
+      const pr = {
+        number: q.includes("author:@me") ? 2 : 1,
+        title: "A PR",
+        url: "https://github.com/acme/shop/pull/1",
+        isDraft: false,
+        updatedAt: "2026-11-03T10:00:00Z",
+        headRefOid: "abc1234",
+        author: null,
+        repository: { name: "shop", owner: { login: "acme" } },
+      };
+      return { search: { nodes: [pr, {}, null] } };
+    };
+    const fake = Object.assign(call, { defaults: () => fake, endpoint: {} }) as unknown as Parameters<
+      typeof githubPrFinder
+    >[1];
+    const { reviewRequested, mine } = await githubPrFinder("token", fake).lists();
+    expect(queries.every((q) => q.startsWith("is:pr is:open archived:false"))).toBe(true);
+    expect(reviewRequested).toEqual([
+      {
+        owner: "acme",
+        repo: "shop",
+        number: 1,
+        title: "A PR",
+        url: "https://github.com/acme/shop/pull/1",
+        author: "ghost",
+        isDraft: false,
+        updatedAt: "2026-11-03T10:00:00Z",
+        headSha: "abc1234",
+      },
+    ]);
+    expect(mine.map((pr) => pr.number)).toEqual([2]);
   });
 });

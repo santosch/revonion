@@ -1,4 +1,5 @@
 import { Monitor, Moon, Sun } from "lucide-react";
+import { iconButton } from "./styles";
 import { nextTheme, type Theme } from "./theme";
 
 const ICONS = { system: Monitor, light: Sun, dark: Moon } as const;
@@ -13,7 +14,7 @@ export function ThemeToggle({ theme, onChange }: { theme: Theme; onChange: (them
       onClick={() => onChange(nextTheme(theme))}
       title={`${LABELS[theme]} (click to change)`}
       aria-label={LABELS[theme]}
-      className="flex size-7 items-center justify-center rounded-md text-(--orv-muted) hover:bg-(--orv-sunken) hover:text-(--orv-fg)"
+      className={iconButton}
     >
       <Icon className="size-4" aria-hidden />
     </button>
