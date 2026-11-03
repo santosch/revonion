@@ -1,6 +1,6 @@
 import type { Generation, PrListing, ReviewSummary } from "@onion-review/schema";
 import { describe, expect, it } from "vitest";
-import { buildDashboard } from "../src/dashboard";
+import { buildDashboard, rowView, type DashboardRow } from "../src/dashboard";
 import { parsePrLink } from "../src/local-server";
 
 const listing = (number: number, headSha = "abc1234"): PrListing => ({
@@ -65,6 +65,39 @@ describe("the dashboard", () => {
     expect(buildDashboard(null, [review(1)], [generation(2, "g", "running")]).others.map((r) => r.pr.number)).toEqual([
       1, 2,
     ]);
+  });
+});
+
+describe("a row", () => {
+  const row = (patch: Partial<DashboardRow>): DashboardRow => ({
+    key: "acme/shop#1",
+    pr: { owner: "acme", repo: "shop", number: 1 },
+    newCommits: false,
+    ...patch,
+  });
+  const failed = { ...generation(1, "g", "failed"), error: "No Claude Code." };
+
+  it("offers to generate a PR without a review, and a new round once it has new commits", () => {
+    expect(rowView(row({})).generate).toBe("generate");
+    expect(rowView(row({ review: review(1) })).generate).toBeNull();
+    expect(rowView(row({ review: review(1), newCommits: true })).generate).toBe("new-round");
+  });
+
+  it("shows a running generation, and a failed one until a newer review exists", () => {
+    const running = generation(1, "g", "running");
+    expect(rowView(row({ review: review(1), generation: running }))).toEqual({
+      generation: running,
+      generating: true,
+      generate: null,
+    });
+    // The review (09:00) is older than the failed run (11:00): try again.
+    expect(rowView(row({ review: review(1), generation: failed }))).toEqual({
+      generation: failed,
+      generating: false,
+      generate: "retry",
+    });
+    const newer = { ...review(1), generatedAt: "2026-11-03T12:00:00.000+00:00" };
+    expect(rowView(row({ review: newer, generation: failed })).generation).toBeNull();
   });
 });
 

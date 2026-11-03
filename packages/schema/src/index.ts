@@ -5,7 +5,7 @@ import { ReviewBundle } from "./bundle.ts";
 export * from "./common.ts";
 export * from "./bundle.ts";
 export * from "./answers.ts";
-export type * from "./api.ts";
+export * from "./api.ts";
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 

@@ -91,7 +91,7 @@ export class Generations {
       },
       (error: unknown) => {
         generation.state = "failed";
-        generation.error = (error as Error).message;
+        generation.error = error instanceof Error ? error.message : String(error);
         generation.finishedAt = now().toISOString();
       }
     );
@@ -113,6 +113,8 @@ export class Generations {
       const analyzer: Analyzer = request.ai
         ? aiAnalyzer({
             runtime: this.#deps.runtime(),
+            // Asked for an AI review: one without it would only look like one.
+            fallBack: false,
             ...(request.model ? { model: request.model } : {}),
             ...(request.maxCostUsd !== undefined ? { maxCostUsd: request.maxCostUsd } : {}),
           })

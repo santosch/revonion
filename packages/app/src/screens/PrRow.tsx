@@ -1,7 +1,7 @@
 import type { Generation, PrRef } from "@onion-review/schema";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
-import type { DashboardRow } from "../dashboard";
+import { rowView, type DashboardRow } from "../dashboard";
 import { button } from "../styles";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -12,12 +12,7 @@ const WHERE: Record<Generation["runner"], string> = {
   "github-actions": "in GitHub Actions",
 };
 
-/** A generation worth showing: one running, or one that failed after the review was made. */
-function shownGeneration({ generation, review }: DashboardRow): Generation | null {
-  if (!generation || generation.state === "done") return null;
-  if (generation.state === "failed" && review && review.generatedAt > generation.startedAt) return null;
-  return generation;
-}
+const GENERATE = { "generate": "Generate", "new-round": "New round", "retry": "Try again" } as const;
 
 function GenerationStatus({ generation }: { generation: Generation }) {
   const [showLog, setShowLog] = useState(false);
@@ -58,20 +53,21 @@ function GenerationStatus({ generation }: { generation: Generation }) {
 
 interface Props {
   row: DashboardRow;
-  /** The PR being opened, if any. */
+  /** This row's review is being opened. */
   opening: boolean;
+  /** Some review is being opened. */
+  busy: boolean;
   onOpen: (pr: PrRef) => void;
   onGenerate: (pr: PrRef) => void;
 }
 
 /** One PR: what it is, where its review stands, and what to do next. */
-export function PrRow({ row, opening, onOpen, onGenerate }: Props) {
+export function PrRow({ row, opening, busy, onOpen, onGenerate }: Props) {
   const { pr, listing, review } = row;
-  const title = listing?.title ?? review?.pr.title ?? `${pr.owner}/${pr.repo}#${pr.number}`;
+  const view = rowView(row);
+  const title = listing?.title ?? review?.pr.title ?? row.key;
   const url = listing?.url ?? review?.pr.url;
   const author = listing?.author ?? review?.pr.author;
-  const generation = shownGeneration(row);
-  const generating = row.generation?.state === "running";
 
   return (
     <li className="flex items-start gap-4 py-3.5">
@@ -86,35 +82,44 @@ export function PrRow({ row, opening, onOpen, onGenerate }: Props) {
           )}
         </p>
         <p className="truncate text-[13px] text-(--orv-muted)">
-          {pr.owner}/{pr.repo}#{pr.number}
+          {row.key}
           {author && ` · ${author}`}
           {listing?.isDraft && " · draft"}
         </p>
-        {generation ? (
-          <GenerationStatus generation={generation} />
-        ) : review ? (
-          <p className="truncate text-[13px] text-(--orv-muted)">
-            Round {review.round} · {review.answered}/{review.questions} decided · {when(review.generatedAt)}
-            {row.newCommits && <span className="text-(--orv-accent)"> · new commits since</span>}
-          </p>
-        ) : (
-          <p className="text-[13px] text-(--orv-subtle)">No review yet</p>
-        )}
+        <div aria-live="polite">
+          {view.generation ? (
+            <GenerationStatus generation={view.generation} />
+          ) : review ? (
+            <p className="truncate text-[13px] text-(--orv-muted)">
+              Round {review.round} · {review.answered}/{review.questions} decided · {when(review.generatedAt)}
+              {row.newCommits && <span className="text-(--orv-accent)"> · new commits since</span>}
+            </p>
+          ) : (
+            <p className="text-[13px] text-(--orv-subtle)">No review yet</p>
+          )}
+        </div>
       </div>
       <div className="flex shrink-0 gap-2 pt-0.5">
         {review && (
-          <button type="button" disabled={opening} onClick={() => onOpen(pr)} className={button("primary", "sm")}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onOpen(pr)}
+            aria-label={`Open the review of ${row.key}`}
+            className={button("primary", "sm")}
+          >
             {opening ? "Opening…" : "Open"}
           </button>
         )}
-        {(!review || row.newCommits || generating) && (
+        {(view.generating || view.generate) && (
           <button
             type="button"
-            disabled={generating}
+            disabled={view.generating}
             onClick={() => onGenerate(pr)}
+            aria-label={view.generating ? `Generating ${row.key}` : `${GENERATE[view.generate!]}: ${row.key}`}
             className={button("secondary", "sm")}
           >
-            {generating ? "Generating…" : review ? "New round" : "Generate"}
+            {view.generating ? "Generating…" : GENERATE[view.generate!]}
           </button>
         )}
       </div>

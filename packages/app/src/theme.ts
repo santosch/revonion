@@ -1,4 +1,4 @@
-import { readPreference, writePreference } from "@onion-review/ui";
+import { readChoice, writePreference } from "@onion-review/ui";
 
 export type Theme = "system" | "light" | "dark";
 
@@ -7,8 +7,7 @@ const ORDER: Theme[] = ["system", "light", "dark"];
 
 /** The remembered theme choice; "system" (follow the OS) unless the viewer picked one. */
 export function loadTheme(): Theme {
-  const stored = readPreference(KEY);
-  return ORDER.find((theme) => theme === stored) ?? "system";
+  return readChoice(KEY, ORDER, "system");
 }
 
 export function saveTheme(theme: Theme) {

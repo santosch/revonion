@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, open, readFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
 import type { Server } from "node:http";
 import { dirname, join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -28,7 +29,15 @@ import {
 import { openWindow, thisHost } from "./app-window.ts";
 import type { Io } from "./cli.ts";
 import { install, thisCli } from "./install.ts";
-import { appLink, isUp, readRecord, removeRecord, writeRecord, type ServerRecord } from "./server-record.ts";
+import {
+  isUp,
+  keyLink,
+  launchLink,
+  readRecord,
+  removeRecord,
+  writeRecord,
+  type ServerRecord,
+} from "./server-record.ts";
 import { UsageError } from "./usage.ts";
 
 // The app's commands: `serve` runs the server, `open` (plain `onion-review`) starts one in the
@@ -62,6 +71,12 @@ const isAlive = (pid: number) => {
   }
 };
 
+/** The running server, if the record names one that still answers. */
+async function running(): Promise<ServerRecord | null> {
+  const record = await readRecord();
+  return record && (await isUp(record)) ? record : null;
+}
+
 export async function runServe(args: string[], io: Io): Promise<number> {
   const { values } = parseArgs({
     args,
@@ -84,6 +99,12 @@ export async function runServe(args: string[], io: Io): Promise<number> {
   }
   const app = appDir();
   if (!existsSync(join(app, "index.html"))) throw new GenerateError(`The app isn't built (${app}). Run: pnpm build`);
+  // Another server owns the record (and the cache's checkouts): a second one only runs alongside.
+  const other = await running();
+  if (other && values.background) {
+    io.stderr(`onion-review is already running (process ${other.pid}).`);
+    return 0;
+  }
   // Without a GitHub token the reviews still open; what needs GitHub says why it can't.
   const token = await resolveToken().catch((error: unknown) => error as Error);
   const stateDir = values["state-dir"] ?? defaultStateDir();
@@ -93,13 +114,15 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     process.env[TOKEN_ENV] = token;
     process.env.GIT_TERMINAL_PROMPT = "0";
   }
+  const cache = new RepoCache(join(onionReviewHome(), "cache"));
   const generations = withToken(
     (t) =>
       new Generations({
         stateDir,
         github: octokitSource(t),
-        cache: new RepoCache(join(onionReviewHome(), "cache")),
-        runtime: () => claudeCodeRuntime({ billing }),
+        cache,
+        // Claude Code doesn't need the GitHub token.
+        runtime: () => claudeCodeRuntime({ billing, env: { ...process.env, [TOKEN_ENV]: undefined } }),
         actions: octokitActions(t),
       })
   );
@@ -114,6 +137,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     key,
   });
 
+  if (!other) await cache.clean();
   let actual: number;
   try {
     actual = await listen(server, port);
@@ -125,8 +149,8 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     actual = await listen(server, 0);
   }
   const record: ServerRecord = { pid: process.pid, port: actual, key };
-  await writeRecord(record);
-  io.stderr(`onion-review is running. Open: ${appLink(record)}`);
+  if (!other) await writeRecord(record);
+  io.stderr(`onion-review is running. Open: ${keyLink(record)}`);
   io.stderr(values.background ? "(It stops when idle, or with: onion-review stop)" : "(Ctrl+C to stop)");
   if (token instanceof Error) {
     io.stderr(
@@ -143,11 +167,12 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
     if (values.background) {
-      let lastRequest = Date.now();
-      server.on("request", () => (lastRequest = Date.now()));
+      // A monotonic clock: time the machine was asleep doesn't count as idle.
+      let lastRequest = performance.now();
+      server.on("request", () => (lastRequest = performance.now()));
       const busy = () => !(generations instanceof Error) && generations.list().some((g) => g.state === "running");
       setInterval(() => {
-        if (Date.now() - lastRequest > IDLE_MS && !busy()) {
+        if (performance.now() - lastRequest > IDLE_MS && !busy()) {
           io.stderr("onion-review stops: the app hasn't been open for a while.");
           stop();
         }
@@ -155,36 +180,71 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     }
   });
   await removeRecord(process.pid);
+  if (values.background) {
+    // Analyses still running (Claude Code, git) are in this server's process group (it was started
+    // detached): they stop with it rather than write a round nobody follows.
+    process.removeAllListeners("SIGTERM");
+    process.kill(-process.pid, "SIGTERM");
+  }
   return 0;
 }
 
-/** Starts `serve --background` detached, its output in a log, and waits until it answers. */
+/** The server log, cut back when it grows past this. */
+const LOG_LIMIT = 1_000_000;
+
+/** Starts `serve --background` detached, its output in a log, and waits until a server answers. */
 async function startInBackground(): Promise<ServerRecord> {
   const logPath = join(onionReviewHome(), "server.log");
   await mkdir(dirname(logPath), { recursive: true });
+  if (((await stat(logPath).catch(() => null))?.size ?? 0) > LOG_LIMIT) await rm(logPath, { force: true });
   // The log has the link with the key in it.
   const log = await open(logPath, "a", 0o600);
   await log.chmod(0o600);
   const [node, ...cli] = thisCli();
-  const child = spawn(node!, [...cli, "serve", "--background"], { detached: true, stdio: ["ignore", log.fd, log.fd] });
+  let exited = false;
+  const child = spawn(node!, [...cli, "serve", "--background"], { detached: true, stdio: ["ignore", log.fd, log.fd] })
+    .once("exit", () => (exited = true))
+    .once("error", () => (exited = true));
   child.unref();
   await log.close();
-  let exited = false;
-  child.once("exit", () => (exited = true));
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline && !exited) {
-    const record = await readRecord();
-    if (record && record.pid === child.pid && (await isUp(record))) return record;
+    // Any server that answers will do: another launch may have started one at the same time.
+    const record = await running();
+    if (record) return record;
     await delay(200);
   }
+  const record = await running();
+  if (record) return record;
   const output = (await readFile(logPath, "utf8").catch(() => "")).trim().split("\n").slice(-5).join("\n");
   throw new GenerateError(`onion-review didn't start (its log: ${logPath}):\n${output}`);
 }
 
-/** The running server, if the record names one that still answers. */
-async function running(): Promise<ServerRecord | null> {
-  const record = await readRecord();
-  return record && (await isUp(record)) ? record : null;
+/** Only one launch starts a server at a time; another one waits for that server. */
+async function startOnce(): Promise<ServerRecord> {
+  const lock = join(onionReviewHome(), "starting.lock");
+  await mkdir(dirname(lock), { recursive: true });
+  for (const deadline = Date.now() + 40_000; Date.now() < deadline;) {
+    const handle = await open(lock, "wx").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error;
+      return null;
+    });
+    if (handle) {
+      try {
+        return (await running()) ?? (await startInBackground());
+      } finally {
+        await handle.close();
+        await rm(lock, { force: true });
+      }
+    }
+    const record = await running();
+    if (record) return record;
+    // A lock older than any start is left over from a launch that was killed.
+    const age = Date.now() - ((await stat(lock).catch(() => null))?.mtimeMs ?? 0);
+    if (age > 35_000) await rm(lock, { force: true });
+    await delay(250);
+  }
+  throw new GenerateError("onion-review didn't start: another launch is still starting it.");
 }
 
 export async function runOpen(args: string[], io: Io): Promise<number> {
@@ -197,14 +257,14 @@ export async function runOpen(args: string[], io: Io): Promise<number> {
   let record = await running();
   if (!record) {
     io.stderr("Starting onion-review…");
-    record = await startInBackground();
+    record = await startOnce();
   }
-  const link = appLink(record);
+  const link = await launchLink(record);
   const opened = await openWindow(link);
   io.stderr(
     opened
       ? "onion-review is open. It stops when idle, or with: onion-review stop"
-      : `No browser could be started. Open: ${link}`
+      : `No browser could be started. Open (once, within a minute): ${link}`
   );
   if (values.wait) while (isAlive(record.pid)) await delay(5000);
   return 0;
@@ -237,7 +297,7 @@ export async function runInstall(args: string[], io: Io): Promise<number> {
   io.stderr(
     values.remove
       ? `Removed onion-review from the app menu (${installed.paths.join(", ")}).`
-      : `Added onion-review to the app menu: ${installed.paths.join(", ")}\nIt runs: ${thisCli().join(" ")} open`
+      : `Added onion-review to the app menu: ${installed.paths.join(", ")}\nIt runs onion-review as this shell does (run install again after moving onion-review or changing Node).`
   );
   return 0;
 }

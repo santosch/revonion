@@ -47,7 +47,7 @@ export async function listReviews(): Promise<ReviewSummary[] | "locked" | null> 
 }
 
 export async function loadReview(pr: PrRef): Promise<LoadResult> {
-  const name = `${pr.owner}/${pr.repo}#${pr.number}`;
+  const name = prKey(pr);
   try {
     const parsed = parseBundle(await body<unknown>(await fetch(prPath(pr))));
     return parsed.ok

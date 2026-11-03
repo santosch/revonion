@@ -66,6 +66,11 @@ export interface AiAnalyzerOptions {
   concurrency?: number;
   /** Stops spending past this estimated total in dollars (default: $5 per 1,000 changed lines, at least $2). */
   maxCostUsd?: number;
+  /**
+   * When the analysis can't start (e.g. Claude Code isn't there): true sorts the review without AI,
+   * with a warning; false fails, so a caller can say why and try again (default: true).
+   */
+  fallBack?: boolean;
 }
 
 /** A group as the AI analyzer builds it, with what the passes need along the way. */
@@ -337,6 +342,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           explore: false,
         });
       } catch (error) {
+        if (options.fallBack === false) throw error;
         const basic = await basicAnalyzer.analyze(input);
         return {
           ...basic,

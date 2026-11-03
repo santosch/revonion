@@ -21,13 +21,19 @@ export function writePreference(key: string, value: string) {
   }
 }
 
+/** A remembered choice among `options`; the fallback when there's none (or an unknown one). */
+export function readChoice<T extends string>(key: string, options: readonly T[], fallback: T): T {
+  const stored = readPreference(key);
+  return options.find((option) => option === stored) ?? fallback;
+}
+
 export type DiffMode = "split" | "unified";
 
 const DIFF_MODE_KEY = "onion-review:diff-mode";
 
 /** Side by side unless the viewer chose otherwise. */
 export function loadDiffMode(): DiffMode {
-  return readPreference(DIFF_MODE_KEY) === "unified" ? "unified" : "split";
+  return readChoice<DiffMode>(DIFF_MODE_KEY, ["split", "unified"], "split");
 }
 
 export function saveDiffMode(mode: DiffMode) {

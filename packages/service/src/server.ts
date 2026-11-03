@@ -1,9 +1,9 @@
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@onion-review/engine";
-import type { PrRef, Runner } from "@onion-review/schema";
+import { isRunner, type PrRef } from "@onion-review/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, type Generations } from "./generations.ts";
 import type { PrFinder } from "./prs.ts";
@@ -160,8 +160,6 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
   throw new HttpError(404, "Not found.");
 }
 
-const RUNNERS: readonly Runner[] = ["local", "github-actions"];
-
 async function generationsApi(options: ServerOptions, request: IncomingMessage, url: URL): Promise<[number, unknown]> {
   const { generations } = options;
   if (!generations || generations instanceof Error) {
@@ -171,13 +169,13 @@ async function generationsApi(options: ServerOptions, request: IncomingMessage, 
   if (url.pathname === "/api/generations" && request.method === "POST") {
     const body = (await readJson(request)) as Record<string, unknown>;
     const pr = { owner: body.owner, repo: body.repo, number: body.number };
-    const runner = body.runner as Runner;
+    const { runner } = body;
     if (
       typeof pr.owner !== "string" ||
       typeof pr.repo !== "string" ||
       typeof pr.number !== "number" ||
       !isPrRef(pr as PrRef) ||
-      !RUNNERS.includes(runner) ||
+      !isRunner(runner) ||
       (body.ai !== undefined && typeof body.ai !== "boolean") ||
       (body.model !== undefined && (typeof body.model !== "string" || !body.model.trim())) ||
       (body.maxCostUsd !== undefined && !(typeof body.maxCostUsd === "number" && body.maxCostUsd > 0))
@@ -224,7 +222,11 @@ async function appFile(appDir: string, pathname: string): Promise<{ body: Buffer
 }
 
 /** The cookie that carries the launch key; per port, so several servers don't mix. */
-const cookieName = (port: number) => `onion-review-key-${port}`;
+/** The cookie that carries the launch key (per port, so two servers don't share one). */
+export const cookieName = (port: number) => `onion-review-key-${port}`;
+
+/** How long a launch code (see below) can be used. */
+const CODE_MS = 60_000;
 
 function hasKey(request: IncomingMessage, port: number, key: string): boolean {
   const cookie = (request.headers.cookie ?? "")
@@ -239,6 +241,14 @@ function hasKey(request: IncomingMessage, port: number, key: string): boolean {
 
 export function createReviewServer(options: ServerOptions): Server {
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
+  // One-time codes that stand in for the key in a link (e.g. the app window `onion-review` opens),
+  // so the key isn't on a browser's command line or in its history; each opens one browser.
+  const codes = new Map<string, number>();
+  const takeCode = (code: string) => {
+    const expires = codes.get(code);
+    codes.delete(code);
+    return expires !== undefined && expires > Date.now();
+  };
 
   async function handle(request: IncomingMessage, response: ServerResponse, port: number) {
     if (!isLocalHost(request.headers.host, port)) return send(response, 403, { error: "Only for this machine." });
@@ -251,11 +261,19 @@ export function createReviewServer(options: ServerOptions): Server {
       return send(response, 400, { error: "Not a valid address." });
     }
 
-    // The link `serve` prints: the key becomes a cookie, and the address loses it again.
+    // The link `serve` prints (with the key) or `onion-review` opens (with a launch code): the key
+    // becomes a cookie, and the address loses it again.
     const offered = url.searchParams.get("key");
-    if (offered !== null && request.method === "GET") {
-      if (offered !== options.key) return send(response, 403, { error: "This link is from another launch." });
+    const code = url.searchParams.get("code");
+    if ((offered !== null || code !== null) && request.method === "GET") {
+      if (offered !== null && offered !== options.key) {
+        return send(response, 403, { error: "This link is from another launch." });
+      }
+      if (offered === null && !takeCode(code!)) {
+        return send(response, 403, { error: "This link was used already or is too old. Run onion-review again." });
+      }
       url.searchParams.delete("key");
+      url.searchParams.delete("code");
       response.writeHead(303, {
         "set-cookie": `${cookieName(port)}=${options.key}; Path=/; HttpOnly; SameSite=Strict`,
         "location": `${url.pathname}${url.search}`,
@@ -270,6 +288,12 @@ export function createReviewServer(options: ServerOptions): Server {
       const changes = request.method !== "GET" && request.method !== "HEAD";
       if (changes && request.headers[CHANGE_HEADER] !== "1") {
         return send(response, 403, { error: `Changes need the ${CHANGE_HEADER} header.` });
+      }
+      if (pathname === "/api/launch-codes" && request.method === "POST") {
+        for (const [old, expires] of codes) if (expires <= Date.now()) codes.delete(old);
+        const fresh = randomBytes(24).toString("base64url");
+        codes.set(fresh, Date.now() + CODE_MS);
+        return send(response, 201, { code: fresh });
       }
       try {
         const [status, body] = await api(options, request, url);

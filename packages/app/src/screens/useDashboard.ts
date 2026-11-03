@@ -1,5 +1,12 @@
-import type { Generation, PrLists, PrRef, ReviewSummary, Runner } from "@onion-review/schema";
-import { readPreference, writePreference } from "@onion-review/ui";
+import {
+  RUNNERS,
+  type Generation,
+  type PrLists,
+  type PrRef,
+  type ReviewSummary,
+  type Runner,
+} from "@onion-review/schema";
+import { readChoice, writePreference } from "@onion-review/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboard } from "../dashboard";
 import { listGenerations, listPrs, listReviews, startGeneration } from "../local-server";
@@ -8,7 +15,7 @@ const RUNNER_KEY = "onion-review:runner";
 /** How often running generations are asked about. */
 const POLL_MS = 2000;
 
-const message = (error: unknown) => (error as Error).message;
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * The dashboard's data, kept fresh: the reviews on this machine, the PRs GitHub lists, and the
@@ -22,11 +29,11 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [generationsError, setGenerationsError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
-  const [runner, setRunner] = useState<Runner>(() =>
-    readPreference(RUNNER_KEY) === "github-actions" ? "github-actions" : "local"
-  );
+  const [runner, setRunner] = useState<Runner>(() => readChoice(RUNNER_KEY, RUNNERS, "local"));
   // Generations seen finished, so a newly finished one reads the reviews again.
   const finished = useRef(new Set<string>());
+  // The newest change to the generations; an answer to an older request is out of date.
+  const generationsVersion = useRef(0);
 
   const loadReviews = useCallback(async () => {
     const list = await listReviews();
@@ -43,22 +50,25 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   }, []);
 
   const loadGenerations = useCallback(async () => {
+    const version = ++generationsVersion.current;
     try {
       const list = await listGenerations();
+      if (version !== generationsVersion.current) return;
+      const newlyDone = list.some((g) => g.state === "done" && !finished.current.has(g.id));
+      for (const g of list) if (g.state !== "running") finished.current.add(g.id);
+      // The new review first, so the row doesn't show "no review" in between.
+      if (newlyDone) await loadReviews();
       setGenerations(list);
       setGenerationsError(null);
-      const newlyDone = list.filter((g) => g.state === "done" && !finished.current.has(g.id));
-      for (const g of list) if (g.state !== "running") finished.current.add(g.id);
-      if (newlyDone.length > 0) await loadReviews();
     } catch (error) {
-      setGenerationsError(message(error));
+      if (version === generationsVersion.current) setGenerationsError(message(error));
     }
   }, [loadReviews]);
 
-  const refresh = useCallback(
-    () => Promise.all([loadReviews(), loadPrs(), loadGenerations()]),
-    [loadReviews, loadPrs, loadGenerations]
-  );
+  const refresh = useCallback(async () => {
+    setStartError(null);
+    await Promise.all([loadReviews(), loadPrs(), loadGenerations()]);
+  }, [loadReviews, loadPrs, loadGenerations]);
 
   useEffect(() => {
     void refresh();
@@ -78,14 +88,18 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     return () => clearInterval(timer);
   }, [running, loadGenerations]);
 
+  /** Starts generating a PR's review; false if the server refused (the reason is in `errors`). */
   const generate = useCallback(
     async (pr: PrRef) => {
       setStartError(null);
       try {
         const started = await startGeneration(pr, runner);
+        generationsVersion.current++;
         setGenerations((list) => [started, ...list]);
+        return true;
       } catch (error) {
         setStartError(message(error));
+        return false;
       }
     },
     [runner]
@@ -103,6 +117,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     /** Whether GitHub's lists have been read (or failed to). */
     prsLoaded: prs !== null || prsError !== null,
     errors: { prs: prsError, generations: generationsError, start: startError },
+    clearStartError: () => setStartError(null),
     runner,
     setRunner: changeRunner,
     generate,

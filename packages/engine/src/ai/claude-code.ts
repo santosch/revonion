@@ -53,11 +53,16 @@ export function claudeCodeArgs(request: ModelRequest): string[] {
   ];
 }
 
-/** Claude Code's environment: no traces of a surrounding Claude Code session; API keys hidden on request. */
+/**
+ * Claude Code's environment: no traces of a surrounding Claude Code session, no GitHub token (it
+ * only reads the checkout); API keys hidden on request.
+ */
 export function claudeCodeEnv(base: NodeJS.ProcessEnv, billing: "auto" | "subscription"): NodeJS.ProcessEnv {
   const env = { ...base };
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_ENTRYPOINT;
+  delete env.GITHUB_TOKEN;
+  delete env.GH_TOKEN;
   if (billing === "subscription") {
     // Only the signed-in account: no API key, no cloud provider, no other endpoint.
     for (const name of [

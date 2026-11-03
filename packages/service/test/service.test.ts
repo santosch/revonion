@@ -218,6 +218,21 @@ describe("the local server", () => {
     expect((await fetch(`${base}/?key=wrong`, { redirect: "manual" })).status).toBe(403);
   });
 
+  it("opens a browser with a one-time code instead of the key", async () => {
+    const mint = () =>
+      fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-onion-review": "1", cookie } });
+    expect(
+      (await fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-onion-review": "1" } })).status
+    ).toBe(401);
+    const { code } = (await (await mint()).json()) as { code: string };
+    const first = await fetch(`${base}/?code=${code}`, { redirect: "manual" });
+    expect(first.status).toBe(303);
+    expect(first.headers.get("location")).toBe("/");
+    expect(first.headers.get("set-cookie")).toMatch(/^onion-review-key-\d+=launch-key-123;/);
+    expect((await fetch(`${base}/?code=${code}`, { redirect: "manual" })).status).toBe(403);
+    expect((await get("/api/ping")).status).toBe(200);
+  });
+
   it("serves the reviews, a review and its answers", async () => {
     const list = (await (await get("/api/reviews")).json()) as { pr: PrRef }[];
     expect(list.map((r) => r.pr.number)).toEqual([482]);

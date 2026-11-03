@@ -72,3 +72,23 @@ export function buildDashboard(
   }
   return { reviewRequested, mine, others };
 }
+
+/** What a row shows and offers. */
+export interface RowView {
+  /** The generation to show instead of the review's status: one running, or one that failed since. */
+  generation: Generation | null;
+  generating: boolean;
+  /** What generating does from here, if it's offered. */
+  generate: "generate" | "new-round" | "retry" | null;
+}
+
+export function rowView({ generation, review, newCommits }: DashboardRow): RowView {
+  const generating = generation?.state === "running";
+  const failed =
+    generation?.state === "failed" && (!review || Date.parse(review.generatedAt) < Date.parse(generation.startedAt));
+  return {
+    generation: generating || failed ? generation : null,
+    generating,
+    generate: !review ? "generate" : failed ? "retry" : newCommits ? "new-round" : null,
+  };
+}

@@ -58,8 +58,9 @@ export function App() {
   const bundle = result?.ok ? result.bundle : null;
   const fromServer = result?.ok === true && result.kind === "service";
 
-  // Which screen the app starts on depends on its host (the dashboard keeps its list fresh itself).
-  const hostUnknown = !bundle && reviews === undefined;
+  // Which screen the app shows without a review depends on its host (asked once; the dashboard
+  // keeps its list fresh itself).
+  const hostUnknown = reviews === undefined;
   useEffect(() => {
     if (!hostUnknown) return;
     let cancelled = false;
@@ -140,7 +141,8 @@ export function App() {
 
   const error = result && !result.ok ? result.error : null;
   const screen = { theme, onThemeChange: changeTheme };
-  if (reviews === undefined) return null;
+  // An empty page in the chosen theme while the host is asked.
+  if (reviews === undefined) return <div data-theme={theme} className="or-root h-full" />;
   if (reviews === "locked") return <Locked {...screen} />;
   if (reviews === null) return <Welcome {...screen} error={error} onLoaded={open} />;
   return <Dashboard {...screen} reviews={reviews} error={error} onLoaded={open} />;

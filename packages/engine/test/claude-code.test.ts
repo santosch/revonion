@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudeCodeArgs, claudeCodeRuntime } from "../src/ai/claude-code.ts";
+import { claudeCodeArgs, claudeCodeEnv, claudeCodeRuntime } from "../src/ai/claude-code.ts";
 import { ModelError, type ModelRequest } from "../src/ai/runtime.ts";
 import { TestRepo } from "./helpers.ts";
 
@@ -85,6 +85,11 @@ describe("running Claude Code", () => {
       turns: 3,
     });
     expect(call()).toMatchObject({ prompt: "The diff…", cwd: dir, apiKey: "sk-test", nested: null });
+  });
+
+  it("keeps GitHub tokens from Claude Code", () => {
+    const env = claudeCodeEnv({ GITHUB_TOKEN: "gh1", GH_TOKEN: "gh2", HOME: "/home/me" }, "auto");
+    expect(env).toEqual({ HOME: "/home/me" });
   });
 
   it("hides API keys when it should bill the subscription", async () => {

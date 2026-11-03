@@ -493,6 +493,18 @@ describe("the AI analyzer", () => {
     expect(bundle.generator.runs).toHaveLength(1);
   });
 
+  it("fails instead when it mustn't fall back", async () => {
+    const { runtime } = scripted({ map: () => ({ nonsense: true }) as never });
+    await expect(
+      generate({
+        cwd: repo.dir,
+        github,
+        stateDir: join(repo.dir, ".onion-review"),
+        analyzer: aiAnalyzer({ runtime, model: "test-model", fallBack: false }),
+      })
+    ).rejects.toThrow();
+  });
+
   it("keeps part of the cost limit for the edit pass and hands each run what's left", async () => {
     const script = {
       map: (hunks: Map<string, string[]>) => map(hunks),

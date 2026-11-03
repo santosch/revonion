@@ -4,7 +4,7 @@ export { OnionReview, type OnionReviewProps } from "./OnionReview";
 export { ReviewSkeleton } from "./shell/ReviewSkeleton";
 export { localStorageAnswerStore, memoryAnswerStore, answersStorageKey, type AnswerStore } from "./model/stores";
 export type { ViewedSync } from "./model/viewed";
-export { readPreference, writePreference } from "./model/preferences";
+export { readChoice, writePreference } from "./model/preferences";
 export {
   buildReviewDraft,
   draftToGitHubReview,

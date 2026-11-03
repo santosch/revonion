@@ -67,7 +67,8 @@ export function windowCommands(url: string, host: Host): Command[] {
     commands.push({ command: "open", args: [url] });
   } else if (host.wsl) {
     commands.push(...WINDOWS.filter(host.exists).map((path) => ({ command: path, args: [app] })));
-    commands.push({ command: "explorer.exe", args: [url] });
+    // By its path: a menu entry's PATH has no Windows folders (see install.ts).
+    commands.push({ command: "/mnt/c/Windows/explorer.exe", args: [url] });
   } else {
     const path = (host.env.PATH ?? "").split(delimiter).filter(Boolean);
     const found = LINUX.flatMap((name) =>
@@ -82,14 +83,24 @@ export function windowCommands(url: string, host: Host): Command[] {
   return commands;
 }
 
-/** Starts a command without waiting for it; false if it couldn't start. */
+/** How long a browser gets to fail (no display, a broken install) before it counts as started. */
+const SETTLE_MS = 1500;
+
+/**
+ * Starts a command without waiting for it to end; false if it couldn't start, or ended with an
+ * error right away. (A browser that hands the window to its running instance ends at once, fine.)
+ */
 function start({ command, args }: Command): Promise<boolean> {
   return new Promise((resolve) => {
     const child = spawn(command, args, { detached: true, stdio: "ignore" });
     child.once("error", () => resolve(false));
     child.once("spawn", () => {
       child.unref();
-      resolve(true);
+      const settled = setTimeout(() => resolve(true), SETTLE_MS);
+      child.once("exit", (code) => {
+        clearTimeout(settled);
+        resolve(code === 0);
+      });
     });
   });
 }

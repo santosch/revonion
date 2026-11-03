@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Git } from "@onion-review/engine";
 import type { PrRef } from "@onion-review/schema";
@@ -15,7 +15,21 @@ import type { PrRef } from "@onion-review/schema";
 /** The environment variable the credential helper reads the GitHub token from. */
 export const TOKEN_ENV = "ONION_REVIEW_GITHUB_TOKEN";
 
-const HELPER = `!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$${TOKEN_ENV}"; }; f`;
+/** Answers only for https://github.com: a PR can't point git (or git-lfs) elsewhere to get it. */
+export const CREDENTIAL_HELPER = [
+  "!f() {",
+  'test "$1" = get || exit 0; p=; h=;',
+  'while read -r l; do case "$l" in protocol=https) p=1;; host=github.com) h=1;; esac; done;',
+  'test "$p$h" = 11 || exit 0;',
+  `echo username=x-access-token; echo "password=$${TOKEN_ENV}";`,
+  "}; f",
+].join(" ");
+
+/** Checkouts don't run git-lfs: it would fetch from wherever the PR's .lfsconfig points. */
+const NO_LFS = ["-c", "filter.lfs.smudge=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"];
+
+/** A branch name as part of one ref name: `release` and `release/1.0` can't both be folders' names. */
+const refPart = (branch: string) => encodeURIComponent(branch);
 
 /** What a run needs to check out a PR. */
 export interface PrHead extends PrRef {
@@ -45,6 +59,14 @@ export class RepoCache {
     return join(this.dir, "repos", pr.owner, `${pr.repo}.git`);
   }
 
+  /**
+   * Removes the worktrees runs left behind when the server stopped during one (call it before any
+   * run starts; their records in the clones go with the next run's prune).
+   */
+  async clean(): Promise<void> {
+    await rm(join(this.dir, "worktrees"), { recursive: true, force: true });
+  }
+
   async #exclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
     const run = (this.#locks.get(key) ?? Promise.resolve()).then(work, work);
     this.#locks.set(key, run);
@@ -63,22 +85,26 @@ export class RepoCache {
       if (!existsSync(join(repoDir, "HEAD"))) {
         progress(`Cloning ${pr.owner}/${pr.repo} (once; later runs only fetch)…`);
         await mkdir(dirname(repoDir), { recursive: true });
+        // Made aside and moved in when complete, so a clone that was cut short isn't taken for one.
+        const partial = `${repoDir}.partial`;
+        await rm(partial, { recursive: true, force: true });
         await new Git(dirname(repoDir)).run([
           "-c",
           "credential.helper=",
           "-c",
-          `credential.helper=${HELPER}`,
+          `credential.helper=${CREDENTIAL_HELPER}`,
           "clone",
           "--bare",
           "--filter=blob:none",
           "--no-tags",
           this.#url(pr.owner, pr.repo),
-          repoDir,
+          partial,
         ]);
-        const repo = new Git(repoDir);
+        const clone = new Git(partial);
         // Only this helper for the clone's own requests (later fetches, file contents on demand).
-        await repo.run(["config", "--replace-all", "credential.helper", ""]);
-        await repo.run(["config", "--add", "credential.helper", HELPER]);
+        await clone.run(["config", "--replace-all", "credential.helper", ""]);
+        await clone.run(["config", "--add", "credential.helper", CREDENTIAL_HELPER]);
+        await rename(partial, repoDir);
       }
       const repo = new Git(repoDir);
       await repo.run(["check-ref-format", "--branch", pr.baseRef]);
@@ -89,7 +115,7 @@ export class RepoCache {
         "--no-tags",
         "origin",
         `+refs/pull/${pr.number}/head:refs/onion-review/pull/${pr.number}`,
-        `+refs/heads/${pr.baseRef}:refs/onion-review/base/${pr.baseRef}`,
+        `+refs/heads/${pr.baseRef}:refs/onion-review/base/${refPart(pr.baseRef)}`,
       ]);
       if (!(await repo.hasCommit(pr.headSha))) {
         throw new Error(`The PR's head ${pr.headSha.slice(0, 7)} isn't on GitHub's PR branch anymore; try again.`);
@@ -97,7 +123,7 @@ export class RepoCache {
       await repo.run(["worktree", "prune"]);
       progress(`Checking out ${pr.headSha.slice(0, 7)}…`);
       await mkdir(dirname(root), { recursive: true });
-      await repo.run(["worktree", "add", "--detach", root, pr.headSha]);
+      await repo.run([...NO_LFS, "worktree", "add", "--detach", root, pr.headSha]);
     });
     return {
       root,

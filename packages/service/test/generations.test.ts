@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,9 +8,9 @@ import { demoBundle } from "@onion-review/ui/demo";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TestRepo } from "@onion-review/engine/testing";
-import { ARTIFACT_NAME, generateInActions, type ActionsApi } from "../src/actions.ts";
+import { ARTIFACT_NAME, generateInActions, octokitActions, type ActionsApi } from "../src/actions.ts";
 import { Generations, GenerationBusy } from "../src/generations.ts";
-import { RepoCache } from "../src/repo-cache.ts";
+import { CREDENTIAL_HELPER, RepoCache, TOKEN_ENV } from "../src/repo-cache.ts";
 
 /** A repository standing in for GitHub: a base, a PR branch, and the PR's ref as GitHub has it. */
 function upstream() {
@@ -126,6 +127,25 @@ describe("generating on this machine", () => {
   });
 });
 
+describe("the cache's credential helper", () => {
+  const fill = (host: string) =>
+    execFileSync(
+      "git",
+      ["-c", "credential.helper=", "-c", `credential.helper=${CREDENTIAL_HELPER}`, "credential", "fill"],
+      {
+        input: `protocol=https\nhost=${host}\n\n`,
+        env: { ...process.env, [TOKEN_ENV]: "the-token", GIT_TERMINAL_PROMPT: "0" },
+        stdio: ["pipe", "pipe", "ignore"],
+      }
+    ).toString();
+
+  it("gives the token to github.com only", () => {
+    expect(fill("github.com")).toContain("password=the-token");
+    // E.g. a PR's .lfsconfig pointing git-lfs elsewhere: no token, and no prompt either.
+    expect(() => fill("lfs.example.com")).toThrow();
+  });
+});
+
 describe("generating in GitHub Actions", () => {
   let dir: string;
   beforeEach(() => {
@@ -142,6 +162,7 @@ describe("generating in GitHub Actions", () => {
   function fakeActions(bundle: unknown, conclusion = "success") {
     const calls: { inputs?: Record<string, string> } = {};
     let looks = 0;
+    let checks = 0;
     const api: ActionsApi = {
       defaultBranch: async () => "main",
       dispatch: async (_owner, _repo, _ref, inputs) => {
@@ -149,7 +170,11 @@ describe("generating in GitHub Actions", () => {
       },
       findRun: async () =>
         ++looks > 1 ? { id: 1, url: "https://github.com/run/1", status: "queued", conclusion: null } : null,
-      run: async () => ({ id: 1, url: "https://github.com/run/1", status: "completed", conclusion }),
+      // GitHub hiccups once while the run is followed.
+      run: async () => {
+        if (++checks === 1) throw new Error("502 Bad Gateway");
+        return { id: 1, url: "https://github.com/run/1", status: "completed", conclusion };
+      },
       artifact: async (_owner, _repo, _id, name) =>
         name === ARTIFACT_NAME ? zipSync({ "acme/shop/482/round-1.json": strToU8(JSON.stringify(bundle)) }) : null,
     };
@@ -173,6 +198,44 @@ describe("generating in GitHub Actions", () => {
     expect(bundle.round.number).toBe(2);
     expect((await state.latest(demo().pr))?.round.number).toBe(2);
     expect(log).toContain("Running in GitHub Actions: https://github.com/run/1");
+  });
+
+  it("finds its run on GitHub by the request in the run's title", async () => {
+    const asked: string[] = [];
+    const runs = [
+      // As GitHub lists runs: `name` is the workflow's, the run-name is the `display_title`.
+      {
+        id: 7,
+        name: "onion-review",
+        display_title: "onion-review #482 (other)",
+        html_url: "u7",
+        status: "completed",
+        conclusion: "success",
+      },
+      {
+        id: 8,
+        name: "onion-review",
+        display_title: "onion-review #482 (req-1)",
+        html_url: "u8",
+        status: "queued",
+        conclusion: null,
+      },
+    ];
+    const fetch = async (url: string) => {
+      asked.push(url);
+      return new Response(JSON.stringify({ total_count: 2, workflow_runs: runs }), {
+        headers: { "content-type": "application/json" },
+      });
+    };
+    const api = octokitActions("token", fetch as typeof globalThis.fetch);
+    expect(await api.findRun("acme", "shop", "req-1", new Date("2026-11-03T10:00:00Z"))).toEqual({
+      id: 8,
+      url: "u8",
+      status: "queued",
+      conclusion: null,
+    });
+    expect(asked[0]).toContain("/repos/acme/shop/actions/workflows/onion-review.yml/runs");
+    expect(await api.findRun("acme", "shop", "req-2", new Date())).toBeNull();
   });
 
   it("says why a run didn't give a review", async () => {

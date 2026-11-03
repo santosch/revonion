@@ -15,8 +15,11 @@ export interface ReviewSummary {
   answered: number;
 }
 
-/** Where a review is generated. */
-export type Runner = "local" | "github-actions";
+/** Where a review is generated: on this machine, or in GitHub Actions. */
+export const RUNNERS = ["local", "github-actions"] as const;
+export type Runner = (typeof RUNNERS)[number];
+
+export const isRunner = (value: unknown): value is Runner => RUNNERS.some((runner) => runner === value);
 
 /** A review being (or having been) generated, with its log. */
 export interface Generation {

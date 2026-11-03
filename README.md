@@ -39,12 +39,26 @@ The review is saved in onion-review's own storage, outside the repository: `~/.l
 To review, open the app on your machine:
 
 ```sh
-pnpm onion-review serve   # then open the link it prints
+pnpm onion-review           # opens the app in its own window, starting it in the background
+pnpm onion-review install   # once: adds onion-review to your app menu (Linux, WSL's Start menu, macOS)
+pnpm onion-review stop      # stops it (it also stops after 30 minutes without the app)
 ```
 
-It lists your reviews and keeps the answers next to them. Marking a group reviewed or skimmed ticks its files as viewed on GitHub (a file shared by several groups once all of them are done), and files you tick on GitHub count their groups as seen here, so your progress is the same everywhere. onion-review never unticks a file, and it doesn't tick anything once the PR has newer commits than the review: those changes are still unseen.
+The app is a window of Chrome, Edge, Chromium or Brave (on WSL, the Windows one), or a tab of your default browser if none of them is installed. `onion-review serve` runs the same server in a terminal instead and prints its link.
+
+The app lists the PRs that ask for your review and your own open PRs, each with its review if there is one. **Generate** reviews a PR on this machine (onion-review keeps a slim clone per repository in its storage and checks out the PR's commit for the run only; your own working copies aren't touched) or in GitHub Actions (see [Generating in GitHub Actions](#generating-in-github-actions)). Pasting a PR's link reviews any other PR. When a PR has commits its review doesn't cover, **New round** reviews it again.
+
+The app keeps your answers next to the review. Marking a group reviewed or skimmed ticks its files as viewed on GitHub (a file shared by several groups once all of them are done), and files you tick on GitHub count their groups as seen here, so your progress is the same everywhere. onion-review never unticks a file, and it doesn't tick anything once the PR has newer commits than the review: those changes are still unseen.
 
 With `--ai`, the review is explained and asks what needs a human. It runs your installed Claude Code, billed to what it's signed in with: your subscription, or an API key (`--billing subscription` ignores API keys). Claude Code only gets to read the checkout; nothing in the repository (its CLAUDE.md, hooks, MCP servers) runs or steers it. Each run reports its estimated cost; `--max-cost` limits it (default: $5 per 1,000 changed lines, at least $2). Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+
+### Generating in GitHub Actions
+
+The analysis then runs on GitHub, billed to an API key there, and the app takes the review from the run's artifact. For a repository:
+
+1. Copy [`packages/service/workflows/onion-review.yml`](./packages/service/workflows/onion-review.yml) to `.github/workflows/onion-review.yml` on its default branch.
+2. Add the secrets `ANTHROPIC_API_KEY` (pays for the analysis) and `ONION_REVIEW_SOURCE_TOKEN` (read access to this repository, from which the run builds onion-review until it's on npm).
+3. Your GitHub token has to be allowed to start the repository's workflows and read their artifacts (the `repo` scope that `gh auth login` asks for is enough).
 
 ## Packages
 

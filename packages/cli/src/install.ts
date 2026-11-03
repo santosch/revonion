@@ -14,12 +14,16 @@ const DESCRIPTION = "Review large pull requests from the outside in";
 /** The command that starts this CLI, e.g. [node, --conditions=source, …/bin.ts]. */
 export const thisCli = (): string[] => [process.execPath, ...process.execArgv, process.argv[1]!];
 
-/** An Exec line of a desktop entry: arguments quoted where needed, as the spec asks. */
+/**
+ * An Exec line of a desktop entry, as the spec asks: arguments quoted where needed (with `"`, `` ` ``,
+ * `$` and `\` escaped inside the quotes), then every backslash doubled for the file's string escapes.
+ */
 export function desktopExec(argv: readonly string[]): string {
   return argv
     .map((arg) => {
       const escaped = arg.replace(/%/g, "%%");
-      return /^[\w@%+=:,./-]+$/.test(escaped) ? escaped : `"${escaped.replace(/(["`$\\])/g, "\\$1")}"`;
+      if (/^[\w@%+=:,./-]+$/.test(escaped)) return escaped;
+      return `"${escaped.replace(/(["`$\\])/g, "\\$1")}"`.replace(/\\/g, "\\\\");
     })
     .join(" ");
 }
@@ -98,36 +102,75 @@ async function mac({ argv, remove }: Options): Promise<Installed> {
   return { paths: [app] };
 }
 
+/** A small script that runs `command` without any window (a shortcut can only minimize one). */
+export function hiddenRunner(command: string): string {
+  return `CreateObject("WScript.Shell").Run "${command.replace(/"/g, '""')}", 0, False\r\n`;
+}
+
+/** The command the WSL shortcut runs: onion-review in the distribution, with no shell in between. */
+export function wslCommand(distro: string, argv: readonly string[]): string {
+  return ["wsl.exe", "-d", distro, "--cd", "~", "--exec", ...argv, "open", "--wait"].map(winArg).join(" ");
+}
+
 /**
- * On WSL, a Windows Start menu shortcut that runs onion-review in the distribution. It waits while
- * the server runs, in a minimized window: WSL stops a distribution's processes once nothing
- * Windows started in it runs any more.
+ * On WSL, a Windows Start menu shortcut that runs onion-review in the distribution, through a
+ * script that shows no window. It waits while the server runs: WSL stops a distribution's processes
+ * once nothing Windows started in it runs any more.
  */
 async function wsl({ host, argv, remove }: Options): Promise<Installed> {
   const distro = host.env.WSL_DISTRO_NAME;
   if (!distro) throw new Error("WSL_DISTRO_NAME isn't set, so the shortcut wouldn't know the distribution.");
-  const args = ["-d", distro, "--cd", "~", "--", ...argv, "open", "--wait"].map(winArg).join(" ");
-  const link = `[Environment]::GetFolderPath('Programs') + '\\${NAME}.lnk'`;
+  const paths = [
+    `$p = [Environment]::GetFolderPath('Programs') + '\\${NAME}.lnk'`,
+    `$d = Join-Path $env:LOCALAPPDATA '${NAME}'`,
+    `$v = Join-Path $d '${NAME}.vbs'`,
+  ];
   const script = remove
-    ? `$p = ${link}; Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue; $p`
+    ? [...paths, "Remove-Item -LiteralPath $p, $d -Recurse -ErrorAction SilentlyContinue", "$p; $d"]
     : [
-        `$p = ${link}`,
+        ...paths,
+        "New-Item -ItemType Directory -Force -Path $d | Out-Null",
+        `Set-Content -LiteralPath $v -Encoding ASCII -NoNewline -Value ${psQuote(hiddenRunner(wslCommand(distro, argv)))}`,
         "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($p)",
-        `$s.TargetPath = "$env:WINDIR\\System32\\wsl.exe"`,
-        `$s.Arguments = ${psQuote(args)}`,
-        "$s.WindowStyle = 7",
+        `$s.TargetPath = "$env:WINDIR\\System32\\wscript.exe"`,
+        `$s.Arguments = '"' + $v + '"'`,
         `$s.Description = ${psQuote(DESCRIPTION)}`,
         "$s.Save()",
-        "$p",
-      ].join("; ");
-  const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
-  return { paths: [stdout.trim()] };
+        "$p; $v",
+      ];
+  const { stdout } = await promisify(execFile)("powershell.exe", [
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    script.join("; "),
+  ]);
+  return { paths: stdout.trim().split(/\r?\n/) };
+}
+
+/**
+ * The command with this shell's PATH: a menu starts it with a bare one, which lacks what onion-review
+ * runs (claude, gh, git) when they live in ~/.local/bin or a node version manager. On WSL, the
+ * Windows folders are left out (the shortcut's command line is limited in length).
+ */
+export function withPath(argv: readonly string[], host: Host): string[] {
+  // Where onion-review keeps its things, if this shell says so.
+  const home = host.env.ONION_REVIEW_HOME ? [`ONION_REVIEW_HOME=${host.env.ONION_REVIEW_HOME}`] : [];
+  const kept = (dir: string) =>
+    dir !== "" &&
+    // What a package manager adds while it runs a script (as with `pnpm onion-review install`).
+    !dir.includes("/node_modules/.bin") &&
+    !dir.includes("node-gyp-bin") &&
+    !(host.wsl && dir.startsWith("/mnt/"));
+  const dirs = new Set((host.env.PATH ?? "").split(":").filter(kept));
+  return ["/usr/bin/env", `PATH=${[...dirs].join(":")}`, ...home, ...argv];
 }
 
 /** Adds onion-review to the app menu (or removes it again). */
 export function install(options: Options): Promise<Installed> {
-  if (options.host.platform === "darwin") return mac(options);
-  if (options.host.wsl) return wsl(options);
-  if (options.host.platform === "linux") return linux(options);
-  return Promise.reject(new Error(`Installing isn't supported on ${options.host.platform}.`));
+  const { host } = options;
+  const withEnv = { ...options, argv: withPath(options.argv, host) };
+  if (host.platform === "darwin") return mac(withEnv);
+  if (host.wsl) return wsl(withEnv);
+  if (host.platform === "linux") return linux(withEnv);
+  return Promise.reject(new Error(`Installing isn't supported on ${host.platform}.`));
 }

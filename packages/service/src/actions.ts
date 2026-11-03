@@ -27,8 +27,8 @@ export interface ActionsApi {
   artifact(owner: string, repo: string, runId: number, name: string): Promise<Uint8Array | null>;
 }
 
-export function octokitActions(token: string): ActionsApi {
-  const octokit = new Octokit({ auth: token, userAgent: "onion-review" });
+export function octokitActions(token: string, fetch: typeof globalThis.fetch = globalThis.fetch): ActionsApi {
+  const octokit = new Octokit({ auth: token, userAgent: "onion-review", request: { fetch } });
   const asRun = (run: { id: number; html_url: string; status: string | null; conclusion: string | null }) => ({
     id: run.id,
     url: run.html_url,
@@ -51,7 +51,8 @@ export function octokitActions(token: string): ActionsApi {
         created: `>=${since.toISOString().slice(0, 19)}Z`,
         per_page: 30,
       });
-      const run = data.workflow_runs.find((r) => (r.name ?? r.display_title).includes(request));
+      // The run's title (the workflow's run-name) carries the request; its name is the workflow's.
+      const run = data.workflow_runs.find((r) => r.display_title.includes(request));
       return run ? asRun(run) : null;
     },
     async run(owner, repo, id) {
@@ -86,6 +87,27 @@ export interface ActionsOptions {
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** Failures in a row that following a run survives (GitHub's hiccups, a dropped connection). */
+const TOLERATED = 5;
+
+/**
+ * Wraps the calls that follow a run: a failure gives undefined (try again later) unless it's the
+ * TOLERATED-th in a row, which is thrown.
+ */
+function patience() {
+  let failures = 0;
+  return async <T>(call: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      const result = await call();
+      failures = 0;
+      return result;
+    } catch (error) {
+      if (++failures >= TOLERATED) throw error;
+      return undefined;
+    }
+  };
+}
+
 /** The review bundle in an artifact's zip: the round file the workflow uploaded. */
 export function bundleFromZip(zip: Uint8Array): unknown {
   const files = unzipSync(zip);
@@ -99,6 +121,9 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
   const { log, request } = options;
   const pollMs = options.pollMs ?? 10_000;
   const deadline = Date.now() + (options.timeoutMs ?? 60 * 60 * 1000);
+  // A dispatched run is listed within seconds; much later, it isn't coming.
+  const showUpBy = Math.min(deadline, Date.now() + 5 * 60 * 1000);
+  const patient = patience();
   const since = new Date(Date.now() - 60_000); // the run's clock and ours may differ a little
   const ref = await api.defaultBranch(pr.owner, pr.repo);
   log(`Starting the onion-review workflow on ${pr.owner}/${pr.repo} (${ref})…`);
@@ -120,22 +145,27 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
 
   let run: WorkflowRun | null = null;
   while (!run) {
-    if (Date.now() > deadline) throw new Error("The workflow run didn't show up.");
+    if (Date.now() > showUpBy) throw new Error("The workflow run didn't show up.");
     await wait(pollMs);
-    run = await api.findRun(pr.owner, pr.repo, request, since);
+    run = (await patient(() => api.findRun(pr.owner, pr.repo, request, since))) ?? null;
   }
   log(`Running in GitHub Actions: ${run.url}`);
   let status = run.status;
   while (run.status !== "completed") {
     if (Date.now() > deadline) throw new Error(`The run took too long: ${run.url}`);
     await wait(pollMs);
-    run = await api.run(pr.owner, pr.repo, run.id);
+    run = (await patient(() => api.run(pr.owner, pr.repo, run!.id))) ?? run;
     if (run.status !== status) log(`  ${run.status.replace(/_/g, " ")}`);
     status = run.status;
   }
   if (run.conclusion !== "success") throw new Error(`The run ended with "${run.conclusion}": ${run.url}`);
 
-  const zip = await api.artifact(pr.owner, pr.repo, run.id, ARTIFACT_NAME);
+  const { id } = run;
+  let zip = await patient(() => api.artifact(pr.owner, pr.repo, id, ARTIFACT_NAME));
+  while (zip === undefined) {
+    await wait(pollMs);
+    zip = await patient(() => api.artifact(pr.owner, pr.repo, id, ARTIFACT_NAME));
+  }
   if (!zip) throw new Error(`The run has no ${ARTIFACT_NAME} artifact: ${run.url}`);
   const parsed = parseBundle(bundleFromZip(zip));
   if (!parsed.ok) throw new Error(`The run's review isn't valid: ${parsed.error}`);
