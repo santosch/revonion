@@ -38,6 +38,11 @@ export interface ReviewContextValue {
   seen: (groupId: string) => SeenState | undefined;
   sync: SyncStatus;
   setLayer: (layer: LayerId, state: "done" | "stopped" | null, note?: string) => void;
+  /** Records what the reviewer did with a warning; null opens it again. */
+  respondToWarning: (
+    warningId: string,
+    response: { state: "dismissed" } | { state: "commented"; lineCommentId: string } | null
+  ) => void;
 
   diffMode: DiffMode;
   setDiffMode: (mode: DiffMode) => void;

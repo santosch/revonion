@@ -12,6 +12,7 @@ import type {
   ReviewBundle,
   ReviewBundleInput,
   Visual,
+  Warning,
   WritingStyle,
 } from "@onion-review/schema";
 import type { DependencyChange } from "./dependencies.ts";
@@ -48,6 +49,8 @@ export interface Analysis {
   groups: ReviewBundleInput["groups"];
   layers: ReviewBundleInput["layers"];
   questions: Question[];
+  /** Warnings next to the code (the bundle's `warnings`). */
+  codeWarnings?: Warning[];
   feedbackChecks: FeedbackCheck[];
 }
 

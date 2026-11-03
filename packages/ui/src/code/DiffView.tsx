@@ -8,6 +8,7 @@ import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
 import type { DiffItem } from "./items";
 import { LineCommentForm, LineCommentView } from "./LineComments";
+import { WarningView } from "./WarningView";
 import {
   LINE_NUMBER,
   LINE_SIDE,
@@ -211,10 +212,13 @@ function AddComment({
 }
 
 /** A row under a line for its comments: the content sits in the code column of the line's side. */
-function CommentRow({ column, children }: { column: number; children: ReactNode }) {
+function CommentRow({ column, warning = false, children }: { column: number; warning?: boolean; children: ReactNode }) {
   return (
     <div className="or:col-span-full or:grid or:grid-cols-subgrid or:border-y or:border-line or:bg-canvas or:font-sans">
-      <div className="or:min-w-0 or:py-3 or:pr-[3ch]" style={{ gridColumn: column }}>
+      <div
+        className={cx("or:min-w-0 or:py-3 or:pr-[3ch]", warning && "or:border-l-2 or:border-routine or:pl-3")}
+        style={{ gridColumn: column }}
+      >
         {children}
       </div>
     </div>
@@ -285,6 +289,22 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
           onCancel={commenting.cancel}
         />
       );
+      const warnings = commenting.codeWarnings;
+      const warningRows = warnings
+        ? commenting.warnings
+            .filter((w) => w.anchor.side === side && w.anchor.endLine === no)
+            .map((warning) => (
+              <CommentRow key={warning.id} column={column} warning={warnings.state(warning) === "open"}>
+                <WarningView
+                  warning={warning}
+                  state={warnings.state(warning)}
+                  onComment={() => commenting.commentOn(warning)}
+                  onDismiss={() => warnings.dismiss(warning)}
+                  onReopen={() => warnings.reopen(warning)}
+                />
+              </CommentRow>
+            ))
+        : [];
       const rows = commenting.comments
         .filter((c) => c.side === side && c.endLine === no)
         .map((comment) => (
@@ -315,7 +335,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
           </CommentRow>
         );
       }
-      return rows;
+      return [...warningRows, ...rows];
     });
   };
 

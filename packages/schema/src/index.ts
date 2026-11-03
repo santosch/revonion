@@ -73,6 +73,12 @@ export function findReferenceProblems(bundle: ReviewBundle): string[] {
     }
   }
 
+  for (const warning of bundle.warnings) {
+    if (!groupIds.has(warning.groupId)) problems.push(`warning ${warning.id}: unknown group ${warning.groupId}`);
+    if (!filePaths.has(warning.anchor.path))
+      problems.push(`warning ${warning.id}: unknown file ${warning.anchor.path}`);
+  }
+
   for (const visual of bundle.layers.bigPicture.visuals) {
     if (visual.kind === "screenshot") continue;
     const nodes = visual.kind === "flow-diagram" ? visual.nodes : visual.participants;

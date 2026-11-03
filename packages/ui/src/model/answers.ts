@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION } from "@onion-review/schema";
-import type { Answer, LayerId, LineComment, ReviewAnswers, ReviewBundle } from "@onion-review/schema";
+import type { Answer, LayerId, LineComment, ReviewAnswers, ReviewBundle, Warning } from "@onion-review/schema";
 import { LAYERS, type ReviewModel } from "./review-model";
 
 // Pure updates of a ReviewAnswers document. Every function returns a new document.
@@ -14,6 +14,7 @@ export function emptyAnswers(bundle: ReviewBundle): ReviewAnswers {
     groupVisits: [],
     layers: [],
     lineComments: [],
+    warnings: [],
   };
 }
 
@@ -127,4 +128,29 @@ export function putLineComment(answers: ReviewAnswers, comment: LineComment): Re
 
 export function removeLineComment(answers: ReviewAnswers, id: string): ReviewAnswers {
   return { ...answers, lineComments: answers.lineComments.filter((c) => c.id !== id) };
+}
+
+/** Where a warning stands: open, dismissed, or turned into a comment (that still exists). */
+export type WarningState = "open" | "dismissed" | "commented";
+
+export function warningState(answers: ReviewAnswers, warning: Warning): WarningState {
+  const response = answers.warnings.find((r) => r.warningId === warning.id);
+  if (!response) return "open";
+  if (response.state === "dismissed") return "dismissed";
+  // A comment deleted again leaves the warning open.
+  return answers.lineComments.some((c) => c.id === response.lineCommentId) ? "commented" : "open";
+}
+
+/** Records what the reviewer did with a warning; null opens it again. */
+export function respondToWarning(
+  answers: ReviewAnswers,
+  warningId: string,
+  response: { state: "dismissed" } | { state: "commented"; lineCommentId: string } | null,
+  now: Date
+): ReviewAnswers {
+  const others = answers.warnings.filter((r) => r.warningId !== warningId);
+  return {
+    ...answers,
+    warnings: response ? [...others, { warningId, ...response, at: now.toISOString() }] : others,
+  };
 }

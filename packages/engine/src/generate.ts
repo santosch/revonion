@@ -163,6 +163,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     groups: analysis.groups,
     layers: analysis.layers,
     questions: analysis.questions,
+    warnings: analysis.codeWarnings ?? [],
     evidence,
     feedbackChecks: analysis.feedbackChecks,
   };

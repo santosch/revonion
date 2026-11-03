@@ -7,6 +7,10 @@ import type { ReviewModel } from "./review-model";
 
 export type Side = LineComment["side"];
 
+/** Which lines a comment or warning is on, as the reviewer reads it. */
+export const lineLabel = (side: Side, start: number, end: number) =>
+  `${side === "old" ? "Old code, " : ""}${start === end ? `line ${start}` : `lines ${start}–${end}`}`;
+
 export interface LineRange {
   path: string;
   side: Side;

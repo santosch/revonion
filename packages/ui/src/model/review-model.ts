@@ -7,6 +7,7 @@ import type {
   LayerId,
   Question,
   ReviewBundle,
+  Warning,
 } from "@onion-review/schema";
 
 export const LAYERS: readonly LayerId[] = ["big-picture", "architecture", "details"];
@@ -52,11 +53,20 @@ export interface ReviewModel {
   /** Per group and layer, highest priority first. */
   questionsByGroup: Map<string, Question[]>;
   questionById: Map<string, Question>;
+  /** Each group's warnings, in the bundle's order. */
+  warningsByGroup: Map<string, Warning[]>;
   evidenceById: Map<string, Evidence>;
   feedbackById: Map<string, FeedbackCheck>;
 }
 
 const byPriority = (a: Question, b: Question) => b.priority - a.priority;
+
+/** Items by a key, each list in the items' order. */
+function byKey<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const item of items) map.set(key(item), [...(map.get(key(item)) ?? []), item]);
+  return map;
+}
 
 export function buildModel(bundle: ReviewBundle): ReviewModel {
   const groups = bundle.groups.toSorted((a, b) => a.order - b.order);
@@ -86,6 +96,7 @@ export function buildModel(bundle: ReviewBundle): ReviewModel {
     questionsByLayer,
     questionsByGroup,
     questionById: new Map(questions.map((q) => [q.id, q])),
+    warningsByGroup: byKey(bundle.warnings, (w) => w.groupId),
     evidenceById: new Map(bundle.evidence.map((e) => [e.id, e])),
     feedbackById: new Map(bundle.feedbackChecks.map((c) => [c.id, c])),
   };

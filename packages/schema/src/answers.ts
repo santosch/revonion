@@ -45,6 +45,16 @@ export const LineComment = z
   .refine((c) => c.endLine >= c.startLine, { message: "endLine must not be before startLine", path: ["endLine"] });
 export type LineComment = z.infer<typeof LineComment>;
 
+/** What the reviewer did with a warning; a warning without one is open. */
+export const WarningResponse = z.object({
+  warningId: Id,
+  state: z.enum(["dismissed", "commented"]),
+  /** The line comment it became. */
+  lineCommentId: Id.optional(),
+  at: z.iso.datetime(),
+});
+export type WarningResponse = z.infer<typeof WarningResponse>;
+
 export const ReviewAnswers = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   pr: PrRef,
@@ -55,5 +65,6 @@ export const ReviewAnswers = z.object({
   groupVisits: z.array(GroupVisit).default([]),
   layers: z.array(LayerStatus).default([]),
   lineComments: z.array(LineComment).default([]),
+  warnings: z.array(WarningResponse).default([]),
 });
 export type ReviewAnswers = z.infer<typeof ReviewAnswers>;

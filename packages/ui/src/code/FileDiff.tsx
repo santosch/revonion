@@ -9,6 +9,8 @@ import { Dialog } from "../primitives/Dialog";
 import { plural } from "../util";
 import { CodeBlock } from "./CodeBlock";
 import { DiffView } from "./DiffView";
+import { useCodeWarnings } from "./warnings";
+import { WarningView } from "./WarningView";
 import { asItems, type DiffItem } from "./items";
 
 /** How many lines one click reveals. */
@@ -94,6 +96,23 @@ export function FileDiff({
     }
   }
 
+  // Warnings whose lines aren't on show here (outside the shown hunks) are listed above the code.
+  const codeWarnings = useCodeWarnings();
+  const shownLines = new Set(
+    items.flatMap((item) =>
+      item.kind === "line"
+        ? [
+            ...(item.line.oldNo === undefined ? [] : [`old:${item.line.oldNo}`]),
+            ...(item.line.newNo === undefined ? [] : [`new:${item.line.newNo}`]),
+          ]
+        : []
+    )
+  );
+  const elsewhere =
+    codeWarnings?.warnings.filter(
+      (w) => w.anchor.path === file.path && !shownLines.has(`${w.anchor.side}:${w.anchor.endLine}`)
+    ) ?? [];
+
   const title = file.previousPath ? `${file.previousPath} → ${file.path}` : file.path;
   return (
     <CodeBlock
@@ -120,6 +139,29 @@ export function FileDiff({
         </>
       }
     >
+      {codeWarnings && elsewhere.length > 0 && (
+        <ul className="or:space-y-3 or:border-b or:border-line or:px-(--or-code-inset) or:py-3">
+          {elsewhere.map((warning) => (
+            <li key={warning.id} className="or:space-y-2">
+              <WarningView
+                warning={warning}
+                state={codeWarnings.state(warning)}
+                onDismiss={() => codeWarnings.dismiss(warning)}
+                onReopen={() => codeWarnings.reopen(warning)}
+              />
+              {revealable && codeWarnings.state(warning) === "open" && (
+                <button
+                  type="button"
+                  onClick={() => setWhole(true)}
+                  className="or:text-xs or:text-accent or:underline-offset-2 or:hover:underline"
+                >
+                  Its lines are outside the shown code: open the whole file to comment
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {items.length === 0 ? (
         <p className="or:px-(--or-code-inset) or:py-2.5 or:text-xs or:text-muted">
           {file.binary

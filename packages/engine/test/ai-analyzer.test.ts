@@ -66,7 +66,7 @@ const emptyInvestigation = (patch: Partial<InvestigateOutput> = {}): Investigate
   triageReason: "Serves customer documents.",
   outline: [],
   questions: [],
-  blindSpots: [],
+  warnings: [],
   ...patch,
 });
 
@@ -84,7 +84,7 @@ function keeping(request: ModelRequest, ids?: string[]): EditOutput {
   const all = candidatesIn(request.prompt);
   return {
     choices: [],
-    notes: [],
+    warnings: [],
     questions: (ids ?? all.map((c) => c.id)).map((id, i) => {
       const candidate = all.find((c) => c.id === id);
       return {
@@ -99,19 +99,15 @@ function keeping(request: ModelRequest, ids?: string[]): EditOutput {
     }),
     scopeNotes: [],
     architectureExplanation: "",
-    detailsExplanation: "",
-    blindSpots: [],
   };
 }
 
 const NO_EDIT: EditOutput = {
   choices: [],
-  notes: [],
+  warnings: [],
   questions: [],
   scopeNotes: [],
   architectureExplanation: "",
-  detailsExplanation: "",
-  blindSpots: [],
 };
 
 describe("the AI analyzer", () => {
@@ -209,6 +205,13 @@ describe("the AI analyzer", () => {
       map: (hunks) => map(hunks),
       investigate: () =>
         emptyInvestigation({
+          warnings: [
+            {
+              text: "No test calls the route without a session.",
+              comment: "Please add one.",
+              anchor: { path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 3 },
+            },
+          ],
           outline: [
             {
               kind: "function",
@@ -250,8 +253,13 @@ describe("the AI analyzer", () => {
       edit: (request) => ({
         ...keeping(request),
         architectureExplanation: "One new route.",
-        detailsExplanation: "Look at the route.",
-        blindSpots: ["No test calls the route without a session."],
+        warnings: [
+          {
+            from: ["w1"],
+            text: "No test calls the route without a session.",
+            comment: "Add a test without a session.",
+          },
+        ],
       }),
     });
     const { bundle, warnings } = await run(runtime);
@@ -285,7 +293,17 @@ describe("the AI analyzer", () => {
       typical: [{ path: "src/api/auth.ts", code: expect.stringContaining("withAuth") }],
     });
 
-    expect(bundle.layers.details.blindSpots).toEqual(["No test calls the route without a session."]);
+    // The edit pass writes the warnings; each keeps the lines of its candidate.
+    expect(bundle.warnings).toEqual([
+      {
+        id: expect.stringMatching(/^w-/),
+        groupId: "g-invoice-route",
+        anchor: expect.objectContaining({ path: "src/api/invoice.ts", startLine: 2, endLine: 3 }),
+        text: "No test calls the route without a session.",
+        comment: "Add a test without a session.",
+      },
+    ]);
+    expect(requests[2]!.prompt).toContain('- w1 (group "Invoice route", src/api/invoice.ts:2-3): No test calls');
     expect(bundle.generator).toMatchObject({ model: "test-model", runtime: "scripted" });
     expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "edit"]);
   });
@@ -443,20 +461,56 @@ describe("the AI analyzer", () => {
     expect(editPrompt).toContain("Options: Fine (fine) / Change (change)");
   });
 
-  it("lists the small things that need no decision under the details explanation", async () => {
+  it("turns questions too small for a decision into warnings, and drops warnings about code that isn't there", async () => {
+    const question = (title: string, startLine: number) => ({
+      kind: "risk" as const,
+      layer: "details" as const,
+      category: "other" as const,
+      title,
+      context: "…",
+      question: "?",
+      options: options(["Fine", "Change"]),
+      anchors: [{ path: "src/api/invoice.ts", side: "new" as const, startLine, endLine: startLine }],
+      priority: 10,
+      related: [],
+      evidenceIds: [],
+    });
     const { runtime } = scripted({
       map: (hunks) => map(hunks),
-      investigate: () => emptyInvestigation(),
-      edit: () => ({
+      investigate: () =>
+        emptyInvestigation({
+          questions: [question("Drag ends on pointerup only", 2)],
+          warnings: [
+            {
+              text: "Made up.",
+              comment: "…",
+              anchor: { path: "src/api/invoice.ts", side: "new", startLine: 900, endLine: 901 },
+            },
+          ],
+        }),
+      edit: (request) => ({
         ...NO_EDIT,
-        detailsExplanation: "Look at the route.",
-        notes: ["`invoice.ts` ends drags only on pointerup.", " "],
+        warnings: [
+          ...candidatesIn(request.prompt).map((c) => ({ from: [c.id], text: `${c.title}.`, comment: "Fix it." })),
+          { from: ["w1"], text: "Made up.", comment: "…" },
+          ...Array.from({ length: 6 }, (_, i) => ({
+            from: [candidatesIn(request.prompt)[0]!.id],
+            text: `More ${i}.`,
+            comment: "",
+          })),
+        ],
       }),
     });
     const { bundle } = await run(runtime);
-    expect(bundle.layers.details.explanation).toBe(
-      "Look at the route.\n\n**Worth a glance**, no decision needed:\n\n- `invoice.ts` ends drags only on pointerup."
-    );
+    expect(bundle.questions).toEqual([]);
+    // At most five per group, the first ones.
+    expect(bundle.warnings.map((w) => [w.text, w.anchor.startLine])).toEqual([
+      ["Drag ends on pointerup only.", 2],
+      ["More 0.", 2],
+      ["More 1.", 2],
+      ["More 2.", 2],
+      ["More 3.", 2],
+    ]);
   });
 
   it("keeps going when a pass fails: an uninvestigated group stays flagged, an unedited review keeps every question", async () => {

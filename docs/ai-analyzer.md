@@ -7,7 +7,8 @@
 From the facts the engine already collects (PR, diff, proofs, dependencies, CI checks, screenshots, the checkout), produce the judgment part of a bundle:
 
 - **Groups**: hunks sorted into meaningful slices across files, tests with their code, in an order that tells the story. Each group with a summary, an outline (layer 2), and triage `routine` or `needs-you` (never `verified-harmless`: only the engine proves that).
-- **Layers**: big-picture explanation, stated intent vs. delivered, scope notes, flow/sequence diagrams; architecture explanation; details explanation and blind spots.
+- **Layers**: big-picture explanation, stated intent vs. delivered, scope notes, flow/sequence diagrams; architecture explanation.
+- **Warnings** next to the code: risks, small bugs and what tests and CI won't catch, each anchored at its lines, with a review comment the reviewer can send. They need no decision; the reviewer dismisses them or turns them into comments.
 - **Questions**: scope, risk, pattern, atypical, evidence, feedback, each with neutral context, concrete options, and anchors into the code. Each option says what it means for the output: `fine` (nothing to tell the author) or `change` (becomes a review comment).
 - **Feedback checks** (round ≥ 2): for each earlier review thread, whether and how it was addressed.
 
@@ -40,7 +41,7 @@ The only place the model explores the repository. Per group it answers:
 - What could go wrong here (risk), with which category?
 - Does this introduce a pattern others will copy, and how is it done elsewhere (find the existing code)?
 - What is atypical compared to the repository's conventions (find the typical code)?
-- What does the evidence (tests, CI) actually prove, and what not (blind spots)?
+- What does the evidence (tests, CI) actually prove, and what not? What a human needs to decide becomes a question; what a reviewer should only see becomes a warning at its lines.
 - An outline of the group's structure (layer 2), and whether it is actually `routine`.
 
 Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. On the API runtime (planned) these, executed by the engine without a shell, confined to the repository root:
@@ -56,7 +57,7 @@ On Claude Code, each investigation may spend an equal share of what's left of th
 
 ### 3 · Edit (one call, no tools)
 
-All candidate questions across groups and layers, and the scope notes. The pass first names the distinct choices behind the candidates (which candidates belong to each, which other choice settles it, whether an experienced reviewer would really ask a human about it), then writes the decisions; small things that need no decision become "worth a glance" notes under the details explanation. **One decision per underlying choice.** Candidates that look at the same choice from different sides (a scope note, a structural question, its consequences in the code) become one decision, on the outermost layer where a reviewer can make it, with options covering the variants and each consequence named in its context; it keeps all of their anchors. Decisions are independent, because the review is read once from start to finish: when answering one would settle another, they are merged, or only the deciding one is asked. Scope notes a decision covers are dropped. Then drop what doesn't need a human, order by importance, and write the architecture and details explanations and blind spots. Deterministic checks first (anchor validation), the model for merging, wording and ordering.
+All candidate questions across groups and layers, and the scope notes. The pass first names the distinct choices behind the candidates (which candidates belong to each, which other choice settles it, whether an experienced reviewer would really ask a human about it), then writes the decisions; candidate warnings and questions too small for a decision become warnings next to the code (merged, at most five per group). **One decision per underlying choice.** Candidates that look at the same choice from different sides (a scope note, a structural question, its consequences in the code) become one decision, on the outermost layer where a reviewer can make it, with options covering the variants and each consequence named in its context; it keeps all of their anchors. Decisions are independent, because the review is read once from start to finish: when answering one would settle another, they are merged, or only the deciding one is asked. Scope notes a decision covers are dropped. Then drop what doesn't need a human, order by importance, and write the architecture explanation. Deterministic checks first (anchor validation), the model for merging, wording and ordering.
 
 ### 4 · Polish (one call, no tools, only when needed)
 

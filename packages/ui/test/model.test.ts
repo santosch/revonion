@@ -7,10 +7,12 @@ import {
   findAnswer,
   layerStatus,
   progress,
+  respondToWarning,
   setAnswer,
   setLayerStatus,
   stoppedAt,
   visitGroup,
+  warningState,
 } from "../src/model/answers";
 import { anchorExcerpt, parsePatch } from "../src/model/diff";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
@@ -129,5 +131,38 @@ describe("answers", () => {
     const answers = emptyAnswers(demo());
     await store.save(answers);
     expect(await store.load()).toBe(answers);
+  });
+});
+
+describe("warnings", () => {
+  const bundle = demo();
+  const [warning] = bundle.warnings;
+
+  it("are grouped by their group, in order", () => {
+    expect(
+      buildModel(bundle)
+        .warningsByGroup.get("g-job")
+        ?.map((w) => w.id)
+    ).toEqual(["w-pdf-unchecked", "w-job-instances", "w-job-error-log"]);
+  });
+
+  it("are open until dismissed or commented on, and open again when their comment is deleted", () => {
+    let answers = emptyAnswers(bundle);
+    expect(warningState(answers, warning!)).toBe("open");
+    answers = respondToWarning(answers, warning!.id, { state: "dismissed" }, now);
+    expect(warningState(answers, warning!)).toBe("dismissed");
+    answers = respondToWarning(answers, warning!.id, null, now);
+    expect(warningState(answers, warning!)).toBe("open");
+
+    answers = respondToWarning(answers, warning!.id, { state: "commented", lineCommentId: "c1" }, now);
+    // The comment doesn't exist (yet, or any more): the warning counts as open.
+    expect(warningState(answers, warning!)).toBe("open");
+    const { path, side, startLine, endLine } = warning!.anchor;
+    answers = {
+      ...answers,
+      lineComments: [{ id: "c1", path, side, startLine, endLine, body: "…", createdAt: now.toISOString() }],
+    };
+    expect(warningState(answers, warning!)).toBe("commented");
+    expect(answers.warnings).toHaveLength(1);
   });
 });

@@ -133,7 +133,15 @@ export const InvestigateOutputSchema = z.object({
       evidenceIds: z.array(z.string()).describe("evidence: the checks the question is about"),
     })
   ),
-  blindSpots: z.array(z.string()).describe("What tests and CI would not catch in this group"),
+  warnings: z
+    .array(
+      z.object({
+        text: z.string().describe("What the reviewer should know about these lines, in one or two sentences"),
+        comment: z.string().describe("A review comment to the author about it, ready to send"),
+        anchor: RawAnchorSchema.describe("The lines it is about"),
+      })
+    )
+    .describe("Risks, small bugs and what tests and CI won't catch, next to the code; no decision needed"),
 });
 export type InvestigateOutput = z.infer<typeof InvestigateOutputSchema>;
 
@@ -174,13 +182,22 @@ export const EditOutputSchema = z.object({
     .describe(
       "One decision per choice that needs a human and isn't settled by another, most important first; each candidate in at most one"
     ),
-  notes: z
-    .array(z.string())
-    .describe("Small things worth a glance that need no decision, one sentence each, naming the file"),
+  warnings: z
+    .array(
+      z.object({
+        from: z
+          .array(z.string())
+          .min(1)
+          .describe(
+            "The ids of the candidate warnings (and of candidate questions too small for a decision) it is made of"
+          ),
+        text: z.string().describe("What the reviewer should know, in one or two sentences"),
+        comment: z.string().describe("A review comment to the author about it, ready to send"),
+      })
+    )
+    .describe("Warnings next to the code: merged, only what matters, at most five per group"),
   scopeNotes: z.array(z.string()).describe("The big picture's scope notes, without those a decision already covers"),
   architectureExplanation: z.string().describe("Markdown: how the change is built, for layer 2"),
-  detailsExplanation: z.string().describe("Markdown: where in the code the risk sits, for layer 3"),
-  blindSpots: z.array(z.string()).describe("What automated checks would not catch in this PR"),
 });
 export type EditOutput = z.infer<typeof EditOutputSchema>;
 

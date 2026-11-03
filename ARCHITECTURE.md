@@ -22,10 +22,12 @@ onion-review is **not** another AI bug finder. It makes sure a human **understan
 
 | | 1 · Big picture | 2 · Architecture | 3 · Details |
 |---|---|---|---|
-| You see | PR screenshots, generated flow/sequence/component diagrams — **each group is a node** | The *shape* of each group: new types, signatures, module boundaries, dependency changes; bodies collapsed | Full diffs, expanded where questions are |
+| You see | PR screenshots, generated flow/sequence/component diagrams — **each group is a node** | The *shape* of each group: new types, signatures, module boundaries, dependency changes; bodies collapsed | Full diffs, with **warnings** at their lines: risks, small bugs and what the checks won't catch |
 | Questions about | Should we build it? Is the scope right? | Patterns that will be copied, atypical structure | Risky code, evidence, atypical details |
 
 Within each layer: **explain the layer → ask that layer's questions → move on.** A failed layer can be marked *stopped*, which ends the review with feedback.
+
+Warnings need no decision and don't keep a group from being done. The reviewer dismisses a warning, or writes a comment from the one it suggests; that comment is a normal line comment and goes out with the review.
 
 The UI makes this a **path of pages**, one job per page and **one decision per page**, fully keyboard-driven: per layer an overview, then each group's page followed by its decisions, the layer's other decisions, and a checkpoint where you continue or stop; at the end the summary. Design rules and components: [docs/design.md](./docs/design.md).
 

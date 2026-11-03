@@ -737,16 +737,39 @@ export const demoBundle: ReviewBundleInput = {
         "Three new building blocks: a background job inside the web server, a file endpoint, and invoice state on the `orders` table. One new dependency. Two of these set patterns that others will copy.",
       dependencyChanges: [{ name: "pdf-lib", ecosystem: "npm", change: "added", to: "1.17.1", license: "MIT" }],
     },
-    details: {
-      explanation:
-        "The risk sits in three places: who can call the new route, what the migration does to existing orders, and how the job behaves with several instances or on errors. The UI change, the rename and the lockfile are skimmable.",
-      blindSpots: [
-        "No test calls the invoice route as another customer, so the missing access check can't show up in CI.",
-        "The rendered PDF is never checked: layout, amounts and VAT are untested.",
-        "No test or check covers several server instances running the job at once.",
-      ],
-    },
+    details: { explanation: "" },
   },
+  warnings: [
+    {
+      id: "w-route-other-customer",
+      groupId: "g-api",
+      anchor: anchor("src/api/orders/invoice.ts", 9, 9, "h-api"),
+      text: "No test calls this route as another customer. CI can't show a missing access check.",
+      comment: "Please add a test that asks for another customer's invoice and expects a 403 or 404.",
+    },
+    {
+      id: "w-pdf-unchecked",
+      groupId: "g-job",
+      anchor: anchor("src/invoices/render-job.ts", 15, 15, "h-job"),
+      text: "No test checks the rendered PDF. Layout, amounts and VAT are not tested.",
+      comment: "Can we add a test that renders one invoice and checks its amounts and VAT?",
+    },
+    {
+      id: "w-job-instances",
+      groupId: "g-job",
+      anchor: anchor("src/invoices/render-job.ts", 9, 10, "h-job"),
+      text: "Every server instance starts this job. No test covers two instances that render the same order.",
+      comment:
+        "What happens when two instances pick up the same pending order? A lock or a status update first would prevent double work.",
+    },
+    {
+      id: "w-job-error-log",
+      groupId: "g-job",
+      anchor: anchor("src/invoices/render-job.ts", 19, 21, "h-job"),
+      text: "A failed render only goes to the log. The order stays pending, and the job tries again every 30 seconds.",
+      comment: "Should a failed order get a failed status, so it isn't retried forever?",
+    },
+  ],
   questions: [
     {
       id: "q-scope-prerender",

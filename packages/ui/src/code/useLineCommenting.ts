@@ -1,7 +1,8 @@
-import type { LineComment } from "@onion-review/schema";
+import type { LineComment, Warning } from "@onion-review/schema";
 import { useEffect, useId, useState } from "react";
 import type { Side } from "../model/line-comments";
 import { useCodeComments } from "./comments";
+import { useCodeWarnings } from "./warnings";
 
 /** The lines being commented on: chosen by dragging (`selecting`), then written about. */
 export interface CommentTarget {
@@ -14,6 +15,8 @@ export interface CommentTarget {
   body: string;
   /** The comment being edited, if it isn't a new one. */
   editing?: string;
+  /** The warning the comment is written from, if it is. */
+  warningId?: string;
 }
 
 export const targetRange = (target: CommentTarget) => ({
@@ -33,6 +36,7 @@ export const LINE_NUMBER = "data-comment-line";
  */
 export function useLineCommenting(path: string | undefined) {
   const store = useCodeComments();
+  const codeWarnings = useCodeWarnings();
   const view = useId();
   const [target, setTarget] = useState<CommentTarget | null>(null);
   const selecting = target?.phase === "selecting";
@@ -64,10 +68,13 @@ export function useLineCommenting(path: string | undefined) {
 
   if (!store || !path) return null;
   const comments = store.comments.filter((c) => c.path === path);
+  const warnings = codeWarnings?.warnings.filter((w) => w.anchor.path === path) ?? [];
 
   return {
     view,
     comments,
+    warnings,
+    codeWarnings,
     target,
     /**
      * Starts commenting on a line: with `drag`, a selection that follows the pointer until it's
@@ -88,12 +95,24 @@ export function useLineCommenting(path: string | undefined) {
         body: comment.body,
         editing: comment.id,
       }),
+    /** Starts a comment on a warning's lines, from the comment it suggests. */
+    commentOn: (warning: Warning) =>
+      setTarget({
+        side: warning.anchor.side,
+        anchor: warning.anchor.startLine,
+        end: warning.anchor.endLine,
+        phase: "writing",
+        body: warning.comment,
+        warningId: warning.id,
+      }),
     write: (body: string) => setTarget((t) => (t ? { ...t, body } : t)),
     cancel: () => setTarget(null),
     save: () => {
       if (!target?.body.trim()) return;
-      const { body, editing } = target;
-      store.save({ ...(editing && { id: editing }), path, side: target.side, ...targetRange(target), body });
+      const { body, editing, warningId } = target;
+      const id = store.save({ ...(editing && { id: editing }), path, side: target.side, ...targetRange(target), body });
+      const warning = warningId ? codeWarnings?.warnings.find((w) => w.id === warningId) : undefined;
+      if (warning) codeWarnings?.commented(warning, id);
       setTarget(null);
     },
     remove: (id: string) => store.remove(id),

@@ -10,6 +10,7 @@ import {
   type OutlineEntry,
   type Question,
   type QuestionOption,
+  type Warning,
   type WritingStyle,
 } from "@onion-review/schema";
 import type { z } from "zod";
@@ -58,6 +59,9 @@ const EFFORT: Record<Pass, Effort> = { map: "medium", investigate: "high", edit:
 
 /** Texts the polish pass rewrites at most, in one call. */
 const MAX_POLISH = 80;
+
+/** Warnings per group at most: more would be a wall of text again, only in the code. */
+const MAX_WARNINGS = 5;
 
 /** The share of the cost limit kept for the edit pass, so the map and investigations can't use it up. */
 const EDIT_RESERVE = 0.15;
@@ -244,14 +248,6 @@ function buildDiagrams(map: MapOutput, groupIdOfKey: ReadonlyMap<string, string>
   });
 }
 
-/** The details explanation, followed by the small things worth a glance that need no decision. */
-function withNotes(explanation: string, notes: string[]): string {
-  const listed = notes.map((n) => n.trim()).filter(Boolean);
-  if (listed.length === 0) return explanation;
-  const list = `**Worth a glance**, no decision needed:\n\n${listed.map((n) => `- ${n}`).join("\n")}`;
-  return explanation.trim() ? `${explanation.trim()}\n\n${list}` : list;
-}
-
 /** Options in the bundle's shape. */
 const optionsOf = (options: MapOutput["scopeQuestions"][number]["options"]): QuestionOption[] =>
   options.map((o, i) => ({
@@ -436,7 +432,9 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           .flatMap(({ draft, found }) => (found?.questions ?? []).map((question) => ({ draft, question })))
           .map((p, i) => ({ ...p, candidateId: `c${map.scopeQuestions.length + i + 1}` })),
       ];
-      const groupBlindSpots = findings.flatMap(({ found }) => found?.blindSpots ?? []);
+      const warningCandidates = findings
+        .flatMap(({ draft, found }) => (found?.warnings ?? []).map((warning) => ({ draft, warning })))
+        .map((c, i) => ({ ...c, id: `w${i + 1}` }));
       const candidates: Candidate[] = pending.map(({ candidateId, draft, question }) => ({
         id: candidateId,
         kind: question.kind,
@@ -459,7 +457,12 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             map.bigPicture.scopeNotes,
             drafts.map((d) => ({ title: d.group.title, summary: d.group.summary, triage: d.group.triage.level })),
             candidates,
-            groupBlindSpots
+            warningCandidates.map(({ id, draft, warning: { text, anchor } }) => ({
+              id,
+              group: draft.group.title,
+              text,
+              at: `${anchor.path}:${anchor.startLine}-${anchor.endLine}`,
+            }))
           ),
           explore: false,
         });
@@ -467,7 +470,11 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
         edit = {
           choices: [],
-          notes: [],
+          warnings: warningCandidates.map(({ id, warning }) => ({
+            from: [id],
+            text: warning.text,
+            comment: warning.comment,
+          })),
           questions: pending.map(({ candidateId, question }) => ({
             from: [candidateId],
             layer: question.layer,
@@ -479,8 +486,6 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           })),
           scopeNotes: map.bigPicture.scopeNotes,
           architectureExplanation: drafts.map((d) => `- **${d.group.title}**: ${d.group.summary}`).join("\n"),
-          detailsExplanation: "The questions below point at the code that needs a human.",
-          blindSpots: groupBlindSpots,
         };
       }
 
@@ -560,6 +565,29 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       // The same question twice (same kind, group, title) is asked once.
       const unique = questions.filter((q, i) => questions.findIndex((o) => o.id === q.id) === i);
 
+      // Warnings next to the code: made of candidate warnings, and of candidate questions no
+      // decision took up (still in byCandidate); each at the first of their lines that is there.
+      const warningById = new Map(warningCandidates.map((c) => [c.id, c]));
+      const codeWarnings: Warning[] = [];
+      const perGroup = new Map<string, number>();
+      for (const made of edit.warnings) {
+        const sources = made.from.flatMap((id) => {
+          const warning = warningById.get(id);
+          if (warning) return [{ draft: warning.draft, anchors: [warning.warning.anchor] }];
+          const question = byCandidate.get(id);
+          return question?.draft ? [{ draft: question.draft, anchors: question.question.anchors }] : [];
+        });
+        const [lead] = sources;
+        const [anchor] = await resolveAll(sources.flatMap((s) => s.anchors));
+        if (!lead || !anchor || !made.text.trim()) continue;
+        const groupId = lead.draft.group.id;
+        const count = perGroup.get(groupId) ?? 0;
+        const id = `w-${hash(groupId, made.text)}`;
+        if (count >= MAX_WARNINGS || codeWarnings.some((w) => w.id === id)) continue;
+        perGroup.set(groupId, count + 1);
+        codeWarnings.push({ id, groupId, anchor, text: made.text.trim(), comment: made.comment.trim() });
+      }
+
       const groups = [...drafts.map((d) => d.group), ...proven.map((g, i) => ({ ...g, order: drafts.length + i }))];
       const analysis: Analysis = {
         model: modelFor("investigate"),
@@ -577,9 +605,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             visuals: [...input.screenshots, ...buildDiagrams(map, groupIdOfKey)],
           },
           architecture: { explanation: edit.architectureExplanation, dependencyChanges: input.dependencyChanges },
-          details: { explanation: withNotes(edit.detailsExplanation, edit.notes), blindSpots: edit.blindSpots },
+          details: { explanation: "", blindSpots: [] },
         },
         questions: unique,
+        codeWarnings,
         feedbackChecks: [],
       };
 
@@ -643,5 +672,6 @@ export function proseOf(analysis: Analysis): Prose[] {
       field(q, "question"),
       ...q.options.flatMap((o) => (o.description ? [field(o, "description")] : [])),
     ]),
+    ...(analysis.codeWarnings ?? []).flatMap((w) => [field(w, "text"), field(w, "comment")]),
   ].filter((item) => item.get().trim() !== "");
 }

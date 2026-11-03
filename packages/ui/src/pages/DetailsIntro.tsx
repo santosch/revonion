@@ -21,28 +21,29 @@ export function DetailsIntro() {
       <PageHeader title={LAYER_INFO.details.title}>
         <Lead>{LAYER_INFO.details.purpose}</Lead>
       </PageHeader>
-      <Markdown className="or:text-[15px] or:leading-relaxed">{details.explanation}</Markdown>
-      <div className="or:grid or:gap-10 or:md:grid-cols-2">
-        {details.blindSpots.length > 0 && (
-          <section className="or:space-y-3">
-            <SectionTitle>What the checks won't catch</SectionTitle>
-            <ul className="or:space-y-2">
-              {details.blindSpots.map((spot) => (
-                <li key={spot} className="or:flex or:gap-2.5">
-                  <TriangleAlert className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs-text" aria-hidden />
-                  <span>{spot}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {evidence.length > 0 && (
-          <section className="or:space-y-3">
-            <SectionTitle>Evidence</SectionTitle>
-            <EvidenceList evidence={evidence} />
-          </section>
-        )}
-      </div>
+      {details.explanation.trim() && (
+        <Markdown className="or:text-[15px] or:leading-relaxed">{details.explanation}</Markdown>
+      )}
+      {/* Reviews made before warnings went into the code list what the checks don't catch here. */}
+      {details.blindSpots.length > 0 && (
+        <section className="or:space-y-3">
+          <SectionTitle>What the checks won't catch</SectionTitle>
+          <ul className="or:space-y-2">
+            {details.blindSpots.map((spot) => (
+              <li key={spot} className="or:flex or:gap-2.5">
+                <TriangleAlert className="or:mt-0.5 or:size-4 or:shrink-0 or:text-routine-text" aria-hidden />
+                <span>{spot}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {evidence.length > 0 && (
+        <section className="or:space-y-3">
+          <SectionTitle>Evidence</SectionTitle>
+          <EvidenceList evidence={evidence} />
+        </section>
+      )}
       {feedbackChecks.length > 0 && (
         <section className="or:space-y-3">
           <SectionTitle>Earlier feedback</SectionTitle>

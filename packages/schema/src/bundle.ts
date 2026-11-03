@@ -355,10 +355,26 @@ export const ArchitectureLayer = z.object({
 });
 
 export const DetailsLayer = z.object({
-  explanation: Markdown,
-  /** What automated checks would not catch in this change ("read the evidence"). */
+  /** Empty when there's nothing to say beyond the groups and their warnings. */
+  explanation: Markdown.default(""),
+  /** What automated checks would not catch, for the PR as a whole (reviews now put this in `warnings`). */
   blindSpots: z.array(z.string()).default([]),
 });
+
+/**
+ * Something a reviewer should see next to the code, but needn't decide: a risk, a small bug, or
+ * what tests and checks won't catch. The reviewer can dismiss it, or turn it into a comment.
+ */
+export const Warning = z.object({
+  id: Id,
+  groupId: Id,
+  /** The lines it is about. */
+  anchor: Anchor,
+  text: Markdown,
+  /** A review comment for the author that the reviewer can start from. */
+  comment: Markdown,
+});
+export type Warning = z.infer<typeof Warning>;
 
 // ─── Bundle ──────────────────────────────────────────────────────────────────
 
@@ -408,6 +424,7 @@ export const ReviewBundle = z.object({
     details: DetailsLayer,
   }),
   questions: z.array(Question),
+  warnings: z.array(Warning).default([]),
   evidence: z.array(Evidence).default([]),
   feedbackChecks: z.array(FeedbackCheck).default([]),
 });

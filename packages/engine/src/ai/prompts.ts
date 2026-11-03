@@ -38,21 +38,21 @@ Then answer:
 - triage: "routine" if nothing here needs a human, else "needs-you", with the reason.
 - outline: the structure the group adds or changes (modules, classes, functions, routes, tables…), one entry each, anchored at its declaration.
 - questions, each with a kind: "risk" (with its category), "pattern" (this introduces a way of doing something others will copy; anchor related code that shows the existing way, if any), "atypical" (this differs from how the repository usually does it; related code must show the usual way), "evidence" (what the tests or checks prove and what not; list the check ids). Put questions about structure and patterns on the "architecture" layer, questions about the code itself on "details".
-- blindSpots: what tests and CI would not catch here.`;
+- warnings: what a reviewer should see next to the code but needn't decide: a risk, a small bug, or what the tests and CI won't catch. Each points at the lines it is about, says in one or two sentences what is wrong, and gives a review comment the reviewer could send to the author as it is. Only what matters; none is fine. Something a human must decide is a question, not a warning.`;
 
 const edit = (style: WritingStyle) => `${shared(style)}
 
-Your task now: edit the review into decisions. You get every candidate question from all groups and layers, and the big picture's scope notes. The reviewer goes through the review once, from start to finish, and answers each decision on its own, so every choice must be asked exactly once.
+Your task now: edit the review into decisions. You get every candidate question and warning from all groups and layers, and the big picture's scope notes. The reviewer goes through the review once, from start to finish, and answers each decision on its own, so every choice must be asked exactly once.
 
 Work in this order:
 
 1. Choices. Name the distinct underlying choices behind the candidates. Candidates often look at the same choice from different sides: as a scope note, as a structural question, and as consequences in the code (e.g. "comments outside the diff go into the review body", "suggestions there aren't applyable", "inline only works when the hunks match" are one choice: where comments outside the diff go). For each choice, say which other choice settles or changes it, if any, and whether an experienced reviewer would really stop and ask a human about it. Style, small inefficiencies, missing edge-case handling with no real impact and "nothing uses this yet" are not worth a human's decision.
 2. Decisions. Write exactly one decision for each choice that needs a human and isn't settled by another. Its "from" lists the candidates of that choice and of the choices it settles. Write one question about the choice itself, give options that cover the real variants, and name each specific consequence in the context.
-3. Notes. What is worth a glance but needs no decision becomes a note: one sentence, naming the file.
+3. Warnings. They show next to the code, and the reviewer can dismiss them or send them as comments. Merge candidate warnings about the same thing, and turn candidate questions too small for a decision into warnings. Drop what doesn't matter. At most five per group, the most important ones. Each says in one or two sentences what is wrong, with a review comment the reviewer could send as it is.
 
 Put each decision on the outermost layer where a reviewer can make it: a choice about what the PR should do belongs in the big picture, a choice about structure in the architecture, a question about specific code in the details. Order the decisions by importance with a priority. Keep only the scope notes that no decision covers.
 
-Then write the explanation for the architecture layer (how the change is built: its parts, how they connect, what's new in the structure) and for the details layer (where in the code the attention belongs), and list what automated checks would not catch in this PR.`;
+Then write the explanation for the architecture layer: how the change is built, its parts, how they connect, what's new in the structure.`;
 
 const polish = (style: WritingStyle) => `You edit the texts of a code review so they are easy to read.
 
@@ -196,6 +196,14 @@ export function investigatePrompt(
   ].join("\n");
 }
 
+export interface WarningCandidate {
+  id: string;
+  group: string;
+  text: string;
+  /** Where it points, as path:lines. */
+  at: string;
+}
+
 export interface Candidate {
   id: string;
   kind: string;
@@ -216,7 +224,7 @@ export function editPrompt(
   scopeNotes: string[],
   groups: { title: string; summary: string; triage: string }[],
   candidates: Candidate[],
-  blindSpots: string[]
+  warnings: WarningCandidate[]
 ): string {
   return [
     prFacts(input),
@@ -245,7 +253,9 @@ export function editPrompt(
           )
           .join("\n\n"),
     "",
-    "## Blind spots noted per group",
-    blindSpots.length === 0 ? "(none)" : blindSpots.map((b) => `- ${b}`).join("\n"),
+    "## Candidate warnings",
+    warnings.length === 0
+      ? "(none)"
+      : warnings.map((w) => `- ${w.id} (group "${w.group}", ${w.at}): ${w.text.replace(/\s+/g, " ")}`).join("\n"),
   ].join("\n");
 }

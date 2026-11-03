@@ -36,6 +36,7 @@ const answersFor = (bundle: ReviewBundle, patch: Partial<ReviewAnswers> = {}): R
   groupVisits: [],
   layers: [],
   lineComments: [],
+  warnings: [],
   ...patch,
 });
 

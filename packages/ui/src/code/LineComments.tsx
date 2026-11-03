@@ -1,16 +1,13 @@
 import type { LineComment } from "@onion-review/schema";
 import { Pencil, Trash2 } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
-import { bodyParts, suggestionBlock, type Side } from "../model/line-comments";
+import { bodyParts, lineLabel, suggestionBlock, type Side } from "../model/line-comments";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
 import { cx } from "../util";
 
 // A comment on lines of code shows right under its last line, across the code column: what it
 // says, and a suggestion as the lines it replaces and the lines it proposes.
-
-const lineLabel = (side: Side, start: number, end: number) =>
-  `${side === "old" ? "Old code, " : ""}${start === end ? `line ${start}` : `lines ${start}–${end}`}`;
 
 /** Lines with keys for a list: their side and place. */
 const keyed = (lines: string[], side: "old" | "new") => lines.map((text, at) => ({ key: `${side}:${at}`, text }));

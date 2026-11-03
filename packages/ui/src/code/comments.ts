@@ -7,7 +7,8 @@ export type LineCommentInput = Omit<LineComment, "id" | "createdAt" | "postedUrl
 /** The reviewer's comments on lines of code, for the code views to show and change. */
 export interface CodeComments {
   comments: LineComment[];
-  save: (comment: LineCommentInput) => void;
+  /** Saves the comment and returns its id. */
+  save: (comment: LineCommentInput) => string;
   remove: (id: string) => void;
 }
 

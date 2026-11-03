@@ -6,6 +6,7 @@ import {
   findAnswer,
   layerStatus,
   putLineComment,
+  respondToWarning,
   removeLineComment,
   setAnswer,
   setLayerStatus,
@@ -235,6 +236,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     },
     sync,
     setLayer: (layer, state, note) => update((a) => setLayerStatus(a, layer, state, new Date(), note)),
+    respondToWarning: (warningId, response) => update((a) => respondToWarning(a, warningId, response, new Date())),
 
     diffMode,
     setDiffMode: changeDiffMode,
@@ -244,16 +246,19 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
 
   const codeComments: CodeComments = {
     comments: answers.lineComments,
-    save: ({ id, ...comment }) =>
+    save: ({ id: given, ...comment }) => {
+      const id = given ?? newCommentId();
       update((a) => {
-        const existing = id ? a.lineComments.find((c) => c.id === id) : undefined;
+        const existing = a.lineComments.find((c) => c.id === id);
         return putLineComment(a, {
           ...existing,
           ...comment,
-          id: existing?.id ?? newCommentId(),
+          id,
           createdAt: existing?.createdAt ?? new Date().toISOString(),
         });
-      }),
+      });
+      return id;
+    },
     remove: (id) => update((a) => removeLineComment(a, id)),
   };
 
