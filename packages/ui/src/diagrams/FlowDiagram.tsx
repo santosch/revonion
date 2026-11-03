@@ -7,14 +7,17 @@ import { useWidth } from "./useWidth";
 
 /**
  * Boxes and arrows, laid out by dagre. Nodes with a group open it on click. A left-to-right flow
- * that doesn't fit the width is laid out top to bottom instead, when that's narrower.
+ * that doesn't fit the width is laid out top to bottom instead, when that's narrower. `natural`
+ * draws it at its own size, as laid out, for a view that zooms.
  */
 export function FlowDiagram({
   diagram,
   onOpenGroup,
+  natural = false,
 }: {
   diagram: FlowDiagramData;
-  onOpenGroup?: (groupId: string) => void;
+  onOpenGroup?: ((groupId: string) => void) | undefined;
+  natural?: boolean;
 }) {
   const id = useId().replaceAll(":", "");
   const frame = useRef<HTMLDivElement>(null);
@@ -26,15 +29,19 @@ export function FlowDiagram({
     }),
     [diagram]
   );
-  const tooWide = available !== null && layouts.asked.width * MIN_SCALE > available;
+  const tooWide = !natural && available !== null && layouts.asked.width * MIN_SCALE > available;
   const result = tooWide && layouts.down && layouts.down.width < layouts.asked.width ? layouts.down : layouts.asked;
   return (
     <div ref={frame}>
       <svg
         viewBox={`0 0 ${result.width} ${result.height}`}
         // Never smaller than readable: a wide diagram scrolls sideways instead.
-        style={{ maxWidth: result.width, minWidth: result.width * MIN_SCALE }}
-        className="or:h-auto or:w-full"
+        style={
+          natural
+            ? { width: result.width, height: result.height }
+            : { maxWidth: result.width, minWidth: result.width * MIN_SCALE }
+        }
+        className={natural ? "or:max-w-none" : "or:h-auto or:w-full"}
         role="group"
         aria-label={diagram.title}
       >

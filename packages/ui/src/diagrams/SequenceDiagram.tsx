@@ -10,13 +10,18 @@ import {
 import { Markers, NodeLink, NodeShape } from "./parts";
 import { LINK_STROKE, MIN_SCALE } from "./styles";
 
-/** Participants across the top, messages down the page. Participants with a group open it. */
+/**
+ * Participants across the top, messages down the page. Participants with a group open it.
+ * `natural` draws it at its own size, for a view that zooms.
+ */
 export function SequenceDiagram({
   diagram,
   onOpenGroup,
+  natural = false,
 }: {
   diagram: SequenceDiagramData;
-  onOpenGroup?: (groupId: string) => void;
+  onOpenGroup?: ((groupId: string) => void) | undefined;
+  natural?: boolean;
 }) {
   const id = useId().replaceAll(":", "");
   const { column, width, height, xOf } = layoutSequence(diagram);
@@ -24,8 +29,8 @@ export function SequenceDiagram({
     <svg
       viewBox={`0 0 ${width} ${height}`}
       // Never smaller than readable: a wide diagram scrolls sideways instead.
-      style={{ maxWidth: width, minWidth: width * MIN_SCALE }}
-      className="or:h-auto or:w-full"
+      style={natural ? { width, height } : { maxWidth: width, minWidth: width * MIN_SCALE }}
+      className={natural ? "or:max-w-none" : "or:h-auto or:w-full"}
       role="group"
       aria-label={diagram.title}
     >
