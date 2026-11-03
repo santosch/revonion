@@ -220,7 +220,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
       <header className="shrink-0 border-b border-(--orv-line)">
         <div className="mx-auto max-w-4xl space-y-6 px-6 pt-7 pb-5">
           <div className="flex items-start gap-4">
-            <img src="/favicon.svg" alt="" className="size-12 shrink-0" />
+            <img src="/revonion.svg" alt="" className="size-12 shrink-0" />
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-[12px] font-semibold tracking-wide text-(--orv-subtle)">Revonion</p>
               <h1 className="text-[22px] leading-tight font-semibold tracking-tight">

@@ -17,7 +17,7 @@ export function Screen({
   return (
     <div data-theme={theme} className="or-root flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 px-6 text-sm">
-        <img src="/favicon.svg" alt="" className="size-5" />
+        <img src="/revonion.svg" alt="" className="size-5" />
         <span className="font-semibold">Revonion</span>
         <span className="ml-auto" />
         {controls}

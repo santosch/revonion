@@ -288,7 +288,7 @@ export async function runInstall(args: string[], io: Io): Promise<number> {
   const { values } = parseArgs({ args, options: { remove: { type: "boolean", default: false } }, strict: true });
   const app = appDir();
   const icons = {
-    svg: join(app, "favicon.svg"),
+    svg: join(app, "revonion.svg"),
     png256: join(app, "icon-256.png"),
     tile512: join(app, "icon-tile-512.png"),
   };

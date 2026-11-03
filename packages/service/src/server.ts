@@ -318,7 +318,12 @@ export function createReviewServer(options: ServerOptions): Server {
     if (request.method !== "GET" || !options.appDir) return send(response, 404, { error: "Not found." });
     const file = await appFile(options.appDir, pathname);
     if (!file) return send(response, 404, { error: "The app isn't built." });
-    response.writeHead(200, { "content-type": file.type });
+    response.writeHead(200, {
+      "content-type": file.type,
+      // The build's assets carry a hash in their names and never change; everything else (the page,
+      // its icons) is checked on every load, so a new version shows at once.
+      "cache-control": pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+    });
     response.end(file.body);
   }
 
