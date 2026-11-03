@@ -13,6 +13,13 @@ const WHERE: Record<Generation["runner"], string> = {
   "github-actions": "in GitHub Actions",
 };
 
+const STATE_SPOKEN: Record<Generation["state"], string> = {
+  running: "Generating.",
+  done: "Generated.",
+  failed: "Generating failed.",
+  cancelled: "Generating was cancelled.",
+};
+
 const GENERATE = { "generate": "Generate", "new-round": "New round", "retry": "Try again" } as const;
 
 const CHECKS = {
@@ -158,7 +165,11 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             </>
           )}
         </p>
-        <div className="flex min-w-0 items-center gap-3 text-[13px]" aria-live="polite">
+        <div className="flex min-w-0 items-center gap-3 text-[13px]">
+          {/* Screen readers hear where generating stands, not every line of its log. */}
+          <span className="sr-only" aria-live="polite">
+            {view.generation ? STATE_SPOKEN[view.generation.state] : ""}
+          </span>
           {listing && <Reviewers reviewers={listing.reviewers} />}
           {view.generation ? <GenerationStatus generation={view.generation} /> : <ReviewStatus row={row} />}
         </div>

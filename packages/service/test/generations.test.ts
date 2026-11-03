@@ -280,6 +280,25 @@ describe("generating in GitHub Actions", () => {
     expect(calls.cancelled).toBe(1);
   });
 
+  it("cancels a run that isn't listed yet when the generation is cancelled right after starting it", async () => {
+    const { api, calls } = fakeActions(demo());
+    const stop = new AbortController();
+    let looks = 0;
+    const following = generateInActions(
+      {
+        ...api,
+        dispatch: async () => stop.abort(new Error("Cancelled.")),
+        // GitHub lists the run on the third look.
+        findRun: async () =>
+          ++looks >= 3 ? { id: 7, url: "https://github.com/run/7", status: "queued", conclusion: null } : null,
+      },
+      demo().pr,
+      { request: "r", settings: {}, stateDir: join(dir, "reviews"), log: () => {}, pollMs: 1, signal: stop.signal }
+    );
+    await expect(following).rejects.toThrow("Cancelled.");
+    expect(calls.cancelled).toBe(7);
+  });
+
   it("says why a run didn't give a review", async () => {
     const options = { request: "r", settings: {}, stateDir: join(dir, "reviews"), log: () => {}, pollMs: 1 };
     await expect(generateInActions(fakeActions(demo(), "failure").api, demo().pr, options)).rejects.toThrow(

@@ -137,6 +137,7 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
   const patient = patience();
   const since = new Date(Date.now() - 60_000); // the run's clock and ours may differ a little
   const ref = await api.defaultBranch(pr.owner, pr.repo);
+  signal?.throwIfAborted();
   log(`Starting the revonion workflow on ${pr.owner}/${pr.repo} (${ref})…`);
   await api
     .dispatch(pr.owner, pr.repo, ref, {
@@ -161,8 +162,14 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
     return await follow();
   } catch (error) {
     if (signal?.aborted) {
-      // The run goes on (and costs) unless GitHub is told to stop it.
-      const started = run ?? (await api.findRun(pr.owner, pr.repo, request, since).catch(() => null));
+      // The run goes on (and costs) unless GitHub is told to stop it. Cancelled right after the
+      // dispatch, it may not be listed yet: look for it a little longer.
+      // (`run` is set inside follow(), which TypeScript doesn't see here.)
+      let started = run as WorkflowRun | null;
+      for (let look = 0; !started && look < 12; look++) {
+        if (look > 0) await delay(Math.min(pollMs, 5000));
+        started = await api.findRun(pr.owner, pr.repo, request, since).catch(() => null);
+      }
       if (started) {
         await api.cancelRun(pr.owner, pr.repo, started.id).then(
           () => log(`Cancelled the run on GitHub: ${started.url}`),

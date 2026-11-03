@@ -170,8 +170,11 @@ export function claudeCodeRuntime(options: ClaudeCodeOptions = {}): Runtime {
         }, timeoutMs);
         child.on("error", (error: NodeJS.ErrnoException) => {
           clearTimeout(timer);
-          // Stopped on purpose: the child got SIGTERM; the caller hears why.
-          if (signal?.aborted) return reject(signal.reason as Error);
+          // Stopped on purpose: the child got SIGTERM (and SIGKILL if it doesn't stop); the caller hears why.
+          if (signal?.aborted) {
+            setTimeout(() => child.kill("SIGKILL"), 5000).unref();
+            return reject(signal.reason as Error);
+          }
           reject(
             new ModelError(
               error.code === "ENOENT"

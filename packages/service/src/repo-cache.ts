@@ -123,7 +123,12 @@ export class RepoCache {
       await repo.run(["worktree", "prune"]);
       progress(`Checking out ${pr.headSha.slice(0, 7)}…`);
       await mkdir(dirname(root), { recursive: true });
-      await repo.run([...NO_LFS, "worktree", "add", "--detach", root, pr.headSha]);
+      await repo.run([...NO_LFS, "worktree", "add", "--detach", root, pr.headSha]).catch(async (error: unknown) => {
+        // Stopped or failed halfway: no half-made checkout stays behind.
+        await rm(root, { recursive: true, force: true });
+        await new Git(repoDir).run(["worktree", "prune"]).catch(() => undefined);
+        throw error;
+      });
     });
     return {
       root,
