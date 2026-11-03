@@ -32,7 +32,7 @@ function OutlineRow({ entry }: { entry: OutlineEntry }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="or:flex or:w-full or:items-baseline or:gap-3 or:py-2.5 or:text-left or:hover:text-accent or:transition-colors"
+        className="or:flex or:w-full or:items-baseline or:gap-3 or:py-2.5 or:text-left or:transition-colors or:hover:text-accent"
       >
         <ChevronRight
           className={cx(

@@ -97,7 +97,7 @@ export function runFromResult(request: ModelRequest, result: ClaudeResult): Mode
   const usage = result.usage ?? {};
   // The model that did most of the work; Claude Code may use a small one on the side.
   const [model] = Object.entries(result.modelUsage ?? {})
-    .sort(([, a], [, b]) => (b.costUSD ?? 0) - (a.costUSD ?? 0))
+    .toSorted(([, a], [, b]) => (b.costUSD ?? 0) - (a.costUSD ?? 0))
     .map(([name]) => name);
   return {
     pass: request.pass,

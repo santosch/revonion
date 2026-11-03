@@ -31,7 +31,7 @@ export function BigPictureIntro() {
                     href={issue.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="or:text-accent or:hover:underline or:transition-colors"
+                    className="or:text-accent or:transition-colors or:hover:underline"
                   >
                     #{issue.number} {issue.title}
                   </a>

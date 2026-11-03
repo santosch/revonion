@@ -183,7 +183,7 @@ export function LineCommentForm({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Markdown. Ctrl+Enter saves, Escape cancels."
-        className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:font-sans or:text-[13.5px] or:leading-relaxed or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none or:transition-colors"
+        className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:font-sans or:text-[13.5px] or:leading-relaxed or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
       />
       <div className="or:flex or:items-center or:justify-end or:gap-2">
         <Button variant="quiet" size="sm" onClick={onCancel}>

@@ -61,7 +61,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     const index = saved ? path.findIndex((step) => stepKey(step) === saved) : -1;
     return { index: Math.max(0, index), direction: 1 };
   });
-  const [diffMode, setDiffModeState] = useState<DiffMode>(loadDiffMode);
+  const [diffMode, setDiffMode] = useState<DiffMode>(loadDiffMode);
   const [helpOpen, setHelpOpen] = useState(false);
   // Saved answers load once. Changes made before they arrive are replayed on top of them; nothing
   // is saved until the load settled, and never over answers that failed to load.
@@ -189,6 +189,12 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     setPosition({ index, direction: index >= position.index ? 1 : -1 });
   };
 
+  /** Switches the diff view and remembers the choice. */
+  const changeDiffMode = (mode: DiffMode) => {
+    setDiffMode(mode);
+    saveDiffMode(mode);
+  };
+
   const goToLayer = (layer: LayerId | "summary") =>
     go(layer === "summary" ? path.length - 1 : stepForLayer(path, layer));
 
@@ -231,10 +237,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     setLayer: (layer, state, note) => update((a) => setLayerStatus(a, layer, state, new Date(), note)),
 
     diffMode,
-    setDiffMode: (mode) => {
-      setDiffModeState(mode);
-      saveDiffMode(mode);
-    },
+    setDiffMode: changeDiffMode,
     helpOpen,
     setHelpOpen,
   };

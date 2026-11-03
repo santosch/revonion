@@ -42,7 +42,7 @@ export class Reviews {
         return summarize(bundle, answers?.answers.filter((a) => asked.has(a.questionId)).length ?? 0);
       })
     );
-    return summaries.sort((a, b) => b.generatedAt.localeCompare(a.generatedAt));
+    return summaries.toSorted((a, b) => b.generatedAt.localeCompare(a.generatedAt));
   }
 
   /** A PR's newest round, or a given one. */

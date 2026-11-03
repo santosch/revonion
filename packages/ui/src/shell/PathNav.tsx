@@ -88,7 +88,7 @@ function DecisionRow({ step, index }: { step: Step; index: number }) {
         aria-current={current ? "step" : undefined}
         className={cx(
           "or:relative or:flex or:w-full or:items-center or:gap-2 or:py-1.5 or:pr-5 or:pl-12 or:text-left or:text-[12.5px] or:transition-colors",
-          current ? "or:text-accent" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg or:transition-colors"
+          current ? "or:text-accent" : "or:text-muted or:transition-colors or:hover:bg-surface/50 or:hover:text-fg"
         )}
       >
         <span className="or:flex or:shrink-0">
@@ -128,7 +128,7 @@ function Row({ step, index }: { step: Step; index: number }) {
           title={group ? `${label} (${group.triage.reason})` : label}
           className={cx(
             "or:relative or:grid or:w-full or:grid-cols-[1rem_minmax(0,1fr)] or:items-center or:gap-x-2.5 or:gap-y-0.5 or:px-5 or:py-2.5 or:text-left or:text-[13px] or:transition-colors",
-            current ? "or:text-fg" : "or:text-muted or:hover:bg-surface/50 or:hover:text-fg or:transition-colors"
+            current ? "or:text-fg" : "or:text-muted or:transition-colors or:hover:bg-surface/50 or:hover:text-fg"
           )}
         >
           <span className="or:flex or:justify-center">

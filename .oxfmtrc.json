@@ -8,5 +8,27 @@
   "trailingComma": "es5",
   "quoteProps": "consistent",
   "sortPackageJson": false,
-  "ignorePatterns": ["*.md", "pnpm-lock.yaml", "dist/", ".onion-review/"]
+  "ignorePatterns": ["*.md", "pnpm-lock.yaml", "dist/", ".onion-review/"],
+  "overrides": [
+    {
+      "files": ["packages/ui/**"],
+      "options": {
+        "sortTailwindcss": {
+          "stylesheet": "./packages/ui/src/styles.css",
+          "functions": ["cx"],
+          "preserveWhitespace": true
+        }
+      }
+    },
+    {
+      "files": ["packages/app/**"],
+      "options": {
+        "sortTailwindcss": {
+          "stylesheet": "./packages/app/src/app.css",
+          "functions": ["cx"],
+          "preserveWhitespace": true
+        }
+      }
+    }
+  ]
 }

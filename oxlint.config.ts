@@ -1,5 +1,6 @@
-// Lint rules for onion-review, taken over from weltmaschine (claubsidian) so both projects
-// read the same. Run with `pnpm lint` (type-aware: the type-checked rules need tsgolint).
+// Lint rules for onion-review, the same as in our other TypeScript projects where they apply
+// here (their Prisma, ts-pattern, translation and Tailwind-conflict rules don't). Run
+// with `pnpm lint` (type-aware: the type-checked rules need tsgolint).
 import { defineConfig, type DummyRuleMap } from "oxlint";
 
 /** Base JS/TS — syntactic, every package. */
@@ -94,7 +95,24 @@ const general = {
   "no-bitwise": "warn",
   "no-console": ["warn", { allow: ["warn", "error", "info"] }],
   "no-lone-blocks": "error",
+  "no-restricted-globals": "error",
   "no-shadow": ["warn", { hoist: "functions" }],
+  "eslint-js/no-restricted-syntax": [
+    "error",
+    {
+      selector: "TSEnumDeclaration",
+      message: "Use an object `as const` and a union type instead of an enum.",
+    },
+    {
+      selector: "CallExpression[callee.property.name='sort']",
+      message: "Don't use .sort(): it changes the array in place. Use .toSorted().",
+    },
+    {
+      selector: "CallExpression[callee.property.name='toLocaleString'][arguments.length=0]",
+      message:
+        "toLocaleString() without a locale argument formats however the host is set up; pass one (undefined: the user's).",
+    },
+  ],
 } satisfies DummyRuleMap;
 
 /** typescript-eslint's recommended-type-checked (only under --type-aware). */
@@ -133,6 +151,25 @@ const react = {
   "react/jsx-no-comment-textnodes": "warn",
   "react/jsx-no-useless-fragment": ["error", { allowExpressions: true }],
   "react-x/no-array-index-key": "warn",
+  "react-x/no-class-component": "error",
+  "react-x/no-access-state-in-setstate": "error",
+  "react-x/no-children-count": "warn",
+  "react-x/no-children-for-each": "warn",
+  "react-x/no-children-map": "warn",
+  "react-x/no-children-only": "warn",
+  "react-x/no-children-to-array": "warn",
+  "react-x/no-component-will-mount": "error",
+  "react-x/no-component-will-receive-props": "error",
+  "react-x/no-component-will-update": "error",
+  "react-x/no-set-state-in-component-did-mount": "warn",
+  "react-x/no-set-state-in-component-did-update": "warn",
+  "react-x/no-set-state-in-component-will-update": "warn",
+  "react-x/no-unsafe-component-will-mount": "warn",
+  "react-x/no-unsafe-component-will-receive-props": "warn",
+  "react-x/no-unsafe-component-will-update": "warn",
+  "react-x/no-unused-class-component-members": "warn",
+  // Lazy initialisation for state that's expensive to start with.
+  "react-x/use-state": "warn",
   "react-x/no-clone-element": "warn",
   "react-x/no-context-provider": "warn",
   "react-x/no-create-ref": "error",
@@ -178,6 +215,7 @@ export default defineConfig({
   plugins: ["typescript"],
   categories: { correctness: "off" },
   env: { builtin: true, node: true },
+  jsPlugins: [{ name: "eslint-js", specifier: "oxlint-plugin-eslint" }],
   ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/.onion-review/**"],
   rules: { ...general, ...typeaware },
   overrides: [

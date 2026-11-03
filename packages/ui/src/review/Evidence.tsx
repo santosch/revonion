@@ -31,7 +31,7 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
                     href={item.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="or:inline-flex or:items-center or:gap-0.5 or:text-xs or:text-accent or:hover:underline or:transition-colors"
+                    className="or:inline-flex or:items-center or:gap-0.5 or:text-xs or:text-accent or:transition-colors or:hover:underline"
                   >
                     open <ExternalLink className="or:size-3" aria-hidden />
                   </a>
@@ -58,7 +58,7 @@ export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
             href={check.thread.url}
             target="_blank"
             rel="noreferrer"
-            className="or:inline-flex or:items-center or:gap-0.5 or:text-accent or:hover:underline or:transition-colors"
+            className="or:inline-flex or:items-center or:gap-0.5 or:text-accent or:transition-colors or:hover:underline"
           >
             thread <ExternalLink className="or:size-3" aria-hidden />
           </a>

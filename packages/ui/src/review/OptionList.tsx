@@ -30,7 +30,7 @@ export function OptionList({
                 ? option.stopsReview
                   ? "or:border-needs or:bg-needs-soft"
                   : "or:border-accent or:bg-accent-soft"
-                : "or:border-line or:hover:border-line-strong or:hover:bg-sunken/60 or:transition-colors"
+                : "or:border-line or:transition-colors or:hover:border-line-strong or:hover:bg-sunken/60"
             )}
           >
             <span className="or:mt-px">{i < 9 ? <Kbd>{i + 1}</Kbd> : null}</span>

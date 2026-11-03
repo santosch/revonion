@@ -58,7 +58,7 @@ export function diffManifests(before: string | null, after: string | null): Depe
         changes.push({ name, ecosystem, change: compareVersions(to, from) < 0 ? "downgraded" : "upgraded", from, to });
     }
   }
-  return changes.sort((x, y) => x.name.localeCompare(y.name));
+  return changes.toSorted((x, y) => x.name.localeCompare(y.name));
 }
 
 /** The license an installed package declares, if it's installed in the checkout. */

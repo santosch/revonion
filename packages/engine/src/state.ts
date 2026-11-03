@@ -90,7 +90,7 @@ export class StateDir {
     const rounds = names
       .map((name) => Number(/^round-(\d+)\.json$/.exec(name)?.[1]))
       .filter((n) => Number.isInteger(n))
-      .sort((a, b) => b - a);
+      .toSorted((a, b) => b - a);
     for (const round of rounds) {
       try {
         const parsed = parseBundle(JSON.parse(await readFile(join(dir, `round-${round}.json`), "utf8")));

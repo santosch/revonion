@@ -29,6 +29,9 @@ importers:
       oxlint:
         specifier: 1.89.0
         version: 1.89.0(oxlint-tsgolint@7.0.2004)
+      oxlint-plugin-eslint:
+        specifier: 1.89.0
+        version: 1.89.0
       oxlint-tsgolint:
         specifier: 7.0.2004
         version: 7.0.2004
@@ -127,12 +130,18 @@ importers:
       '@octokit/graphql':
         specifier: ^9.0.5
         version: 9.0.5
+      '@octokit/rest':
+        specifier: ^22.0.1
+        version: 22.0.1
       '@onion-review/engine':
         specifier: workspace:*
         version: link:../engine
       '@onion-review/schema':
         specifier: workspace:*
         version: link:../schema
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
     devDependencies:
       '@onion-review/ui':
         specifier: workspace:*
@@ -1239,6 +1248,9 @@ packages:
       picomatch:
         optional: true
 
+  fflate@0.8.3:
+    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
 
@@ -1716,6 +1728,10 @@ packages:
         optional: true
       vite-plus:
         optional: true
+
+  oxlint-plugin-eslint@1.89.0:
+    resolution: {integrity: sha512-UuYpNpDZmm9E/BAgLy/CNvMN/2v+jo4zw0/fNB49krY+4/7UZ66OWYt9BM271CD83g6qSdPF+nHxTd2M0eMvjQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   oxlint-tsgolint@7.0.2004:
     resolution: {integrity: sha512-vQ9WDF3fiZJvRdSDosNOflerOCOpwol6vWzVDxW76RcU19cjTh7engvkHLvmv+tzedR8fAiJUVUGr6IVZdkzXQ==}
@@ -2929,6 +2945,8 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
+  fflate@0.8.3: {}
+
   file-entry-cache@11.1.5:
     dependencies:
       flat-cache: 6.1.23
@@ -3596,6 +3614,8 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.74.0
       '@oxfmt/binding-win32-ia32-msvc': 0.74.0
       '@oxfmt/binding-win32-x64-msvc': 0.74.0
+
+  oxlint-plugin-eslint@1.89.0: {}
 
   oxlint-tsgolint@7.0.2004:
     optionalDependencies:

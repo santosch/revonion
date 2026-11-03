@@ -123,7 +123,7 @@ export function buildReviewDraft(model: ReviewModel, answers: ReviewAnswers): Re
   }
   const byPlace = (a: LineRange, b: LineRange) =>
     a.path.localeCompare(b.path) || a.startLine - b.startLine || a.side.localeCompare(b.side);
-  for (const comment of [...answers.lineComments].sort(byPlace)) {
+  for (const comment of answers.lineComments.toSorted(byPlace)) {
     if (!comment.body.trim()) continue;
     const file = model.bundle.files.find((f) => f.path === comment.path);
     const language = languageFor(comment.path, file?.language);

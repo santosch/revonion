@@ -80,7 +80,7 @@ describe("collectDiff on a real repository", () => {
   it("lists every file with exact paths, statuses and counts", async () => {
     const { files, omitted } = await collectDiff(new Git(repo.dir), base, head);
     const byPath = Object.fromEntries(files.map((f) => [f.path, f]));
-    expect(Object.keys(byPath).sort()).toEqual([
+    expect(Object.keys(byPath).toSorted()).toEqual([
       "README.md",
       "assets/logo.png",
       "pnpm-lock.yaml",

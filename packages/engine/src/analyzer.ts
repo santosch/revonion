@@ -165,7 +165,7 @@ export const basicAnalyzer: Analyzer = {
     }
     const size = (files: FileChange[]) => files.reduce((n, f) => n + f.additions + f.deletions, 0);
     const groups: Group[] = [...areas]
-      .sort(([, a], [, b]) => size(b) - size(a))
+      .toSorted(([, a], [, b]) => size(b) - size(a))
       .map(([area, files], order) =>
         groupOf(
           `g-${slug(area)}`,

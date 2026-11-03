@@ -59,13 +59,13 @@ export interface ReviewModel {
 const byPriority = (a: Question, b: Question) => b.priority - a.priority;
 
 export function buildModel(bundle: ReviewBundle): ReviewModel {
-  const groups = [...bundle.groups].sort((a, b) => a.order - b.order);
+  const groups = bundle.groups.toSorted((a, b) => a.order - b.order);
   const hunkById = new Map<string, HunkRef>();
   for (const file of bundle.files) {
     for (const hunk of file.hunks) hunkById.set(hunk.id, { hunk, file });
   }
 
-  const questions = [...bundle.questions].sort(byPriority);
+  const questions = bundle.questions.toSorted(byPriority);
   const questionsByLayer: Record<LayerId, Question[]> = { "big-picture": [], "architecture": [], "details": [] };
   const questionsByGroup = new Map<string, Question[]>();
   for (const question of questions) {
@@ -105,8 +105,9 @@ export function groupFiles(model: ReviewModel, group: Group): GroupFile[] {
     if (file && !byPath.has(path)) byPath.set(path, { file, hunks: [] });
   }
   const order = new Map(model.bundle.files.map((f, i) => [f.path, i]));
-  for (const entry of byPath.values()) entry.hunks.sort((a, b) => a.newStart - b.newStart);
-  return [...byPath.values()].sort((a, b) => (order.get(a.file.path) ?? 0) - (order.get(b.file.path) ?? 0));
+  return [...byPath.values()]
+    .map((entry) => ({ ...entry, hunks: entry.hunks.toSorted((a, b) => a.newStart - b.newStart) }))
+    .toSorted((a, b) => (order.get(a.file.path) ?? 0) - (order.get(b.file.path) ?? 0));
 }
 
 export function groupStats(model: ReviewModel, group: Group) {

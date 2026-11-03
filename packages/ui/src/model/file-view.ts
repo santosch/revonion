@@ -35,7 +35,7 @@ const firstOld = (h: Hunk) => (h.oldLines === 0 ? h.oldStart + 1 : h.oldStart);
  * shows changed lines as if they were unchanged.
  */
 export function fileSegments(file: FileChange, shownHunkIds?: ReadonlySet<string>): FileSegment[] {
-  const hunks = [...file.hunks].sort((a, b) => a.newStart - b.newStart);
+  const hunks = file.hunks.toSorted((a, b) => a.newStart - b.newStart);
   const total = file.headContent === undefined ? null : lineCount(file.headContent);
   const segments: FileSegment[] = [];
   let nextNew = 1; // the first new line not covered yet

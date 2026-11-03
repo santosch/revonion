@@ -94,7 +94,7 @@ export function Decision({ question }: { question: Question }) {
             value={current?.comment ?? ""}
             onChange={(event) => answer(question.id, { comment: event.target.value })}
             placeholder="Optional. Leave it empty when there's nothing to add."
-            className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none or:transition-colors"
+            className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
           />
         </label>
       </div>

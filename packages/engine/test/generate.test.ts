@@ -113,7 +113,7 @@ describe("generate", () => {
     expect(path).toBe(join(repo.dir, ".onion-review", "acme", "shop", "7", "round-1.json"));
     expect(bundle.round).toEqual({ number: 1 });
     expect(bundle.groups[1]!.hunkIds).toHaveLength(2); // router.ts and router.test.ts
-    expect(bundle.files.map((f) => f.path).sort()).toEqual([
+    expect(bundle.files.map((f) => f.path).toSorted()).toEqual([
       "docs/invoices.md",
       "package.json",
       "pnpm-lock.yaml",

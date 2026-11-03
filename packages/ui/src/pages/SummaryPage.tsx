@@ -94,7 +94,7 @@ export function SummaryPage() {
                     <button
                       type="button"
                       onClick={() => goToQuestion(comment.questionId!)}
-                      className="or:font-medium or:hover:text-accent or:transition-colors"
+                      className="or:font-medium or:transition-colors or:hover:text-accent"
                     >
                       {comment.title}
                     </button>
@@ -106,7 +106,7 @@ export function SummaryPage() {
                       href={comment.quote.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="or:inline-flex or:items-center or:gap-1 or:font-mono or:text-xs or:text-accent or:hover:underline or:transition-colors"
+                      className="or:inline-flex or:items-center or:gap-1 or:font-mono or:text-xs or:text-accent or:transition-colors or:hover:underline"
                     >
                       {comment.quote.path}:{comment.quote.startLine}
                       {comment.quote.endLine !== comment.quote.startLine && `–${comment.quote.endLine}`}
@@ -204,7 +204,7 @@ export function SummaryPage() {
           type="button"
           onClick={() => setPreview((p) => !p)}
           aria-expanded={preview}
-          className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:hover:text-fg or:transition-colors"
+          className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:transition-colors or:hover:text-fg"
         >
           <ChevronRight className={cx("or:size-4 or:transition-transform", preview && "or:rotate-90")} aria-hidden />
           Preview the comment

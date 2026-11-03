@@ -82,7 +82,7 @@ describe("reviews kept on this machine", () => {
     const second = { ...demo(), pr: { ...demo().pr, owner: "foo", repo: "bar-baz", number: 1 } };
     await reviews.state.save(first);
     await reviews.state.save(second);
-    expect((await reviews.list()).map((r) => `${r.pr.owner}/${r.pr.repo}`).sort()).toEqual([
+    expect((await reviews.list()).map((r) => `${r.pr.owner}/${r.pr.repo}`).toSorted()).toEqual([
       "foo-bar/baz",
       "foo/bar-baz",
     ]);
@@ -102,7 +102,7 @@ describe("reviews kept on this machine", () => {
     expect(await reviews.loadAnswers(pr, 1)).toBeNull();
     const aside = (await readdir(reviews.state.prDir(pr))).filter((n) => n.includes("unreadable"));
     const kept = await Promise.all(aside.map((n) => readFile(join(reviews.state.prDir(pr), n), "utf8")));
-    expect(kept.sort()).toEqual(["{ broken", "{ broken again"]);
+    expect(kept.toSorted()).toEqual(["{ broken", "{ broken again"]);
   });
 });
 
