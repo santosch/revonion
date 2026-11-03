@@ -33,6 +33,8 @@ export interface GenerateOptions {
   github?: GitHubSource;
   now?: Date;
   onProgress?: (message: string) => void;
+  /** Stops the generation; nothing is saved. (The analyzer takes its own, see `aiAnalyzer`.) */
+  signal?: AbortSignal;
 }
 
 export interface GenerateResult {
@@ -45,11 +47,11 @@ export interface GenerateResult {
 export async function generate(options: GenerateOptions): Promise<GenerateResult> {
   const progress = options.onProgress ?? (() => {});
   const warnings: string[] = [];
-  const git = new Git(options.cwd);
+  const git = new Git(options.cwd, options.signal);
   const root = await git.root().catch(() => {
     throw new GenerateError(`${options.cwd} is not inside a git repository.`);
   });
-  const repo = new Git(root);
+  const repo = new Git(root, options.signal);
 
   const remote = options.repository ?? parseRemote(await repo.remoteUrl().catch(() => ""));
   if (!remote) throw new GenerateError("The repository's origin remote is not on github.com.");
@@ -169,6 +171,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   };
   const parsed = parseBundle(input);
   if (!parsed.ok) throw new Error(`The generated bundle is invalid (a bug in revonion):\n${parsed.error}`);
+  options.signal?.throwIfAborted();
   const path = await state.save(parsed.value);
   return { bundle: parsed.value, path, warnings };
 }

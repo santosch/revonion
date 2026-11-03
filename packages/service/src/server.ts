@@ -5,7 +5,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@revonion/engine";
 import { isRunner, parseAnalysisSettings, type PrRef } from "@revonion/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
-import { GenerationBusy, type Generations } from "./generations.ts";
+import { GenerationBusy, NotRunning, type Generations } from "./generations.ts";
 import type { PrFinder } from "./prs.ts";
 import { HeadMoved, type ViewedFiles } from "./viewed.ts";
 
@@ -198,11 +198,21 @@ async function generationsApi(options: ServerOptions, request: IncomingMessage, 
       throw error;
     }
   }
-  const match = /^\/api\/generations\/([0-9a-f-]+)$/.exec(url.pathname);
-  if (match && request.method === "GET") {
+  const match = /^\/api\/generations\/([0-9a-f-]+)(\/cancel)?$/.exec(url.pathname);
+  if (match && !match[2] && request.method === "GET") {
     const found = generations.get(match[1]!);
     if (!found) throw new HttpError(404, "No such generation.");
     return [200, found];
+  }
+  if (match?.[2] && request.method === "POST") {
+    try {
+      const cancelled = generations.cancel(match[1]!);
+      if (!cancelled) throw new HttpError(404, "No such generation.");
+      return [202, cancelled];
+    } catch (error) {
+      if (error instanceof NotRunning) throw new HttpError(409, error.message);
+      throw error;
+    }
   }
   throw new HttpError(404, "Not found.");
 }
@@ -220,7 +230,6 @@ async function appFile(appDir: string, pathname: string): Promise<{ body: Buffer
   return body ? { body, type: TYPES[extname(path)] ?? "application/octet-stream" } : null;
 }
 
-/** The cookie that carries the launch key; per port, so several servers don't mix. */
 /** The cookie that carries the launch key (per port, so two servers don't share one). */
 export const cookieName = (port: number) => `revonion-key-${port}`;
 

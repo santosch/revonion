@@ -15,21 +15,27 @@ export class GitError extends Error {
 /** A git repository on disk. All commands run without a shell. */
 export class Git {
   readonly cwd: string;
+  /** Stops the commands that are running, and refuses new ones. */
+  readonly #signal: AbortSignal | undefined;
 
-  constructor(cwd: string) {
+  constructor(cwd: string, signal?: AbortSignal) {
     this.cwd = cwd;
+    this.#signal = signal;
   }
 
   async run(args: string[]): Promise<string> {
+    this.#signal?.throwIfAborted();
     try {
       // Large diffs exceed the default buffer; 512 MB is far beyond any reviewable PR.
       const { stdout } = await run("git", ["-c", "core.quotePath=false", ...args], {
         cwd: this.cwd,
         maxBuffer: 512 * 1024 * 1024,
         encoding: "utf8",
+        ...(this.#signal ? { signal: this.#signal } : {}),
       });
       return stdout;
     } catch (error) {
+      this.#signal?.throwIfAborted();
       const stderr = (error as { stderr?: string }).stderr?.trim();
       throw new GitError(`git ${args.join(" ")} failed${stderr ? `: ${stderr}` : ""}`, args);
     }

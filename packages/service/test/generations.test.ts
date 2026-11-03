@@ -9,7 +9,7 @@ import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TestRepo } from "@revonion/engine/testing";
 import { ARTIFACT_NAME, generateInActions, octokitActions, type ActionsApi } from "../src/actions.ts";
-import { Generations, GenerationBusy } from "../src/generations.ts";
+import { Generations, GenerationBusy, NotRunning } from "../src/generations.ts";
 import { CREDENTIAL_HELPER, RepoCache, TOKEN_ENV } from "../src/repo-cache.ts";
 
 /** A repository standing in for GitHub: a base, a PR branch, and the PR's ref as GitHub has it. */
@@ -119,6 +119,28 @@ describe("generating on this machine", () => {
     );
   });
 
+  it("cancels a running generation: nothing is saved, and it can start again", async () => {
+    let release = () => {};
+    const { generations } = setUp({
+      // The PR is read slowly, so the generation is still running when it's cancelled.
+      pullRequest: () =>
+        new Promise((resolve) => {
+          release = () => resolve(pullRequest(source.base, source.head));
+        }),
+    });
+    const pr = { owner: "acme", repo: "shop", number: 7 };
+    const started = generations.start({ pr, runner: "local", ai: false });
+    expect(generations.cancel(started.id)?.log.at(-1)?.message).toBe("Cancelling…");
+    release();
+    const cancelled = await finished(generations, started.id);
+    expect(cancelled).toMatchObject({ state: "cancelled" });
+    expect(cancelled.error).toBeUndefined();
+    expect(existsSync(join(dir, "reviews"))).toBe(false);
+    expect(() => generations.cancel(started.id)).toThrow(NotRunning);
+    expect(generations.cancel("no-such-id")).toBeUndefined();
+    expect(generations.start({ pr, runner: "local", ai: false }).state).toBe("running");
+  });
+
   it("refuses GitHub Actions when it isn't set up, and sorting-only runs there", async () => {
     const { generations } = setUp();
     const pr = { owner: "acme", repo: "shop", number: 7 };
@@ -160,10 +182,13 @@ describe("generating in GitHub Actions", () => {
   };
 
   function fakeActions(bundle: unknown, conclusion = "success") {
-    const calls: { inputs?: Record<string, string> } = {};
+    const calls: { inputs?: Record<string, string>; cancelled?: number } = {};
     let looks = 0;
     let checks = 0;
     const api: ActionsApi = {
+      cancelRun: async (_owner, _repo, id) => {
+        calls.cancelled = id;
+      },
       defaultBranch: async () => "main",
       dispatch: async (_owner, _repo, _ref, inputs) => {
         calls.inputs = inputs;
@@ -236,6 +261,23 @@ describe("generating in GitHub Actions", () => {
     });
     expect(asked[0]).toContain("/repos/acme/shop/actions/workflows/revonion.yml/runs");
     expect(await api.findRun("acme", "shop", "req-2", new Date())).toBeNull();
+  });
+
+  it("cancels the run on GitHub when the generation is cancelled", async () => {
+    const { api, calls } = fakeActions(demo());
+    const stop = new AbortController();
+    const following = generateInActions(
+      {
+        ...api,
+        run: async () => ({ id: 1, url: "https://github.com/run/1", status: "in_progress", conclusion: null }),
+      },
+      demo().pr,
+      { request: "r", settings: {}, stateDir: join(dir, "reviews"), log: () => {}, pollMs: 1, signal: stop.signal }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    stop.abort(new Error("Cancelled."));
+    await expect(following).rejects.toThrow("Cancelled.");
+    expect(calls.cancelled).toBe(1);
   });
 
   it("says why a run didn't give a review", async () => {

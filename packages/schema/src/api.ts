@@ -50,7 +50,7 @@ export interface Generation {
   pr: PrRef;
   runner: Runner;
   ai: boolean;
-  state: "running" | "done" | "failed";
+  state: "running" | "done" | "failed" | "cancelled";
   log: { at: string; message: string }[];
   startedAt: string;
   finishedAt?: string;

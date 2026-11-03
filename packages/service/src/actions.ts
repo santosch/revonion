@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { Octokit } from "@octokit/rest";
 import { nextRound, StateDir } from "@revonion/engine";
 import { parseBundle, type AnalysisSettings, type PrRef, type ReviewBundle } from "@revonion/schema";
@@ -25,6 +26,7 @@ export interface ActionsApi {
   run(owner: string, repo: string, id: number): Promise<WorkflowRun>;
   /** The artifact's zip, or null if the run has none by that name. */
   artifact(owner: string, repo: string, runId: number, name: string): Promise<Uint8Array | null>;
+  cancelRun(owner: string, repo: string, id: number): Promise<void>;
 }
 
 export function octokitActions(token: string, fetch: typeof globalThis.fetch = globalThis.fetch): ActionsApi {
@@ -55,6 +57,9 @@ export function octokitActions(token: string, fetch: typeof globalThis.fetch = g
       const run = data.workflow_runs.find((r) => r.display_title.includes(request));
       return run ? asRun(run) : null;
     },
+    async cancelRun(owner, repo, id) {
+      await octokit.actions.cancelWorkflowRun({ owner, repo, run_id: id });
+    },
     async run(owner, repo, id) {
       return asRun((await octokit.actions.getWorkflowRun({ owner, repo, run_id: id })).data);
     },
@@ -82,9 +87,9 @@ export interface ActionsOptions {
   pollMs?: number;
   /** Gives up on a run after this long (default: 60 min). */
   timeoutMs?: number;
+  /** Stops following the run, and cancels it on GitHub. */
+  signal?: AbortSignal;
 }
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Failures in a row that following a run survives (GitHub's hiccups, a dropped connection). */
 const TOLERATED = 5;
@@ -117,7 +122,14 @@ export function bundleFromZip(zip: Uint8Array): unknown {
 
 /** Runs the analysis of a PR in GitHub Actions and keeps its bundle here, as the PR's next round. */
 export async function generateInActions(api: ActionsApi, pr: PrRef, options: ActionsOptions): Promise<ReviewBundle> {
-  const { log, request } = options;
+  const { log, request, signal } = options;
+  // A wait that a cancel ends early, with the reason it was given.
+  const wait = (ms: number) =>
+    delay(ms, undefined, signal ? { signal } : {}).catch((error: unknown) => {
+      signal?.throwIfAborted();
+      throw error;
+    });
+  signal?.throwIfAborted();
   const pollMs = options.pollMs ?? 10_000;
   const deadline = Date.now() + (options.timeoutMs ?? 60 * 60 * 1000);
   // A dispatched run is listed within seconds; much later, it isn't coming.
@@ -145,38 +157,57 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
     });
 
   let run: WorkflowRun | null = null;
-  while (!run) {
-    if (Date.now() > showUpBy) throw new Error("The workflow run didn't show up.");
-    await wait(pollMs);
-    run = (await patient(() => api.findRun(pr.owner, pr.repo, request, since))) ?? null;
+  try {
+    return await follow();
+  } catch (error) {
+    if (signal?.aborted) {
+      // The run goes on (and costs) unless GitHub is told to stop it.
+      const started = run ?? (await api.findRun(pr.owner, pr.repo, request, since).catch(() => null));
+      if (started) {
+        await api.cancelRun(pr.owner, pr.repo, started.id).then(
+          () => log(`Cancelled the run on GitHub: ${started.url}`),
+          () => log(`Couldn't cancel the run on GitHub: ${started.url}`)
+        );
+      }
+    }
+    throw error;
   }
-  log(`Running in GitHub Actions: ${run.url}`);
-  let status = run.status;
-  while (run.status !== "completed") {
-    if (Date.now() > deadline) throw new Error(`The run took too long: ${run.url}`);
-    await wait(pollMs);
-    run = (await patient(() => api.run(pr.owner, pr.repo, run!.id))) ?? run;
-    if (run.status !== status) log(`  ${run.status.replace(/_/g, " ")}`);
-    status = run.status;
-  }
-  if (run.conclusion !== "success") throw new Error(`The run ended with "${run.conclusion}": ${run.url}`);
 
-  const { id } = run;
-  let zip = await patient(() => api.artifact(pr.owner, pr.repo, id, ARTIFACT_NAME));
-  while (zip === undefined) {
-    await wait(pollMs);
-    zip = await patient(() => api.artifact(pr.owner, pr.repo, id, ARTIFACT_NAME));
+  async function follow(): Promise<ReviewBundle> {
+    while (!run) {
+      if (Date.now() > showUpBy) throw new Error("The workflow run didn't show up.");
+      await wait(pollMs);
+      run = (await patient(() => api.findRun(pr.owner, pr.repo, request, since))) ?? null;
+    }
+    log(`Running in GitHub Actions: ${run.url}`);
+    let status = run.status;
+    while (run.status !== "completed") {
+      if (Date.now() > deadline) throw new Error(`The run took too long: ${run.url}`);
+      await wait(pollMs);
+      run = (await patient(() => api.run(pr.owner, pr.repo, run!.id))) ?? run;
+      if (run.status !== status) log(`  ${run.status.replace(/_/g, " ")}`);
+      status = run.status;
+    }
+    if (run.conclusion !== "success") throw new Error(`The run ended with "${run.conclusion}": ${run.url}`);
+
+    const { id } = run;
+    let zip = await patient(() => api.artifact(pr.owner, pr.repo, id, ARTIFACT_NAME));
+    while (zip === undefined) {
+      await wait(pollMs);
+      zip = await patient(() => api.artifact(pr.owner, pr.repo, id, ARTIFACT_NAME));
+    }
+    if (!zip) throw new Error(`The run has no ${ARTIFACT_NAME} artifact: ${run.url}`);
+    const parsed = parseBundle(bundleFromZip(zip));
+    if (!parsed.ok) throw new Error(`The run's review isn't valid: ${parsed.error}`);
+    const bundle = parsed.value;
+    if (bundle.pr.owner !== pr.owner || bundle.pr.repo !== pr.repo || bundle.pr.number !== pr.number) {
+      throw new Error("The run's review is about another PR.");
+    }
+    // The run starts without earlier rounds; here it takes its place after them.
+    signal?.throwIfAborted();
+    const state = new StateDir(options.stateDir);
+    const numbered = { ...bundle, round: nextRound(await state.latest(pr), bundle.pr.headSha) };
+    await state.save(numbered);
+    return numbered;
   }
-  if (!zip) throw new Error(`The run has no ${ARTIFACT_NAME} artifact: ${run.url}`);
-  const parsed = parseBundle(bundleFromZip(zip));
-  if (!parsed.ok) throw new Error(`The run's review isn't valid: ${parsed.error}`);
-  const bundle = parsed.value;
-  if (bundle.pr.owner !== pr.owner || bundle.pr.repo !== pr.repo || bundle.pr.number !== pr.number) {
-    throw new Error("The run's review is about another PR.");
-  }
-  // The run starts without earlier rounds; here it takes its place after them.
-  const state = new StateDir(options.stateDir);
-  const numbered = { ...bundle, round: nextRound(await state.latest(pr), bundle.pr.headSha) };
-  await state.save(numbered);
-  return numbered;
 }

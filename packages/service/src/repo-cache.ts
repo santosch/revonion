@@ -78,7 +78,7 @@ export class RepoCache {
   }
 
   /** A worktree at the PR's head commit; `progress` hears about the slow steps. */
-  async checkout(pr: PrHead, progress: (message: string) => void = () => {}): Promise<Checkout> {
+  async checkout(pr: PrHead, progress: (message: string) => void = () => {}, signal?: AbortSignal): Promise<Checkout> {
     const repoDir = this.repoDir(pr);
     const root = join(this.dir, "worktrees", `${pr.owner}-${pr.repo}-${pr.number}-${randomUUID().slice(0, 8)}`);
     await this.#exclusive(repoDir, async () => {
@@ -88,7 +88,7 @@ export class RepoCache {
         // Made aside and moved in when complete, so a clone that was cut short isn't taken for one.
         const partial = `${repoDir}.partial`;
         await rm(partial, { recursive: true, force: true });
-        await new Git(dirname(repoDir)).run([
+        await new Git(dirname(repoDir), signal).run([
           "-c",
           "credential.helper=",
           "-c",
@@ -100,13 +100,13 @@ export class RepoCache {
           this.#url(pr.owner, pr.repo),
           partial,
         ]);
-        const clone = new Git(partial);
+        const clone = new Git(partial, signal);
         // Only this helper for the clone's own requests (later fetches, file contents on demand).
         await clone.run(["config", "--replace-all", "credential.helper", ""]);
         await clone.run(["config", "--add", "credential.helper", CREDENTIAL_HELPER]);
         await rename(partial, repoDir);
       }
-      const repo = new Git(repoDir);
+      const repo = new Git(repoDir, signal);
       await repo.run(["check-ref-format", "--branch", pr.baseRef]);
       progress(`Fetching #${pr.number} and ${pr.baseRef}…`);
       await repo.run([

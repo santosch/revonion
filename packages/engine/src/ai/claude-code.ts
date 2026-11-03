@@ -149,9 +149,15 @@ export function claudeCodeRuntime(options: ClaudeCodeOptions = {}): Runtime {
   const timeoutMs = options.timeoutMs ?? 20 * 60 * 1000;
   return {
     name: "claude-code",
-    run: (request, cwd) =>
+    run: (request, cwd, signal) =>
       new Promise<ModelResponse>((resolve, reject) => {
-        const child = spawn(command, claudeCodeArgs(request), { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+        signal?.throwIfAborted();
+        const child = spawn(command, claudeCodeArgs(request), {
+          cwd,
+          env,
+          stdio: ["pipe", "pipe", "pipe"],
+          ...(signal ? { signal } : {}),
+        });
         let stdout = "";
         let stderr = "";
         child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
@@ -164,6 +170,8 @@ export function claudeCodeRuntime(options: ClaudeCodeOptions = {}): Runtime {
         }, timeoutMs);
         child.on("error", (error: NodeJS.ErrnoException) => {
           clearTimeout(timer);
+          // Stopped on purpose: the child got SIGTERM; the caller hears why.
+          if (signal?.aborted) return reject(signal.reason as Error);
           reject(
             new ModelError(
               error.code === "ENOENT"

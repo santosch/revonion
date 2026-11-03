@@ -79,6 +79,8 @@ export interface AiAnalyzerOptions {
   maxCostUsd?: number;
   /** How the texts are written (default: Simplified Technical English). */
   style?: WritingStyle;
+  /** Stops the analysis: no pass starts after it, and the running one is stopped. */
+  signal?: AbortSignal;
   /**
    * When the analysis can't start (e.g. Claude Code isn't there): true sorts the review without AI,
    * with a warning; false fails, so a caller can say why and try again (default: true).
@@ -298,6 +300,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         request: Omit<ModelRequest, "pass" | "schema" | "model" | "effort" | "maxBudgetUsd">,
         share = 1
       ): Promise<T> => {
+        options.signal?.throwIfAborted();
         // The reserve is for the last passes (edit, polish).
         const reserve = pass === "polish" ? 0 : pass === "edit" ? POLISH_RESERVE : EDIT_RESERVE;
         const remaining = cap - committed() - cap * reserve;
@@ -314,7 +317,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
               effort: EFFORT[pass],
               maxBudgetUsd,
             },
-            input.root
+            input.root,
+            options.signal
           );
           runs.push(run);
           const parsed = schema.safeParse(output);
@@ -351,7 +355,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           explore: false,
         });
       } catch (error) {
-        if (options.fallBack === false) throw error;
+        if (options.fallBack === false || options.signal?.aborted) throw error;
         const basic = await basicAnalyzer.analyze(input);
         return {
           ...basic,
@@ -390,6 +394,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           progress(`  ${draft.group.title}: ${found.questions.length} question(s)`);
           return { draft, found };
         } catch (error) {
+          options.signal?.throwIfAborted();
           warnings.push(`Couldn't investigate "${draft.group.title}": ${(error as Error).message}`);
           return { draft, found: undefined };
         } finally {
@@ -470,6 +475,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           explore: false,
         });
       } catch (error) {
+        options.signal?.throwIfAborted();
         warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
         edit = {
           choices: [],
@@ -647,6 +653,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             if (text) item.set(text);
           }
         } catch (error) {
+          options.signal?.throwIfAborted();
           warnings.push(`Couldn't rewrite the texts that break the writing style: ${(error as Error).message}`);
         }
       }

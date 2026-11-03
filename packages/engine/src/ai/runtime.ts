@@ -30,8 +30,11 @@ export interface ModelResponse {
 
 export interface Runtime {
   name: string;
-  /** Runs one request with `cwd` (the checked-out repository) as the model's working directory. */
-  run(request: ModelRequest, cwd: string): Promise<ModelResponse>;
+  /**
+   * Runs one request with `cwd` (the checked-out repository) as the model's working directory;
+   * `signal` stops it.
+   */
+  run(request: ModelRequest, cwd: string, signal?: AbortSignal): Promise<ModelResponse>;
 }
 
 /** A run that failed. Carries its cost when the runtime reported one, so it still gets recorded. */

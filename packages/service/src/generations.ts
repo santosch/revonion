@@ -38,12 +38,17 @@ export interface GenerationDeps {
 /** A PR that is already being generated. */
 export class GenerationBusy extends Error {}
 
+/** A generation that isn't running (any more), so it can't be cancelled. */
+export class NotRunning extends Error {}
+
 /** How many finished generations are remembered. */
 const KEEP = 20;
 
 export class Generations {
   readonly #deps: GenerationDeps;
   readonly #all = new Map<string, Generation>();
+  /** Stops the running generations, by id. */
+  readonly #stops = new Map<string, AbortController>();
 
   constructor(deps: GenerationDeps) {
     this.#deps = deps;
@@ -79,21 +84,44 @@ export class Generations {
     this.#all.set(generation.id, generation);
     this.#forgetOld();
     const log = (message: string) => generation.log.push({ at: now().toISOString(), message });
-    const work = request.runner === "local" ? this.#local(request, log) : this.#inActions(request, generation.id, log);
-    work.then(
-      (bundle) => {
-        generation.state = "done";
-        generation.round = bundle.round.number;
-        generation.costUsd = bundle.generator.runs.reduce((sum, run) => sum + run.costUsd, 0);
-        generation.finishedAt = now().toISOString();
-        log(`Done: round ${bundle.round.number}, ${bundle.questions.length} question(s).`);
-      },
-      (error: unknown) => {
-        generation.state = "failed";
-        generation.error = error instanceof Error ? error.message : String(error);
-        generation.finishedAt = now().toISOString();
-      }
-    );
+    const stop = new AbortController();
+    this.#stops.set(generation.id, stop);
+    const work =
+      request.runner === "local"
+        ? this.#local(request, log, stop.signal)
+        : this.#inActions(request, generation.id, log, stop.signal);
+    work
+      .then(
+        (bundle) => {
+          generation.state = "done";
+          generation.round = bundle.round.number;
+          generation.costUsd = bundle.generator.runs.reduce((sum, run) => sum + run.costUsd, 0);
+          generation.finishedAt = now().toISOString();
+          log(`Done: round ${bundle.round.number}, ${bundle.questions.length} question(s).`);
+        },
+        (error: unknown) => {
+          generation.finishedAt = now().toISOString();
+          if (stop.signal.aborted) {
+            generation.state = "cancelled";
+            log("Cancelled.");
+            return;
+          }
+          generation.state = "failed";
+          generation.error = error instanceof Error ? error.message : String(error);
+        }
+      )
+      .finally(() => this.#stops.delete(generation.id));
+    return generation;
+  }
+
+  /** Stops a running generation: its git and Claude Code processes, or its GitHub Actions run. */
+  cancel(id: string): Generation | undefined {
+    const generation = this.#all.get(id);
+    if (!generation) return undefined;
+    const stop = this.#stops.get(id);
+    if (generation.state !== "running" || !stop) throw new NotRunning("This generation isn't running.");
+    generation.log.push({ at: (this.#deps.now?.() ?? new Date()).toISOString(), message: "Cancelling…" });
+    stop.abort(new Error("Cancelled."));
     return generation;
   }
 
@@ -102,17 +130,22 @@ export class Generations {
     for (const old of finished.slice(KEEP)) this.#all.delete(old.id);
   }
 
-  async #local(request: GenerationRequest, log: (message: string) => void): Promise<ReviewBundle> {
+  async #local(request: GenerationRequest, log: (message: string) => void, signal: AbortSignal): Promise<ReviewBundle> {
     const { github, cache, stateDir } = this.#deps;
     const { owner, repo, number } = request.pr;
     log(`Reading ${owner}/${repo}#${number} from GitHub…`);
     const pr = await github.pullRequest(owner, repo, number);
-    const checkout = await cache.checkout({ owner, repo, number, headSha: pr.headSha, baseRef: pr.baseRef }, log);
+    const checkout = await cache.checkout(
+      { owner, repo, number, headSha: pr.headSha, baseRef: pr.baseRef },
+      log,
+      signal
+    );
     try {
       const analyzer: Analyzer = request.ai
         ? aiAnalyzer({
             runtime: this.#deps.runtime(),
             ...request.settings,
+            signal,
             // Asked for an AI review: one without it would only look like one.
             fallBack: false,
           })
@@ -125,6 +158,7 @@ export class Generations {
         github,
         analyzer,
         onProgress: log,
+        signal,
       });
       for (const warning of result.warnings) log(`warning: ${warning}`);
       return result.bundle;
@@ -135,7 +169,12 @@ export class Generations {
     }
   }
 
-  async #inActions(request: GenerationRequest, id: string, log: (message: string) => void): Promise<ReviewBundle> {
+  async #inActions(
+    request: GenerationRequest,
+    id: string,
+    log: (message: string) => void,
+    signal: AbortSignal
+  ): Promise<ReviewBundle> {
     const { actions, stateDir } = this.#deps;
     if (actions instanceof Error) throw actions;
     if (!request.ai) throw new Error("GitHub Actions runs the AI analysis; sorting without AI runs on this machine.");
@@ -144,6 +183,7 @@ export class Generations {
       stateDir,
       log,
       settings: request.settings ?? {},
+      signal,
     });
   }
 }
