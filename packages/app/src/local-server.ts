@@ -111,6 +111,13 @@ export async function startGeneration(pr: PrRef, runner: Runner, settings: Analy
   );
 }
 
+/** Stops a running generation. */
+export async function cancelGeneration(id: string): Promise<Generation> {
+  return body<Generation>(
+    await fetch(`/api/generations/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: CHANGE })
+  );
+}
+
 /** A PR from what someone pastes: its GitHub link, or owner/repo#number. */
 export function parsePrLink(text: string): PrRef | null {
   const trimmed = text.trim();

@@ -1,41 +1,26 @@
-import type { PrRef, ReviewSummary, Runner } from "@revonion/schema";
-import { RefreshCw, X } from "lucide-react";
+import type { Person, PrRef, ReviewSummary } from "@revonion/schema";
+import { RefreshCw, Search, X } from "lucide-react";
 import { useState } from "react";
-import type { DashboardRow } from "../dashboard";
+import {
+  authorsOf,
+  greeting,
+  isFiltering,
+  matches,
+  NO_FILTER,
+  waiting,
+  type DashboardRow,
+  type PrFilter,
+} from "../dashboard";
 import { loadReview, parsePrLink, prKey } from "../local-server";
 import type { LoadResult } from "../load-bundle";
-import { Screen, type ThemeProps } from "../Screen";
+import type { ThemeProps } from "../Screen";
 import { button, errorBox, iconButton, textInput } from "../styles";
+import { ThemeToggle } from "../ThemeToggle";
 import { PrRow } from "./PrRow";
 import { Settings } from "./Settings";
 import { useDashboard } from "./useDashboard";
 
-const RUNNER_LABELS: Record<Runner, string> = { "local": "This machine", "github-actions": "GitHub Actions" };
-
-function RunnerSwitch({ runner, onChange }: { runner: Runner; onChange: (runner: Runner) => void }) {
-  return (
-    <div role="group" aria-label="Generate on" className="flex items-center gap-2 text-[13px]">
-      <span className="text-(--orv-muted)">Generate on</span>
-      <div className="flex rounded-md bg-(--orv-sunken) p-0.5">
-        {(Object.entries(RUNNER_LABELS) as [Runner, string][]).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={runner === value}
-            onClick={() => onChange(value)}
-            className={`h-7 rounded px-2.5 font-medium transition-colors ${
-              runner === value
-                ? "bg-(--orv-surface) text-(--orv-fg) shadow-sm"
-                : "text-(--orv-muted) hover:text-(--orv-fg)"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Something that went wrong, until it's dismissed (or the next refresh). */
 function Notice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
@@ -49,44 +34,127 @@ function Notice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   );
 }
 
+const DRAFTS: [PrFilter["drafts"], string][] = [
+  ["all", "All"],
+  ["ready", "Ready"],
+  ["drafts", "Drafts"],
+];
+
+function FilterBar({
+  filter,
+  onChange,
+  authors,
+}: {
+  filter: PrFilter;
+  onChange: (filter: PrFilter) => void;
+  authors: Person[];
+}) {
+  const control = "h-9 rounded-md border border-(--orv-line-strong) bg-transparent text-sm transition-colors";
+  return (
+    <div role="search" className="flex flex-wrap items-center gap-2">
+      <label className="relative min-w-56 flex-1">
+        <span className="sr-only">Search PRs</span>
+        <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-(--orv-subtle)" aria-hidden />
+        <input
+          type="search"
+          value={filter.text}
+          onChange={(event) => onChange({ ...filter, text: event.target.value })}
+          placeholder="Search by title, repository, number or author"
+          className={`${textInput} w-full pl-9`}
+        />
+      </label>
+      <label className="sr-only" htmlFor="author-filter">
+        Author
+      </label>
+      <select
+        id="author-filter"
+        value={filter.author ?? ""}
+        onChange={(event) => onChange({ ...filter, author: event.target.value || null })}
+        className={`${control} max-w-48 px-2.5 focus:border-(--orv-accent) focus:outline-none`}
+      >
+        <option value="">Any author</option>
+        {authors.map((person) => (
+          <option key={person.login} value={person.login}>
+            {person.login}
+          </option>
+        ))}
+      </select>
+      <div role="group" aria-label="Drafts" className="flex h-9 rounded-md bg-(--orv-sunken) p-0.5">
+        {DRAFTS.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={filter.drafts === value}
+            onClick={() => onChange({ ...filter, drafts: value })}
+            className={`rounded px-3 text-[13px] font-medium transition-colors ${
+              filter.drafts === value
+                ? "bg-(--orv-surface) text-(--orv-fg) shadow-sm"
+                : "text-(--orv-muted) hover:text-(--orv-fg)"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {isFiltering(filter) && (
+        <button
+          type="button"
+          onClick={() => onChange(NO_FILTER)}
+          className="px-1 text-[13px] text-(--orv-muted) underline-offset-2 hover:text-(--orv-fg) hover:underline"
+        >
+          Clear
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface Rows {
   opening: string | null;
   onOpen: (pr: PrRef) => void;
   onGenerate: (pr: PrRef) => void;
+  onCancel: Parameters<typeof PrRow>[0]["onCancel"];
 }
 
 function Section({
   title,
   rows,
+  filter,
   empty,
-  opening,
-  onOpen,
-  onGenerate,
+  ...handlers
 }: Rows & {
   title: string;
   rows: DashboardRow[];
+  filter: PrFilter;
   /** What the section says without rows; without it, an empty section isn't shown. */
   empty?: string;
 }) {
+  const shown = rows.filter((row) => matches(row, filter));
   if (rows.length === 0 && !empty) return null;
+  const filtered = isFiltering(filter);
   return (
     <section className="space-y-1">
       <h2 className="text-sm font-semibold">
         {title}
-        {rows.length > 0 && <span className="ml-1.5 font-normal text-(--orv-subtle)">{rows.length}</span>}
+        {rows.length > 0 && (
+          <span className="ml-1.5 font-normal text-(--orv-subtle)">
+            {filtered ? `${shown.length} of ${rows.length}` : rows.length}
+          </span>
+        )}
       </h2>
-      {rows.length === 0 ? (
-        <p className="py-3 text-[13px] text-(--orv-subtle)">{empty}</p>
+      {shown.length === 0 ? (
+        <p className="py-3 text-[13px] text-(--orv-subtle)">{rows.length > 0 ? "None match the filters." : empty}</p>
       ) : (
         <ul className="divide-y divide-(--orv-line)">
-          {rows.map((row) => (
+          {shown.map((row) => (
             <PrRow
               key={row.key}
               row={row}
-              opening={opening === row.key}
-              busy={opening !== null}
-              onOpen={onOpen}
-              onGenerate={onGenerate}
+              opening={handlers.opening === row.key}
+              busy={handlers.opening !== null}
+              onOpen={handlers.onOpen}
+              onGenerate={handlers.onGenerate}
+              onCancel={handlers.onCancel}
             />
           ))}
         </ul>
@@ -104,14 +172,17 @@ interface Props extends ThemeProps {
 }
 
 /** The app on `revonion serve`: your PRs, their reviews, and generating new ones. */
-export function Dashboard({ reviews, error, onLoaded, ...theme }: Props) {
-  const { dashboard, prsLoaded, errors, clearStartError, runner, setRunner, style, setStyle, generate, refresh } =
-    useDashboard(reviews);
+export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Props) {
+  const data = useDashboard(reviews);
+  const { dashboard, errors } = data;
+  const [filter, setFilter] = useState<PrFilter>(NO_FILTER);
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState(error);
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  // When the dashboard opened: the greeting fits the time of day then.
+  const [openedAt] = useState(() => new Date());
 
   const open = (pr: PrRef) => {
     setOpening(prKey(pr));
@@ -123,102 +194,139 @@ export function Dashboard({ reviews, error, onLoaded, ...theme }: Props) {
     });
   };
 
-  const rows: Rows = { opening, onOpen: open, onGenerate: (pr) => void generate(pr) };
+  const rows: Rows = {
+    opening,
+    onOpen: open,
+    onGenerate: (pr) => void data.generate(pr),
+    onCancel: (generation) => void data.cancel(generation),
+  };
   const notices = [
     openError && { text: openError, dismiss: () => setOpenError(null) },
-    errors.start && { text: errors.start, dismiss: clearStartError },
+    errors.start && { text: errors.start, dismiss: data.clearStartError },
   ].filter((notice) => !!notice);
+  const { requested, prepared } = waiting(dashboard);
+  const summary = errors.prs
+    ? "GitHub couldn't be asked for your PRs."
+    : !data.prsLoaded
+      ? "Asking GitHub for your PRs…"
+      : requested === 0
+        ? "No PR waits for your review."
+        : `${plural(requested, "PR waits", "PRs wait")} for your review${
+            prepared > 0 ? ` · ${prepared} ${prepared === 1 ? "is" : "are"} prepared for you` : ""
+          }.`;
 
   return (
-    <Screen
-      {...theme}
-      controls={
-        <>
-          <RunnerSwitch runner={runner} onChange={setRunner} />
-          <Settings style={style} onStyleChange={setStyle} />
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => {
-              setRefreshing(true);
-              void refresh().finally(() => setRefreshing(false));
-            }}
-            title="Refresh"
-            aria-label="Refresh"
-            className={iconButton}
-          >
-            <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
-          </button>
-        </>
-      }
-    >
-      <div className="mx-auto max-w-3xl space-y-10 px-6 pt-10 pb-20">
-        <h1 className="sr-only">Your PRs</h1>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const pr = parsePrLink(link);
-            setLinkError(pr ? null : "That isn't a GitHub PR link (or owner/repo#number).");
-            if (pr) void generate(pr).then((started) => started && setLink(""));
-          }}
-          className="space-y-2"
-        >
-          <div className="flex gap-2">
-            <input
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-              placeholder="Review any PR: paste its link"
-              aria-label="PR link"
-              aria-invalid={linkError !== null}
-              aria-describedby={linkError ? "pr-link-error" : undefined}
-              className={textInput}
-            />
-            <button type="submit" disabled={!link.trim()} className={button("secondary")}>
-              Generate
-            </button>
+    <div data-theme={theme} className="or-root flex h-full flex-col">
+      <header className="shrink-0 border-b border-(--orv-line)">
+        <div className="mx-auto max-w-4xl space-y-6 px-6 pt-7 pb-5">
+          <div className="flex items-start gap-4">
+            <img src="/favicon.svg" alt="" className="size-12 shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[12px] font-semibold tracking-wide text-(--orv-subtle)">Revonion</p>
+              <h1 className="text-[22px] leading-tight font-semibold tracking-tight">
+                {greeting(openedAt, data.viewer)}
+              </h1>
+              <p className="text-[14px] text-(--orv-muted)" aria-live="polite">
+                {summary}
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <Settings
+                runner={data.runner}
+                onRunnerChange={data.setRunner}
+                style={data.style}
+                onStyleChange={data.setStyle}
+              />
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => {
+                  setRefreshing(true);
+                  void data.refresh().finally(() => setRefreshing(false));
+                }}
+                title="Refresh"
+                aria-label="Refresh"
+                className={iconButton}
+              >
+                <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
+              </button>
+              <ThemeToggle theme={theme} onChange={onThemeChange} />
+            </div>
           </div>
-          {linkError && (
-            <p id="pr-link-error" className="text-[13px] text-(--orv-needs-text)">
-              {linkError}
+          <FilterBar filter={filter} onChange={setFilter} authors={authorsOf(dashboard)} />
+        </div>
+      </header>
+
+      {/* The scrollbar's room on both sides, so the list lines up with the header. */}
+      <main className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto">
+        <div className="mx-auto max-w-4xl space-y-10 px-6 pt-8 pb-20">
+          {notices.map((notice) => (
+            <Notice key={notice.text} text={notice.text} onDismiss={notice.dismiss} />
+          ))}
+          {errors.generations && (
+            <p role="status" className="text-[13px] text-(--orv-needs-text)">
+              Generating isn't available: {errors.generations}
             </p>
           )}
-        </form>
+          {errors.prs && (
+            <p role="status" className="text-[13px] text-(--orv-needs-text)">
+              Your PRs couldn't be listed: {errors.prs}
+            </p>
+          )}
 
-        {notices.map((notice) => (
-          <Notice key={notice.text} text={notice.text} onDismiss={notice.dismiss} />
-        ))}
-        {errors.generations && (
-          <p role="status" className="text-[13px] text-(--orv-needs-text)">
-            Generating isn't available: {errors.generations}
-          </p>
-        )}
-        {errors.prs && (
-          <p role="status" className="text-[13px] text-(--orv-needs-text)">
-            Your PRs couldn't be listed: {errors.prs}
-          </p>
-        )}
+          {/* Lists read earlier stay when a refresh fails, so their reviews stay reachable. */}
+          {data.prsLoaded && (
+            <>
+              <Section
+                title="Waiting for your review"
+                rows={dashboard.reviewRequested}
+                filter={filter}
+                {...(errors.prs ? {} : { empty: "No open PR asks for your review." })}
+                {...rows}
+              />
+              <Section
+                title="Your open PRs"
+                rows={dashboard.mine}
+                filter={filter}
+                {...(errors.prs ? {} : { empty: "You have no open PRs." })}
+                {...rows}
+              />
+            </>
+          )}
+          <Section title="Other reviews on this machine" rows={dashboard.others} filter={filter} {...rows} />
 
-        {/* Lists read earlier stay when a refresh fails, so their reviews stay reachable. */}
-        {!prsLoaded ? (
-          <p className="text-[13px] text-(--orv-muted)">Asking GitHub for your PRs…</p>
-        ) : (
-          <>
-            <Section
-              title="Review requested from you"
-              rows={dashboard.reviewRequested}
-              {...(errors.prs ? {} : { empty: "No open PRs ask for your review." })}
-              {...rows}
-            />
-            <Section
-              title="Your open PRs"
-              rows={dashboard.mine}
-              {...(errors.prs ? {} : { empty: "You have no open PRs." })}
-              {...rows}
-            />
-          </>
-        )}
-        <Section title="Other reviews on this machine" rows={dashboard.others} {...rows} />
-      </div>
-    </Screen>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const pr = parsePrLink(link);
+              setLinkError(pr ? null : "That isn't a GitHub PR link (or owner/repo#number).");
+              if (pr) void data.generate(pr).then((started) => started && setLink(""));
+            }}
+            className="space-y-2"
+          >
+            <h2 className="text-sm font-semibold">Review another PR</h2>
+            <div className="flex gap-2">
+              <input
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+                placeholder="Paste its link, or owner/repo#number"
+                aria-label="PR link"
+                aria-invalid={linkError !== null}
+                aria-describedby={linkError ? "pr-link-error" : undefined}
+                className={textInput}
+              />
+              <button type="submit" disabled={!link.trim()} className={button("secondary")}>
+                Generate
+              </button>
+            </div>
+            {linkError && (
+              <p id="pr-link-error" className="text-[13px] text-(--orv-needs-text)">
+                {linkError}
+              </p>
+            )}
+          </form>
+        </div>
+      </main>
+    </div>
   );
 }

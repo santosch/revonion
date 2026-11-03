@@ -1,22 +1,50 @@
 import type { Generation, PrListing, ReviewSummary } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
-import { buildDashboard, rowView, type DashboardRow } from "../src/dashboard";
+import {
+  authorsOf,
+  buildDashboard,
+  greeting,
+  matches,
+  NO_FILTER,
+  rowView,
+  waiting,
+  type DashboardRow,
+} from "../src/dashboard";
+import { ago } from "../src/time";
 import { parsePrLink } from "../src/local-server";
 
-const listing = (number: number, headSha = "abc1234"): PrListing => ({
+const listing = (number: number, headSha = "abc1234", patch: Partial<PrListing> = {}): PrListing => ({
   owner: "acme",
   repo: "shop",
   number,
   title: `PR ${number}`,
   url: `https://github.com/acme/shop/pull/${number}`,
-  author: "someone",
+  author: { login: "someone", avatarUrl: "" },
   isDraft: false,
+  createdAt: "2026-11-02T10:00:00Z",
   updatedAt: "2026-11-03T10:00:00Z",
   headSha,
+  changedFiles: 2,
+  additions: 5,
+  deletions: 1,
+  mergeable: "mergeable",
+  checks: null,
+  reviewers: [],
+  ...patch,
 });
 
+const viewer = { login: "me", avatarUrl: "" };
+
 const review = (number: number): ReviewSummary => ({
-  pr: { ...listing(number), title: `PR ${number}` },
+  pr: {
+    owner: "acme",
+    repo: "shop",
+    number,
+    title: `PR ${number}`,
+    url: `https://github.com/acme/shop/pull/${number}`,
+    author: "someone",
+    isDraft: false,
+  },
   round: 1,
   headSha: "abc1234",
   generatedAt: "2026-11-03T09:00:00Z",
@@ -38,7 +66,7 @@ const generation = (number: number, id: string, state: Generation["state"]): Gen
 describe("the dashboard", () => {
   it("puts each PR in its section once, with its review and its latest generation", () => {
     const dashboard = buildDashboard(
-      { reviewRequested: [listing(1), listing(2)], mine: [listing(2), listing(3)] },
+      { viewer, reviewRequested: [listing(1), listing(2)], mine: [listing(2), listing(3)] },
       [review(1), review(9)],
       [generation(3, "new", "running"), generation(3, "old", "failed")]
     );
@@ -54,7 +82,7 @@ describe("the dashboard", () => {
 
   it("notices a PR with commits its review doesn't cover", () => {
     const { reviewRequested } = buildDashboard(
-      { reviewRequested: [listing(1, "def5678"), listing(2)], mine: [] },
+      { viewer, reviewRequested: [listing(1, "def5678"), listing(2)], mine: [] },
       [review(1), review(2)],
       []
     );
@@ -98,6 +126,67 @@ describe("a row", () => {
     });
     const newer = { ...review(1), generatedAt: "2026-11-03T12:00:00.000+00:00" };
     expect(rowView(row({ review: newer, generation: failed })).generation).toBeNull();
+  });
+});
+
+describe("filtering", () => {
+  const dashboard = buildDashboard(
+    {
+      viewer,
+      reviewRequested: [
+        listing(1, "a", { title: "Invoice export", author: { login: "ann", avatarUrl: "" } }),
+        listing(2, "b", { title: "Fix login", author: { login: "bob", avatarUrl: "" }, isDraft: true }),
+      ],
+      mine: [listing(3, "c", { title: "Invoice PDF", author: { login: "ann", avatarUrl: "" } })],
+    },
+    [review(9)],
+    []
+  );
+  const all = [...dashboard.reviewRequested, ...dashboard.mine, ...dashboard.others];
+  const shown = (filter: Partial<typeof NO_FILTER>) =>
+    all.filter((row) => matches(row, { ...NO_FILTER, ...filter })).map((row) => row.pr.number);
+
+  it("finds every word in the title, the place or the author", () => {
+    expect(shown({ text: "invoice" })).toEqual([1, 3]);
+    expect(shown({ text: "INVOICE pdf" })).toEqual([3]);
+    expect(shown({ text: "shop#2" })).toEqual([2]);
+    expect(shown({ text: "bob" })).toEqual([2]);
+  });
+
+  it("keeps one author's PRs, and ready ones or drafts", () => {
+    expect(shown({ author: "ann" })).toEqual([1, 3]);
+    expect(shown({ drafts: "drafts" })).toEqual([2]);
+    expect(shown({ drafts: "ready" })).toEqual([1, 3, 9]);
+  });
+
+  it("offers the authors, the most frequent first", () => {
+    expect(authorsOf(dashboard).map((p) => p.login)).toEqual(["ann", "bob"]);
+  });
+});
+
+describe("the greeting", () => {
+  it("fits the hour and uses the first name, else the login", () => {
+    const at = (hour: number) => new Date(2026, 10, 3, hour);
+    expect(greeting(at(8), { ...viewer, name: "Ann Smith" })).toBe("Good morning, Ann");
+    expect(greeting(at(14), viewer)).toBe("Good afternoon, me");
+    expect(greeting(at(23), undefined)).toBe("Good evening");
+    expect(greeting(at(3), viewer)).toBe("Good evening, me");
+  });
+
+  it("counts the PRs that wait, and those whose review is up to date", () => {
+    const dashboard = buildDashboard(
+      { viewer, reviewRequested: [listing(1), listing(2, "new"), listing(3)], mine: [] },
+      [review(1), review(2)],
+      []
+    );
+    expect(waiting(dashboard)).toEqual({ requested: 3, prepared: 1 });
+  });
+
+  it("says how long ago something was", () => {
+    const now = Date.parse("2026-11-03T12:00:00Z");
+    expect(ago("2026-11-03T11:59:40Z", now)).toBe("just now");
+    expect(ago("2026-11-03T09:00:00Z", now)).toMatch(/3/);
+    expect(ago("2026-10-27T12:00:00Z", now)).toMatch(/wk|week/);
   });
 });
 

@@ -4,7 +4,14 @@ import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseBundle, SCHEMA_VERSION, type PrRef, type ReviewAnswers, type ReviewBundle } from "@revonion/schema";
+import {
+  parseBundle,
+  SCHEMA_VERSION,
+  type PrListing,
+  type PrRef,
+  type ReviewAnswers,
+  type ReviewBundle,
+} from "@revonion/schema";
 import { demoBundle } from "@revonion/ui/demo";
 import { GraphqlResponseError } from "@octokit/graphql";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,7 +19,7 @@ import { Generations } from "../src/generations.ts";
 import { RepoCache } from "../src/repo-cache.ts";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewServer } from "../src/server.ts";
-import { githubPrFinder } from "../src/prs.ts";
+import { githubPrFinder, reviewersOf } from "../src/prs.ts";
 import { githubViewedFiles, HeadMoved, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
 
 function demo(round = 1): ReviewBundle {
@@ -298,23 +305,31 @@ describe("the local server", () => {
       },
       actions: new Error("no Actions here"),
     });
-    const listing = {
+    const listing: PrListing = {
       owner: "acme",
       repo: "shop",
       number: 482,
       title: "T",
       url: "https://github.com/acme/shop/pull/482",
-      author: "a",
+      author: { login: "a", avatarUrl: "" },
       isDraft: false,
+      createdAt: "2026-11-02T10:00:00Z",
       updatedAt: "2026-11-03T10:00:00Z",
       headSha: "abc1234",
+      changedFiles: 3,
+      additions: 10,
+      deletions: 2,
+      mergeable: "mergeable",
+      checks: "success",
+      reviewers: [],
     };
+    const viewerOf = { login: "me", avatarUrl: "" };
     const withGenerations = createReviewServer({
       reviews,
       viewed,
       key,
       generations,
-      prs: { lists: async () => ({ reviewRequested: [listing], mine: [] }) },
+      prs: { lists: async () => ({ viewer: viewerOf, reviewRequested: [listing], mine: [] }) },
       log: () => {},
     });
     await new Promise<void>((done) => withGenerations.listen(0, "127.0.0.1", done));
@@ -346,6 +361,7 @@ describe("the local server", () => {
       expect(one).toMatchObject({ state: "failed", error: "stopped by the test" });
       expect(((await (await fetch(`${at}/api/generations`, { headers: auth })).json()) as unknown[]).length).toBe(1);
       expect(await (await fetch(`${at}/api/prs`, { headers: auth })).json()).toEqual({
+        viewer: viewerOf,
         reviewRequested: [listing],
         mine: [],
       });
@@ -371,40 +387,82 @@ describe("the local server", () => {
 });
 
 describe("the PRs to review", () => {
-  it("are the open PRs that ask for your review and your own, with their newest commit", async () => {
-    const queries: string[] = [];
-    const call = async (_query: string, { q }: { q: string }) => {
-      queries.push(q);
-      const pr = {
-        number: q.includes("author:@me") ? 2 : 1,
-        title: "A PR",
-        url: "https://github.com/acme/shop/pull/1",
-        isDraft: false,
-        updatedAt: "2026-11-03T10:00:00Z",
-        headRefOid: "abc1234",
-        author: null,
-        repository: { name: "shop", owner: { login: "acme" } },
+  const node = (number: number, patch: Record<string, unknown> = {}) => ({
+    number,
+    title: `PR ${number}`,
+    url: `https://github.com/acme/shop/pull/${number}`,
+    isDraft: false,
+    createdAt: "2026-11-02T10:00:00Z",
+    updatedAt: "2026-11-03T10:00:00Z",
+    headRefOid: "abc1234",
+    changedFiles: 3,
+    additions: 10,
+    deletions: 2,
+    mergeable: "CONFLICTING",
+    author: { login: "author", avatarUrl: "https://a/author" },
+    repository: { name: "shop", owner: { login: "acme" } },
+    reviewRequests: { nodes: [{ requestedReviewer: { __typename: "Team", name: "Core", slug: "core" } }] },
+    latestReviews: {
+      nodes: [
+        { state: "APPROVED", author: { login: "ann", avatarUrl: "https://a/ann" } },
+        { state: "COMMENTED", author: { login: "author", avatarUrl: "https://a/author" } },
+      ],
+    },
+    commits: { nodes: [{ commit: { statusCheckRollup: { state: "ERROR" } } }] },
+    timelineItems: {
+      nodes: [
+        { createdAt: "2026-11-01T09:00:00Z", requestedReviewer: { login: "me" } },
+        { createdAt: "2026-11-02T09:00:00Z", requestedReviewer: { login: "bob" } },
+        { createdAt: "2026-11-02T12:00:00Z", requestedReviewer: { login: "me" } },
+      ],
+    },
+    ...patch,
+  });
+
+  it("are the open PRs asking for your review and your own, page after page, with what a list shows", async () => {
+    const queries: { q: string; after: string | null }[] = [];
+    const call = async (_query: string, { q, after }: { q: string; after: string | null }) => {
+      queries.push({ q, after });
+      const mine = q.includes("author:@me");
+      const firstPage = after === null && !mine;
+      return {
+        viewer: { login: "me", name: "Me Myself", avatarUrl: "https://a/me" },
+        search: {
+          pageInfo: { hasNextPage: firstPage, endCursor: firstPage ? "c1" : null },
+          nodes: mine ? [node(9, { reviewRequests: null, latestReviews: null })] : [node(firstPage ? 1 : 2), {}, null],
+        },
       };
-      return { search: { nodes: [pr, {}, null] } };
     };
     const fake = Object.assign(call, { defaults: () => fake, endpoint: {} }) as unknown as Parameters<
       typeof githubPrFinder
     >[1];
-    const { reviewRequested, mine } = await githubPrFinder("token", fake).lists();
-    expect(queries.every((q) => q.startsWith("is:pr is:open archived:false"))).toBe(true);
-    expect(reviewRequested).toEqual([
-      {
-        owner: "acme",
-        repo: "shop",
-        number: 1,
-        title: "A PR",
-        url: "https://github.com/acme/shop/pull/1",
-        author: "ghost",
-        isDraft: false,
-        updatedAt: "2026-11-03T10:00:00Z",
-        headSha: "abc1234",
-      },
-    ]);
-    expect(mine.map((pr) => pr.number)).toEqual([2]);
+    const { viewer, reviewRequested, mine } = await githubPrFinder("token", fake).lists();
+    expect(queries.every(({ q }) => q.startsWith("is:pr is:open archived:false"))).toBe(true);
+    expect(queries.filter(({ q }) => q.includes("review-requested:@me")).map((x) => x.after)).toEqual([null, "c1"]);
+    expect(viewer).toEqual({ login: "me", name: "Me Myself", avatarUrl: "https://a/me" });
+    expect(reviewRequested.map((pr) => pr.number)).toEqual([1, 2]);
+    expect(reviewRequested[0]).toMatchObject({
+      author: { login: "author", avatarUrl: "https://a/author" },
+      changedFiles: 3,
+      mergeable: "conflicting",
+      checks: "failure",
+      // The latest time your review was asked for.
+      reviewRequestedAt: "2026-11-02T12:00:00Z",
+      // The author's own comments don't make them a reviewer.
+      reviewers: [
+        { who: { login: "ann", avatarUrl: "https://a/ann" }, state: "approved" },
+        { who: { team: "Core" }, state: "requested" },
+      ],
+    });
+    expect(mine.map((pr) => [pr.number, pr.reviewers])).toEqual([[9, []]]);
+  });
+
+  it("puts a reviewer asked again after their review back to waiting", () => {
+    const reviewers = reviewersOf({
+      author: { login: "author" },
+      latestReviews: { nodes: [{ state: "CHANGES_REQUESTED", author: { login: "ann", avatarUrl: "" } }] },
+      reviewRequests: { nodes: [{ requestedReviewer: { login: "ann", avatarUrl: "" } }] },
+    });
+    expect(reviewers).toEqual([{ who: { login: "ann", avatarUrl: "" }, state: "requested" }]);
   });
 });

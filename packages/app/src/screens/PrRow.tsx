@@ -1,10 +1,11 @@
-import type { Generation, PrRef } from "@revonion/schema";
-import { LoaderCircle } from "lucide-react";
+import type { Generation, PrListing, PrRef } from "@revonion/schema";
+import { CircleCheck, CircleDashed, CircleX, GitMerge, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { rowView, type DashboardRow } from "../dashboard";
 import { button } from "../styles";
+import { ago, when } from "../time";
+import { Avatar, Reviewers } from "./Avatar";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { timeStyle: "medium" });
 
 const WHERE: Record<Generation["runner"], string> = {
@@ -14,11 +15,40 @@ const WHERE: Record<Generation["runner"], string> = {
 
 const GENERATE = { "generate": "Generate", "new-round": "New round", "retry": "Try again" } as const;
 
+const CHECKS = {
+  success: { icon: CircleCheck, label: "Checks pass", tone: "text-(--orv-approve-text)" },
+  failure: { icon: CircleX, label: "Checks fail", tone: "text-(--orv-needs-text)" },
+  pending: { icon: CircleDashed, label: "Checks running", tone: "text-(--orv-routine-text)" },
+} as const;
+
+/** The PR's state on GitHub at a glance: CI, and whether it merges. */
+function Signals({ listing }: { listing: PrListing }) {
+  const checks = listing.checks ? CHECKS[listing.checks] : null;
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      {listing.mergeable === "conflicting" && (
+        <span
+          className="inline-flex items-center gap-1 text-[12px] text-(--orv-needs-text)"
+          title="It has merge conflicts"
+        >
+          <GitMerge className="size-3.5" aria-hidden />
+          Conflicts
+        </span>
+      )}
+      {checks && (
+        <span role="img" title={checks.label} aria-label={checks.label}>
+          <checks.icon className={`size-4 ${checks.tone}`} aria-hidden />
+        </span>
+      )}
+    </span>
+  );
+}
+
 function GenerationStatus({ generation }: { generation: Generation }) {
   const [showLog, setShowLog] = useState(false);
   const last = generation.log.at(-1)?.message;
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 flex-1 space-y-2">
       <p className="flex min-w-0 items-center gap-1.5 text-[13px]">
         {generation.state === "running" ? (
           <>
@@ -28,6 +58,8 @@ function GenerationStatus({ generation }: { generation: Generation }) {
               {last ? `: ${last}` : "…"}
             </span>
           </>
+        ) : generation.state === "cancelled" ? (
+          <span className="truncate text-(--orv-muted)">Generating was cancelled.</span>
         ) : (
           <span className="truncate text-(--orv-needs-text)">Generating failed: {generation.error}</span>
         )}
@@ -51,6 +83,24 @@ function GenerationStatus({ generation }: { generation: Generation }) {
   );
 }
 
+/** Where the review on this machine stands, or that there is none. */
+function ReviewStatus({ row }: { row: DashboardRow }) {
+  const { review } = row;
+  if (!review) return <span className="text-(--orv-subtle)">No review yet</span>;
+  return (
+    <span className="min-w-0 truncate text-(--orv-muted)" title={`Generated ${when(review.generatedAt)}`}>
+      Review round {review.round} · {review.answered}/{review.questions} decided ·{" "}
+      {row.newCommits ? (
+        <span className="text-(--orv-routine-text)">new commits since</span>
+      ) : row.listing ? (
+        <span className="text-(--orv-approve-text)">up to date</span>
+      ) : (
+        ago(review.generatedAt)
+      )}
+    </span>
+  );
+}
+
 interface Props {
   row: DashboardRow;
   /** This row's review is being opened. */
@@ -59,44 +109,58 @@ interface Props {
   busy: boolean;
   onOpen: (pr: PrRef) => void;
   onGenerate: (pr: PrRef) => void;
+  onCancel: (generation: Generation) => void;
 }
 
-/** One PR: what it is, where its review stands, and what to do next. */
-export function PrRow({ row, opening, busy, onOpen, onGenerate }: Props) {
+/** One PR: who and what, its state on GitHub, its reviewers, where its review stands, what to do. */
+export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Props) {
   const { pr, listing, review } = row;
   const view = rowView(row);
   const title = listing?.title ?? review?.pr.title ?? row.key;
   const url = listing?.url ?? review?.pr.url;
-  const author = listing?.author ?? review?.pr.author;
+  const author = listing?.author ?? (review ? { login: review.pr.author, avatarUrl: "" } : undefined);
+  const draft = listing?.isDraft ?? review?.pr.isDraft;
 
   return (
-    <li className="flex items-start gap-4 py-3.5">
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="truncate font-medium">
-          {url ? (
-            <a href={url} target="_blank" rel="noreferrer" className="hover:text-(--orv-accent)">
-              {title}
-            </a>
-          ) : (
-            title
+    <li className="flex items-start gap-3.5 py-4">
+      {author ? <Avatar who={author} size={32} /> : <span className="size-8 shrink-0" />}
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            className="min-w-0 truncate font-medium transition-colors hover:text-(--orv-accent)"
+          >
+            {title}
+          </a>
+          {draft && (
+            <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--orv-muted) ring-1 ring-(--orv-line-strong)">
+              Draft
+            </span>
           )}
-        </p>
+          <span className="ml-auto" />
+          {listing && <Signals listing={listing} />}
+        </div>
         <p className="truncate text-[13px] text-(--orv-muted)">
           {row.key}
-          {author && ` · ${author}`}
-          {listing?.isDraft && " · draft"}
-        </p>
-        <div aria-live="polite">
-          {view.generation ? (
-            <GenerationStatus generation={view.generation} />
-          ) : review ? (
-            <p className="truncate text-[13px] text-(--orv-muted)">
-              Round {review.round} · {review.answered}/{review.questions} decided · {when(review.generatedAt)}
-              {row.newCommits && <span className="text-(--orv-accent)"> · new commits since</span>}
-            </p>
-          ) : (
-            <p className="text-[13px] text-(--orv-subtle)">No review yet</p>
+          {author && ` · ${author.login}`}
+          {listing && (
+            <>
+              {" · "}
+              {listing.changedFiles} {listing.changedFiles === 1 ? "file" : "files"}{" "}
+              <span className="font-mono text-[12px] text-(--orv-add)">+{listing.additions}</span>{" "}
+              <span className="font-mono text-[12px] text-(--orv-del)">−{listing.deletions}</span>
+              {listing.reviewRequestedAt && (
+                <span title={when(listing.reviewRequestedAt)}> · requested {ago(listing.reviewRequestedAt)}</span>
+              )}
+              <span title={when(listing.updatedAt)}> · updated {ago(listing.updatedAt)}</span>
+            </>
           )}
+        </p>
+        <div className="flex min-w-0 items-center gap-3 text-[13px]" aria-live="polite">
+          {listing && <Reviewers reviewers={listing.reviewers} />}
+          {view.generation ? <GenerationStatus generation={view.generation} /> : <ReviewStatus row={row} />}
         </div>
       </div>
       <div className="flex shrink-0 gap-2 pt-0.5">
@@ -111,16 +175,26 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate }: Props) {
             {opening ? "Opening…" : "Open"}
           </button>
         )}
-        {(view.generating || view.generate) && (
+        {view.generating && view.generation ? (
           <button
             type="button"
-            disabled={view.generating}
-            onClick={() => onGenerate(pr)}
-            aria-label={view.generating ? `Generating ${row.key}` : `${GENERATE[view.generate!]}: ${row.key}`}
+            onClick={() => onCancel(view.generation!)}
+            aria-label={`Cancel generating ${row.key}`}
             className={button("secondary", "sm")}
           >
-            {view.generating ? "Generating…" : GENERATE[view.generate!]}
+            Cancel
           </button>
+        ) : (
+          view.generate && (
+            <button
+              type="button"
+              onClick={() => onGenerate(pr)}
+              aria-label={`${GENERATE[view.generate]}: ${row.key}`}
+              className={button("secondary", "sm")}
+            >
+              {GENERATE[view.generate]}
+            </button>
+          )
         )}
       </div>
     </li>

@@ -61,18 +61,46 @@ export interface Generation {
   error?: string;
 }
 
+/** Someone on GitHub. */
+export interface Person {
+  login: string;
+  avatarUrl: string;
+}
+
+/** Where a reviewer stands on a PR: asked (and not yet answered), or their latest review. */
+export type ReviewerState = "requested" | "approved" | "changes-requested" | "commented" | "dismissed";
+
+export interface Reviewer {
+  /** A person, or a team (then without an avatar). */
+  who: Person | { team: string };
+  state: ReviewerState;
+}
+
 /** An open PR to start a review for. */
 export interface PrListing extends PrRef {
   title: string;
   url: string;
-  author: string;
+  author: Person;
   isDraft: boolean;
+  createdAt: string;
   updatedAt: string;
   /** The PR's newest commit. */
   headSha: string;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
+  /** Whether it merges cleanly ("unknown" while GitHub is still working it out). */
+  mergeable: "mergeable" | "conflicting" | "unknown";
+  /** The combined state of its CI checks on the newest commit; null without any. */
+  checks: "success" | "failure" | "pending" | null;
+  reviewers: Reviewer[];
+  /** When the user's review was last asked for, if it was. */
+  reviewRequestedAt?: string;
 }
 
 export interface PrLists {
+  /** Who is signed in to GitHub. */
+  viewer: Person & { name?: string };
   /** PRs that ask for the user's review. */
   reviewRequested: PrListing[];
   /** The user's own open PRs. */

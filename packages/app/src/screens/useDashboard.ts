@@ -11,7 +11,7 @@ import {
 import { readChoice, writePreference } from "@revonion/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboard } from "../dashboard";
-import { listGenerations, listPrs, listReviews, startGeneration } from "../local-server";
+import { cancelGeneration, listGenerations, listPrs, listReviews, startGeneration } from "../local-server";
 
 const RUNNER_KEY = "revonion:runner";
 const STYLE_KEY = "revonion:style";
@@ -109,6 +109,20 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     [runner, style]
   );
 
+  /** Stops a running generation; the list shows it as cancelled once it has stopped. */
+  const cancel = useCallback(
+    async (generation: Generation) => {
+      setStartError(null);
+      try {
+        await cancelGeneration(generation.id);
+      } catch (error) {
+        setStartError(message(error));
+      }
+      await loadGenerations();
+    },
+    [loadGenerations]
+  );
+
   const changeRunner = (next: Runner) => {
     setRunner(next);
     writePreference(RUNNER_KEY, next);
@@ -122,6 +136,8 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
 
   return {
     dashboard,
+    /** Who is signed in to GitHub, once the lists are read. */
+    viewer: prs?.viewer,
     /** Whether GitHub's lists have been read (or failed to). */
     prsLoaded: prs !== null || prsError !== null,
     errors: { prs: prsError, generations: generationsError, start: startError },
@@ -131,6 +147,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     style,
     setStyle: changeStyle,
     generate,
+    cancel,
     refresh,
   };
 }
