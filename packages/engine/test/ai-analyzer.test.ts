@@ -3,7 +3,7 @@ import { findReferenceProblems, type Evidence, type PullRequest } from "@onion-r
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aiAnalyzer, type Pass } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
-import type { EditOutput, InvestigateOutput, MapOutput } from "../src/ai/schemas.ts";
+import type { EditOutput, InvestigateOutput, MapOutput, PolishOutput } from "../src/ai/schemas.ts";
 import { generate } from "../src/generate.ts";
 import type { GitHubSource } from "../src/github.ts";
 import { TestRepo } from "./helpers.ts";
@@ -25,6 +25,7 @@ type Script = {
   map: (hunks: Map<string, string[]>) => MapOutput;
   investigate?: (request: ModelRequest) => InvestigateOutput;
   edit?: (request: ModelRequest) => EditOutput;
+  polish?: (request: ModelRequest) => PolishOutput;
 };
 
 /** A runtime that answers each pass from a script and records what it was asked. */
@@ -483,6 +484,26 @@ describe("the AI analyzer", () => {
     ]);
     // Failed runs still count towards the cost.
     expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "edit"]);
+  });
+
+  it("rewrites the texts that break the writing style, and writes the rules into every pass", async () => {
+    const long =
+      "This explanation goes on and on with one clause after another, and then it adds yet another thought, so that nobody can follow it to the end.";
+    const { runtime, requests } = scripted({
+      map: (hunks) => map(hunks, { bigPicture: { ...map(hunks).bigPicture, explanation: long } }),
+      investigate: () => emptyInvestigation(),
+      edit: (request) => keeping(request),
+      polish: (request) => {
+        const id = /^## (t\d+)$/m.exec(request.prompt)![1]!;
+        return { texts: [{ id, text: "Invoices can be downloaded. Only the owner can download one." }] };
+      },
+    });
+    const { bundle } = await run(runtime);
+    expect(bundle.layers.bigPicture.explanation).toBe("Invoices can be downloaded. Only the owner can download one.");
+    expect(bundle.generator.style).toBe("ste");
+    const polish = requests.find((r) => r.pass === "polish")!;
+    expect(polish.prompt).toContain("words (at most 25)");
+    expect(requests.every((r) => r.system.includes("Simplified Technical English"))).toBe(true);
   });
 
   it("falls back to sorting without AI when the map fails", async () => {

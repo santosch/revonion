@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { Anchor, CodeSnippet, Id, ImageUrl, LayerId, Markdown, PrRef, SCHEMA_VERSION, WebUrl } from "./common.ts";
+import {
+  Anchor,
+  CodeSnippet,
+  Id,
+  ImageUrl,
+  LayerId,
+  Markdown,
+  PrRef,
+  SCHEMA_VERSION,
+  WebUrl,
+  WritingStyle,
+} from "./common.ts";
 
 // ─── Pull request ────────────────────────────────────────────────────────────
 
@@ -378,6 +389,8 @@ export const ReviewBundle = z.object({
     model: z.string().optional(),
     /** How the analysis reached the model, e.g. "claude-code". */
     runtime: z.string().optional(),
+    /** How the texts were written. */
+    style: WritingStyle.optional(),
     /** Every model call of this round, with its cost. */
     runs: z.array(ModelRun).default([]),
   }),

@@ -33,7 +33,10 @@ describe("the description's images", () => {
     ].join("");
     expect(imageLinks(html, [attachment, outside, "https://example.com/gone.png"])).toEqual(
       new Map([
-        [attachment, "https://private-user-images.githubusercontent.com/1/2-746d5031-a64c-48fd-9f6a-5c43457e5724.png?jwt=a.b&c=d"],
+        [
+          attachment,
+          "https://private-user-images.githubusercontent.com/1/2-746d5031-a64c-48fd-9f6a-5c43457e5724.png?jwt=a.b&c=d",
+        ],
         [outside, "https://camo.githubusercontent.com/abc"],
         ["https://example.com/gone.png", "https://example.com/gone.png"],
       ])

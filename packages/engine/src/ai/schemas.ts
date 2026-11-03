@@ -184,6 +184,11 @@ export const EditOutputSchema = z.object({
 });
 export type EditOutput = z.infer<typeof EditOutputSchema>;
 
+export const PolishOutputSchema = z.object({
+  texts: z.array(z.object({ id: z.string(), text: z.string().describe("The rewritten text") })),
+});
+export type PolishOutput = z.infer<typeof PolishOutputSchema>;
+
 /** The JSON Schema a pass's answer must match. */
 export const jsonSchema = (schema: z.ZodType) =>
   z.toJSONSchema(schema, { target: "draft-7", io: "output" }) as Record<string, unknown>;

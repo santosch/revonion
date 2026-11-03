@@ -61,8 +61,9 @@ export function screenshotsFrom(body: string): Extract<Visual, { kind: "screensh
 }
 
 const decodeEntities = (text: string) =>
-  text.replace(/&(amp|quot|#39|lt|gt);/g, (_, name: string) =>
-    ({ amp: "&", quot: '"', "#39": "'", lt: "<", gt: ">" })[name]!
+  text.replace(
+    /&(amp|quot|#39|lt|gt);/g,
+    (_, name: string) => ({ "amp": "&", "quot": '"', "#39": "'", "lt": "<", "gt": ">" })[name]!
   );
 
 /**
@@ -122,7 +123,11 @@ export async function embedScreenshots(
   const embedded = screenshots.map((screenshot): Screenshot => {
     const file = files.get(screenshot.url);
     return file
-      ? { ...screenshot, url: `data:${file.type};base64,${Buffer.from(file.data).toString("base64")}`, source: screenshot.url }
+      ? {
+          ...screenshot,
+          url: `data:${file.type};base64,${Buffer.from(file.data).toString("base64")}`,
+          source: screenshot.url,
+        }
       : screenshot;
   });
   return { screenshots: embedded, missing: screenshots.length - files.size };

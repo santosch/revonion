@@ -1,6 +1,6 @@
 import { Octokit } from "@octokit/rest";
 import { nextRound, StateDir } from "@onion-review/engine";
-import { parseBundle, type PrRef, type ReviewBundle } from "@onion-review/schema";
+import { parseBundle, type AnalysisSettings, type PrRef, type ReviewBundle } from "@onion-review/schema";
 import { unzipSync } from "fflate";
 
 // Generating in GitHub Actions: start the workflow onion-review ships (workflows/onion-review.yml,
@@ -75,8 +75,7 @@ export function octokitActions(token: string, fetch: typeof globalThis.fetch = g
 
 export interface ActionsOptions {
   request: string;
-  model?: string;
-  maxCostUsd?: number;
+  settings: AnalysisSettings;
   stateDir: string;
   log: (message: string) => void;
   /** How long to wait between looks at the run (default: 10 s). */
@@ -131,8 +130,9 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
     .dispatch(pr.owner, pr.repo, ref, {
       "pr": String(pr.number),
       "request": request,
-      "model": options.model ?? "",
-      "max-cost": options.maxCostUsd === undefined ? "" : String(options.maxCostUsd),
+      "model": options.settings.model ?? "",
+      "max-cost": options.settings.maxCostUsd === undefined ? "" : String(options.settings.maxCostUsd),
+      "style": options.settings.style ?? "",
     })
     .catch((error: unknown) => {
       const status = (error as { status?: number }).status;

@@ -153,6 +153,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
       version: VERSION,
       ...(analysis.model ? { model: analysis.model } : {}),
       ...(analysis.runtime ? { runtime: analysis.runtime } : {}),
+      ...(analysis.style ? { style: analysis.style } : {}),
       runs: analysis.runs ?? [],
     },
     pr,

@@ -189,12 +189,12 @@ describe("generating in GitHub Actions", () => {
     const log: string[] = [];
     const bundle = await generateInActions(api, demo().pr, {
       request: "req-1",
-      maxCostUsd: 3,
+      settings: { maxCostUsd: 3 },
       stateDir: join(dir, "reviews"),
       log: (m) => log.push(m),
       pollMs: 1,
     });
-    expect(calls.inputs).toEqual({ "pr": "482", "request": "req-1", "model": "", "max-cost": "3" });
+    expect(calls.inputs).toEqual({ "pr": "482", "request": "req-1", "model": "", "max-cost": "3", "style": "" });
     expect(bundle.round.number).toBe(2);
     expect((await state.latest(demo().pr))?.round.number).toBe(2);
     expect(log).toContain("Running in GitHub Actions: https://github.com/run/1");
@@ -239,7 +239,7 @@ describe("generating in GitHub Actions", () => {
   });
 
   it("says why a run didn't give a review", async () => {
-    const options = { request: "r", stateDir: join(dir, "reviews"), log: () => {}, pollMs: 1 };
+    const options = { request: "r", settings: {}, stateDir: join(dir, "reviews"), log: () => {}, pollMs: 1 };
     await expect(generateInActions(fakeActions(demo(), "failure").api, demo().pr, options)).rejects.toThrow(
       'The run ended with "failure": https://github.com/run/1'
     );

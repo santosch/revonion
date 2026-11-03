@@ -50,7 +50,7 @@ The app lists the PRs that ask for your review and your own open PRs, each with 
 
 The app keeps your answers next to the review. Marking a group reviewed or skimmed ticks its files as viewed on GitHub (a file shared by several groups once all of them are done), and files you tick on GitHub count their groups as seen here, so your progress is the same everywhere. onion-review never unticks a file, and it doesn't tick anything once the PR has newer commits than the review: those changes are still unseen.
 
-With `--ai`, the review is explained and asks what needs a human. It runs your installed Claude Code, billed to what it's signed in with: your subscription, or an API key (`--billing subscription` ignores API keys). Claude Code only gets to read the checkout; nothing in the repository (its CLAUDE.md, hooks, MCP servers) runs or steers it. Each run reports its estimated cost; `--max-cost` limits it (default: $5 per 1,000 changed lines, at least $2). Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+With `--ai`, the review is explained and asks what needs a human. It runs your installed Claude Code, billed to what it's signed in with: your subscription, or an API key (`--billing subscription` ignores API keys). Claude Code only gets to read the checkout; nothing in the repository (its CLAUDE.md, hooks, MCP servers) runs or steers it. Each run reports its estimated cost; `--max-cost` limits it (default: $5 per 1,000 changed lines, at least $2). `--style` sets how the texts are written: `ste` (Simplified Technical English, the default), `detailed` or `caveman`; in the app it's in the settings. Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
 
 ### Generating in GitHub Actions
 

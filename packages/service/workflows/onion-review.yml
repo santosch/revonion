@@ -31,6 +31,10 @@ on:
         description: Cost limit in dollars (empty for onion-review's default)
         required: false
         default: ""
+      style:
+        description: How the texts are written, ste, detailed or caveman (empty for onion-review's default)
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -83,10 +87,12 @@ jobs:
           PR: ${{ inputs.pr }}
           MODEL: ${{ inputs.model }}
           MAX_COST: ${{ inputs.max-cost }}
+          STYLE: ${{ inputs.style }}
         run: |
           args=(generate --ai --pr "$PR" --state-dir "$RUNNER_TEMP/onion-review")
           if [ -n "$MODEL" ]; then args+=(--model "$MODEL"); fi
           if [ -n "$MAX_COST" ]; then args+=(--max-cost "$MAX_COST"); fi
+          if [ -n "$STYLE" ]; then args+=(--style "$STYLE"); fi
           node ../onion-review/packages/cli/dist/bin.js "${args[@]}"
 
       - name: Keep the review

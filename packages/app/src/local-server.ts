@@ -1,6 +1,7 @@
 import {
   parseAnswers,
   parseBundle,
+  type AnalysisSettings,
   type Generation,
   type PrLists,
   type PrRef,
@@ -100,9 +101,13 @@ export async function listGenerations(): Promise<Generation[]> {
 }
 
 /** Starts generating a PR's review (with the AI analysis); it runs on in the background. */
-export async function startGeneration(pr: PrRef, runner: Runner): Promise<Generation> {
+export async function startGeneration(pr: PrRef, runner: Runner, settings: AnalysisSettings = {}): Promise<Generation> {
   return body<Generation>(
-    await fetch("/api/generations", { method: "POST", headers: CHANGE, body: JSON.stringify({ ...pr, runner }) })
+    await fetch("/api/generations", {
+      method: "POST",
+      headers: CHANGE,
+      body: JSON.stringify({ ...pr, runner, ...settings }),
+    })
   );
 }
 

@@ -8,7 +8,7 @@ import {
   type GitHubSource,
   type Runtime,
 } from "@onion-review/engine";
-import type { Generation, PrRef, ReviewBundle, Runner } from "@onion-review/schema";
+import type { AnalysisSettings, Generation, PrRef, ReviewBundle, Runner } from "@onion-review/schema";
 import { generateInActions, type ActionsApi } from "./actions.ts";
 import type { RepoCache } from "./repo-cache.ts";
 
@@ -21,8 +21,7 @@ export interface GenerationRequest {
   runner: Runner;
   /** Explain and ask with the AI analyzer, or only sort. */
   ai: boolean;
-  model?: string;
-  maxCostUsd?: number;
+  settings?: AnalysisSettings;
 }
 
 export interface GenerationDeps {
@@ -113,10 +112,9 @@ export class Generations {
       const analyzer: Analyzer = request.ai
         ? aiAnalyzer({
             runtime: this.#deps.runtime(),
+            ...request.settings,
             // Asked for an AI review: one without it would only look like one.
             fallBack: false,
-            ...(request.model ? { model: request.model } : {}),
-            ...(request.maxCostUsd !== undefined ? { maxCostUsd: request.maxCostUsd } : {}),
           })
         : basicAnalyzer;
       const result = await generate({
@@ -145,8 +143,7 @@ export class Generations {
       request: id,
       stateDir,
       log,
-      ...(request.model ? { model: request.model } : {}),
-      ...(request.maxCostUsd !== undefined ? { maxCostUsd: request.maxCostUsd } : {}),
+      settings: request.settings ?? {},
     });
   }
 }

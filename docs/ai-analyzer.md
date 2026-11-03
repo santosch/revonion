@@ -22,9 +22,9 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 ## Pipeline
 
 ```
-facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group, parallel) ─▶ 3 edit ─▶ bundle
+facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group, parallel) ─▶ 3 edit ─▶ 4 polish ─▶ bundle
                                ▲
-                 round ≥ 2: 4 feedback checks (planned; per review thread, parallel)
+                 round ≥ 2: 5 feedback checks (planned; per review thread, parallel)
 ```
 
 ### 1 · Map (one call, no tools)
@@ -58,7 +58,19 @@ On Claude Code, each investigation may spend an equal share of what's left of th
 
 All candidate questions across groups and layers, and the scope notes. The pass first names the distinct choices behind the candidates (which candidates belong to each, which other choice settles it, whether an experienced reviewer would really ask a human about it), then writes the decisions; small things that need no decision become "worth a glance" notes under the details explanation. **One decision per underlying choice.** Candidates that look at the same choice from different sides (a scope note, a structural question, its consequences in the code) become one decision, on the outermost layer where a reviewer can make it, with options covering the variants and each consequence named in its context; it keeps all of their anchors. Decisions are independent, because the review is read once from start to finish: when answering one would settle another, they are merged, or only the deciding one is asked. Scope notes a decision covers are dropped. Then drop what doesn't need a human, order by importance, and write the architecture and details explanations and blind spots. Deterministic checks first (anchor validation), the model for merging, wording and ordering.
 
-### 4 · Feedback checks (round ≥ 2, planned)
+### 4 · Polish (one call, no tools, only when needed)
+
+The review exists to make a large PR easy to take in, so its own texts must be easy to read. Every pass writes in the chosen **writing style**, and the engine checks every text a reviewer reads against the style's limits: sentence length, padding phrases ("notably", "it's worth noting", "carries the most risk"), clauses joined by dashes or semicolons. The texts that break them go to one more call, which rewrites them and keeps every fact, name and code span. When nothing breaks the rules, there is no call.
+
+| Style | Rules | Checked |
+|---|---|---|
+| `ste` (default) | Simplified Technical English: the writing rules of ASD-STE100 (aircraft maintenance manuals) without its fixed dictionary. One idea per sentence, active voice, common words in one meaning, at most three nouns in a row, short paragraphs | ≤ 25 words per sentence, padding, joined clauses |
+| `detailed` | Plain, fuller prose that explains more | not checked |
+| `caveman` | As short as possible, fragments, facts only | ≤ 12 words per sentence, padding, joined clauses |
+
+The style is chosen per run (`--style`, the app's settings, the workflow's `style` input) and recorded in the bundle (`generator.style`).
+
+### 5 · Feedback checks (round ≥ 2, planned)
 
 Per review thread from GitHub (the engine fetches threads and the code they were about, then and now): verdict `addressed / partially-addressed / not-addressed / addressed-differently / unclear` with an explanation. Small and independent, so cheap and parallel.
 
@@ -91,7 +103,7 @@ Today the Claude Code runtime runs from the CLI (`generate --ai`), locally or in
 
 ### Both runtimes
 
-- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map and edit.
+- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map and edit, `low` for polish.
 - **Cost recorded per run:** model, tokens and cost of every pass go into the round's state, so real runs answer the cost question. Claude Code's `total_cost_usd` is an estimate from a price table, not the bill (and may mean little on a subscription); the API runtime computes it from `usage`.
 - **Cost limit:** every analysis is capped by `--max-cost` (default $5 per 1,000 changed lines, proven-harmless files not counted, at least $2). Claude Code gets each run's share of what's left as `--max-budget-usd`; past the limit, remaining passes are skipped with a warning.
 

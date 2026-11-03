@@ -10,6 +10,7 @@ import {
   type OutlineEntry,
   type Question,
   type QuestionOption,
+  type WritingStyle,
 } from "@onion-review/schema";
 import type { z } from "zod";
 import {
@@ -24,21 +25,22 @@ import {
 import { Git } from "../git.ts";
 import { resolveAnchor, resolveSnippet, SourceFiles, type RawAnchor } from "./anchors.ts";
 import {
-  EDIT_SYSTEM,
   editPrompt,
-  INVESTIGATE_SYSTEM,
   investigatePrompt,
-  MAP_SYSTEM,
   mapPrompt,
+  polishPrompt,
+  systemPrompts,
   type Candidate,
   type GroupBrief,
 } from "./prompts.ts";
+import { DEFAULT_STYLE, styleProblems } from "./style.ts";
 import { ModelError, type Effort, type ModelRequest, type Runtime } from "./runtime.ts";
 import {
   EditOutputSchema,
   InvestigateOutputSchema,
   jsonSchema,
   MapOutputSchema,
+  PolishOutputSchema,
   type EditOutput,
   type InvestigateOutput,
   type MapOutput,
@@ -48,11 +50,14 @@ import {
 // (reading the repository), then edit the questions into one review. The model only points at
 // code; every pointer is checked against the code before it goes into the review.
 
-export type Pass = "map" | "investigate" | "edit";
+export type Pass = "map" | "investigate" | "edit" | "polish";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
-const EFFORT: Record<Pass, Effort> = { map: "medium", investigate: "high", edit: "medium" };
+const EFFORT: Record<Pass, Effort> = { map: "medium", investigate: "high", edit: "medium", polish: "low" };
+
+/** Texts the polish pass rewrites at most, in one call. */
+const MAX_POLISH = 80;
 
 /** The share of the cost limit kept for the edit pass, so the map and investigations can't use it up. */
 const EDIT_RESERVE = 0.15;
@@ -66,6 +71,8 @@ export interface AiAnalyzerOptions {
   concurrency?: number;
   /** Stops spending past this estimated total in dollars (default: $5 per 1,000 changed lines, at least $2). */
   maxCostUsd?: number;
+  /** How the texts are written (default: Simplified Technical English). */
+  style?: WritingStyle;
   /**
    * When the analysis can't start (e.g. Claude Code isn't there): true sorts the review without AI,
    * with a warning; false fails, so a caller can say why and try again (default: true).
@@ -268,6 +275,8 @@ interface Pending {
 export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
   const { runtime } = options;
   const modelFor = (pass: Pass) => options.models?.[pass] ?? options.model ?? DEFAULT_MODEL;
+  const style = options.style ?? DEFAULT_STYLE;
+  const system = systemPrompts(style);
   return {
     name: `ai: ${modelFor("investigate")} via ${runtime.name}`,
     readsCheckout: true,
@@ -291,7 +300,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         request: Omit<ModelRequest, "pass" | "schema" | "model" | "effort" | "maxBudgetUsd">,
         share = 1
       ): Promise<T> => {
-        const remaining = cap - committed() - (pass === "edit" ? 0 : cap * EDIT_RESERVE);
+        // The reserve is for the last passes (edit, polish).
+        const remaining = cap - committed() - (pass === "edit" || pass === "polish" ? 0 : cap * EDIT_RESERVE);
         if (remaining < 0.01) throw new ModelError(`the cost limit of ${dollars(cap)} is reached`);
         // Whole cents, rounded down (with room for floating-point error, so 0.55 stays 0.55).
         const maxBudgetUsd = Math.max(0.01, Math.floor((remaining / share) * 100 + 1e-6) / 100);
@@ -337,7 +347,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       let map: MapOutput;
       try {
         map = await call("map", MapOutputSchema, {
-          system: MAP_SYSTEM,
+          system: system.map,
           prompt: mapPrompt(input, toGroup),
           explore: false,
         });
@@ -372,7 +382,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             InvestigateOutputSchema,
             {
               label: draft.group.title,
-              system: INVESTIGATE_SYSTEM,
+              system: system.investigate,
               prompt: investigatePrompt(input, draft.brief, draft.files, others, map.bigPicture.delivered),
               explore: true,
             },
@@ -442,7 +452,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       let edit: EditOutput;
       try {
         edit = await call("edit", EditOutputSchema, {
-          system: EDIT_SYSTEM,
+          system: system.edit,
           prompt: editPrompt(
             input,
             map.bigPicture.delivered,
@@ -550,10 +560,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       // The same question twice (same kind, group, title) is asked once.
       const unique = questions.filter((q, i) => questions.findIndex((o) => o.id === q.id) === i);
 
-      progress(`Done: ${unique.length} question(s), ${dollars(spent())} in ${runs.length} run(s).`);
       const groups = [...drafts.map((d) => d.group), ...proven.map((g, i) => ({ ...g, order: drafts.length + i }))];
-      return {
+      const analysis: Analysis = {
         model: modelFor("investigate"),
+        style,
         runtime: runtime.name,
         runs,
         warnings,
@@ -572,6 +582,66 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         questions: unique,
         feedbackChecks: [],
       };
+
+      // 4 · Polish: the texts that break the style's rules are rewritten.
+      const texts = proseOf(analysis)
+        .map((item, i) => ({ ...item, id: `t${i + 1}`, problems: styleProblems(item.get(), style) }))
+        .filter((item) => item.problems.length > 0)
+        .slice(0, MAX_POLISH);
+      if (texts.length > 0) {
+        progress(`Rewriting ${texts.length} text(s) that break the writing style…`);
+        try {
+          const polished = await call("polish", PolishOutputSchema, {
+            system: system.polish,
+            prompt: polishPrompt(texts.map((item) => ({ id: item.id, problems: item.problems, text: item.get() }))),
+            explore: false,
+          });
+          const byId = new Map(polished.texts.map((t) => [t.id, t.text.trim()]));
+          for (const item of texts) {
+            const text = byId.get(item.id);
+            if (text) item.set(text);
+          }
+        } catch (error) {
+          warnings.push(`Couldn't rewrite the texts that break the writing style: ${(error as Error).message}`);
+        }
+      }
+
+      progress(`Done: ${unique.length} question(s), ${dollars(spent())} in ${runs.length} run(s).`);
+      return analysis;
     },
   };
+}
+
+/** A text of the analysis that a reviewer reads, to check and rewrite in place. */
+interface Prose {
+  get(): string;
+  set(text: string): void;
+}
+
+/** Every longer text of the analysis a reviewer reads (titles and labels are short already). */
+export function proseOf(analysis: Analysis): Prose[] {
+  const field = <T extends object, K extends keyof T & string>(owner: T, key: K): Prose => ({
+    get: () => String(owner[key] ?? ""),
+    set: (text) => {
+      (owner as Record<string, unknown>)[key] = text;
+    },
+  });
+  const items = (list: string[]): Prose[] =>
+    list.map((_, i) => ({ get: () => list[i]!, set: (text) => (list[i] = text) }));
+  const { bigPicture, architecture, details } = analysis.layers;
+  return [
+    field(bigPicture, "explanation"),
+    field(bigPicture, "delivered"),
+    ...items(bigPicture.scopeNotes ?? []),
+    ...(bigPicture.visuals ?? []).flatMap((v) => (v.kind !== "screenshot" && v.caption ? [field(v, "caption")] : [])),
+    field(architecture, "explanation"),
+    field(details, "explanation"),
+    ...items(details.blindSpots ?? []),
+    ...analysis.groups.flatMap((g) => [field(g, "summary"), field(g.triage, "reason")]),
+    ...analysis.questions.flatMap((q) => [
+      field(q, "context"),
+      field(q, "question"),
+      ...q.options.flatMap((o) => (o.description ? [field(o, "description")] : [])),
+    ]),
+  ].filter((item) => item.get().trim() !== "");
 }

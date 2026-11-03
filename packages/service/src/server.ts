@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@onion-review/engine";
-import { isRunner, type PrRef } from "@onion-review/schema";
+import { isRunner, parseAnalysisSettings, type PrRef } from "@onion-review/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, type Generations } from "./generations.ts";
 import type { PrFinder } from "./prs.ts";
@@ -176,22 +176,21 @@ async function generationsApi(options: ServerOptions, request: IncomingMessage, 
       typeof pr.number !== "number" ||
       !isPrRef(pr as PrRef) ||
       !isRunner(runner) ||
-      (body.ai !== undefined && typeof body.ai !== "boolean") ||
-      (body.model !== undefined && (typeof body.model !== "string" || !body.model.trim())) ||
-      (body.maxCostUsd !== undefined && !(typeof body.maxCostUsd === "number" && body.maxCostUsd > 0))
+      (body.ai !== undefined && typeof body.ai !== "boolean")
     ) {
       throw new HttpError(
         400,
-        'Send { owner, repo, number, runner: "local" | "github-actions", ai?, model?, maxCostUsd? }.'
+        'Send { owner, repo, number, runner: "local" | "github-actions", ai?, model?, maxCostUsd?, style? }.'
       );
     }
+    const settings = parseAnalysisSettings(body);
+    if (typeof settings === "string") throw new HttpError(400, `${settings}.`);
     try {
       const started = generations.start({
         pr: pr as PrRef,
         runner,
         ai: body.ai !== false,
-        ...(typeof body.model === "string" ? { model: body.model } : {}),
-        ...(typeof body.maxCostUsd === "number" ? { maxCostUsd: body.maxCostUsd } : {}),
+        settings,
       });
       return [202, started];
     } catch (error) {

@@ -1,10 +1,12 @@
 import {
   RUNNERS,
+  WRITING_STYLES,
   type Generation,
   type PrLists,
   type PrRef,
   type ReviewSummary,
   type Runner,
+  type WritingStyle,
 } from "@onion-review/schema";
 import { readChoice, writePreference } from "@onion-review/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +14,7 @@ import { buildDashboard } from "../dashboard";
 import { listGenerations, listPrs, listReviews, startGeneration } from "../local-server";
 
 const RUNNER_KEY = "onion-review:runner";
+const STYLE_KEY = "onion-review:style";
 /** How often running generations are asked about. */
 const POLL_MS = 2000;
 
@@ -30,6 +33,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   const [generationsError, setGenerationsError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [runner, setRunner] = useState<Runner>(() => readChoice(RUNNER_KEY, RUNNERS, "local"));
+  const [style, setStyle] = useState<WritingStyle>(() => readChoice(STYLE_KEY, WRITING_STYLES, "ste"));
   // Generations seen finished, so a newly finished one reads the reviews again.
   const finished = useRef(new Set<string>());
   // The newest change to the generations; an answer to an older request is out of date.
@@ -93,7 +97,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     async (pr: PrRef) => {
       setStartError(null);
       try {
-        const started = await startGeneration(pr, runner);
+        const started = await startGeneration(pr, runner, { style });
         generationsVersion.current++;
         setGenerations((list) => [started, ...list]);
         return true;
@@ -102,12 +106,16 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
         return false;
       }
     },
-    [runner]
+    [runner, style]
   );
 
   const changeRunner = (next: Runner) => {
     setRunner(next);
     writePreference(RUNNER_KEY, next);
+  };
+  const changeStyle = (next: WritingStyle) => {
+    setStyle(next);
+    writePreference(STYLE_KEY, next);
   };
 
   const dashboard = useMemo(() => buildDashboard(prs, reviews, generations), [prs, reviews, generations]);
@@ -120,6 +128,8 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     clearStartError: () => setStartError(null),
     runner,
     setRunner: changeRunner,
+    style,
+    setStyle: changeStyle,
     generate,
     refresh,
   };

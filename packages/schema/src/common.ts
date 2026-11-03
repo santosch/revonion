@@ -17,6 +17,15 @@ export const WebUrl = z.url({ protocol: /^https?$/ });
 /** Images may also be embedded as data URLs, so static HTML works without network access. */
 export const ImageUrl = z.union([WebUrl, z.string().regex(/^data:image\/[a-z0-9.+-]+[;,]/i)]);
 
+/**
+ * How a review's texts are written: "ste" follows the rules of Simplified Technical English
+ * (ASD-STE100, without its dictionary), "detailed" is fuller prose, "caveman" as short as it gets.
+ */
+export const WRITING_STYLES = ["ste", "detailed", "caveman"] as const;
+export const WritingStyle = z.enum(WRITING_STYLES);
+export type WritingStyle = z.infer<typeof WritingStyle>;
+export const isWritingStyle = (value: unknown): value is WritingStyle => WritingStyle.safeParse(value).success;
+
 export const LayerId = z.enum(["big-picture", "architecture", "details"]);
 export type LayerId = z.infer<typeof LayerId>;
 

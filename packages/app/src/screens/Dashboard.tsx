@@ -7,6 +7,7 @@ import type { LoadResult } from "../load-bundle";
 import { Screen, type ThemeProps } from "../Screen";
 import { button, errorBox, iconButton, textInput } from "../styles";
 import { PrRow } from "./PrRow";
+import { Settings } from "./Settings";
 import { useDashboard } from "./useDashboard";
 
 const RUNNER_LABELS: Record<Runner, string> = { "local": "This machine", "github-actions": "GitHub Actions" };
@@ -104,7 +105,8 @@ interface Props extends ThemeProps {
 
 /** The app on `onion-review serve`: your PRs, their reviews, and generating new ones. */
 export function Dashboard({ reviews, error, onLoaded, ...theme }: Props) {
-  const { dashboard, prsLoaded, errors, clearStartError, runner, setRunner, generate, refresh } = useDashboard(reviews);
+  const { dashboard, prsLoaded, errors, clearStartError, runner, setRunner, style, setStyle, generate, refresh } =
+    useDashboard(reviews);
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState(error);
   const [link, setLink] = useState("");
@@ -133,6 +135,7 @@ export function Dashboard({ reviews, error, onLoaded, ...theme }: Props) {
       controls={
         <>
           <RunnerSwitch runner={runner} onChange={setRunner} />
+          <Settings style={style} onStyleChange={setStyle} />
           <button
             type="button"
             disabled={refreshing}

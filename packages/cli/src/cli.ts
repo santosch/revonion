@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
 import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@onion-review/engine";
-import { parseBundle, type ReviewBundle } from "@onion-review/schema";
+import { isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@onion-review/schema";
 import { renderReviewHtml } from "@onion-review/viewer";
 import { runInstall, runOpen, runServe, runStop } from "./app-commands.ts";
 import { UsageError } from "./usage.ts";
@@ -38,6 +38,8 @@ generate options:
                        (default: auto)
   --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed
                        lines, at least $2)
+  --style <style>      How the texts are written: ste (Simplified Technical English, short
+                       sentences, default), detailed, or caveman
 
 serve options:
   --port <number>      The port on localhost (default: 4420; plain onion-review takes a free
@@ -91,6 +93,7 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
       "model": { type: "string" },
       "billing": { type: "string", default: "auto" },
       "max-cost": { type: "string" },
+      "style": { type: "string" },
     },
     strict: true,
   });
@@ -104,14 +107,22 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
     throw new UsageError(`--max-cost must be an amount in dollars, got "${values["max-cost"]}"`);
   }
   if (values.model !== undefined && !values.model.trim()) throw new UsageError("--model needs a model name");
-  if (!values.ai && (values.model !== undefined || values["max-cost"] !== undefined || billing !== "auto")) {
-    throw new UsageError("--model, --billing and --max-cost only apply with --ai");
+  const style = values.style;
+  if (style !== undefined && !isWritingStyle(style)) {
+    throw new UsageError(`--style must be one of ${WRITING_STYLES.join(", ")}, got "${style}"`);
+  }
+  if (
+    !values.ai &&
+    (values.model !== undefined || values["max-cost"] !== undefined || billing !== "auto" || style !== undefined)
+  ) {
+    throw new UsageError("--model, --billing, --max-cost and --style only apply with --ai");
   }
   const analyzer = values.ai
     ? aiAnalyzer({
         runtime: claudeCodeRuntime({ billing }),
         ...(values.model ? { model: values.model } : {}),
         ...(maxCost !== undefined ? { maxCostUsd: maxCost } : {}),
+        ...(style !== undefined ? { style } : {}),
       })
     : undefined;
   const { bundle, path, warnings } = await generate({

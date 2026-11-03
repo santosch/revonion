@@ -12,6 +12,7 @@ import type {
   ReviewBundle,
   ReviewBundleInput,
   Visual,
+  WritingStyle,
 } from "@onion-review/schema";
 import type { DependencyChange } from "./dependencies.ts";
 
@@ -36,6 +37,8 @@ export interface AnalysisInput {
 /** The judgment part of a bundle: groups, explanations, questions. */
 export interface Analysis {
   model?: string;
+  /** How the texts are written. */
+  style?: WritingStyle;
   /** How the analysis reached the model, e.g. "claude-code". */
   runtime?: string;
   /** Every model call, with its cost. */
