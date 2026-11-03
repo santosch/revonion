@@ -5,8 +5,14 @@ import type { DiffMode } from "../model/preferences";
 import type { ReviewModel } from "../model/review-model";
 import type { SeenState } from "../model/viewed";
 
-/** Syncing viewed files with GitHub: not offered by the host, working, or failing (and why). */
-export type SyncStatus = { state: "off" } | { state: "ok" } | { state: "failed"; error: string };
+/**
+ * Syncing viewed files with GitHub: not offered by the host, working, or failing (and why). Files
+ * that changed after the reviewed commit stay unticked (`changedSince`).
+ */
+export type SyncStatus =
+  | { state: "off" }
+  | { state: "ok"; changedSince: string[] }
+  | { state: "failed"; error: string; changedSince: string[] };
 
 /** Where the reviewer is: a step of the path, and which way the last move went. */
 export interface Position {

@@ -7,7 +7,7 @@ import { isRunner, parseAnalysisSettings, type PrRef } from "@revonion/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, NotRunning, type Generations } from "./generations.ts";
 import type { PrFinder } from "./prs.ts";
-import { HeadMoved, type ViewedFiles } from "./viewed.ts";
+import type { ViewedFiles } from "./viewed.ts";
 
 // The local server behind the standalone app: the app's files, and a small JSON API over the
 // reviews kept on this machine and the viewed files on GitHub. It listens on localhost only, and
@@ -149,12 +149,7 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
       ) {
         throw new HttpError(400, "Send { paths: string[], viewed: boolean, headSha?: string }.");
       }
-      try {
-        return [200, await viewed.setViewed(pr, paths, body.viewed, headSha)];
-      } catch (error) {
-        if (error instanceof HeadMoved) throw new HttpError(409, error.message);
-        throw error;
-      }
+      return [200, await viewed.setViewed(pr, paths, body.viewed, headSha)];
     }
   }
   throw new HttpError(404, "Not found.");

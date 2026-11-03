@@ -77,14 +77,14 @@ export function serverAnswerStore(pr: PrRef, round: number): AnswerStore {
 
 /**
  * Viewed files on GitHub, through the server (which holds the GitHub token), for the commit the
- * review covered: the server refuses to tick files when the PR has newer commits.
+ * review covered: files that changed after it aren't ticked.
  */
 export function serverViewedSync(pr: PrRef, headSha: string): ViewedSync {
   const url = `${prPath(pr)}/viewed`;
   return {
     load: async () => (await body<{ paths: string[] }>(await fetch(url))).paths,
     mark: async (paths) =>
-      body<{ failed: string[] }>(
+      body<{ failed: string[]; changed: string[] }>(
         await fetch(url, { method: "PUT", headers: CHANGE, body: JSON.stringify({ paths, viewed: true, headSha }) })
       ),
   };

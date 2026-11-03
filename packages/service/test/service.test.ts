@@ -20,7 +20,7 @@ import { RepoCache } from "../src/repo-cache.ts";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewServer } from "../src/server.ts";
 import { githubPrFinder, reviewersOf } from "../src/prs.ts";
-import { githubViewedFiles, HeadMoved, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
+import { githubViewedFiles, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
 
 function demo(round = 1): ReviewBundle {
   const parsed = parseBundle(demoBundle);
@@ -118,12 +118,21 @@ describe("reviews kept on this machine", () => {
 });
 
 describe("marking files viewed on GitHub", () => {
-  /** A GitHub that knows one PR at head "h1" and refuses the file at index 1 of a batch. */
+  /**
+   * A GitHub that knows one PR at head "h1", where only "b.ts" changed since commit "h0", and that
+   * refuses the file at index 1 of a batch.
+   */
   function fakeGitHub() {
-    const sent: string[] = [];
-    const call = async (query: string) => {
-      sent.push(query);
+    const sent: { query: string; variables: Record<string, unknown> }[] = [];
+    const call = async (query: string, variables: Record<string, unknown> = {}) => {
+      sent.push({ query, variables });
       if (query.includes("headRefOid")) return { repository: { pullRequest: { id: "PR_1", headRefOid: "h1" } } };
+      if (query.includes("object(expression")) {
+        const blob = (expression: string) =>
+          expression.endsWith(":gone.ts") ? null : { oid: expression === "h1:b.ts" ? "new" : "same" };
+        const objects = Object.entries(variables).filter(([name]) => /^[ab]\d+$/.test(name));
+        return { repository: Object.fromEntries(objects.map(([name, value]) => [name, blob(String(value))])) };
+      }
       throw new GraphqlResponseError(
         { method: "POST", url: "/graphql", query },
         {},
@@ -147,12 +156,28 @@ describe("marking files viewed on GitHub", () => {
     return { fake, sent };
   }
 
-  it("reports the files GitHub refused and refuses when the PR moved on", async () => {
+  it("reports the files GitHub refused", async () => {
     const { fake } = fakeGitHub();
     const viewedFiles = githubViewedFiles("token", fake);
     const pr = { owner: "acme", repo: "shop", number: 1 };
-    expect(await viewedFiles.setViewed(pr, ["a.ts", "gone.ts"], true, "h1")).toEqual({ failed: ["gone.ts"] });
-    await expect(viewedFiles.setViewed(pr, ["a.ts"], true, "h0")).rejects.toThrow("newer commits");
+    expect(await viewedFiles.setViewed(pr, ["a.ts", "gone.ts"], true, "h1")).toEqual({
+      failed: ["gone.ts"],
+      changed: [],
+    });
+  });
+
+  it("ticks only the files that are the same as at the reviewed commit once the PR moved on", async () => {
+    const { fake, sent } = fakeGitHub();
+    const viewedFiles = githubViewedFiles("token", fake);
+    const pr = { owner: "acme", repo: "shop", number: 1 };
+    // "gone.ts" is missing at both commits: unchanged, so it's ticked (and refused, as index 1).
+    expect(await viewedFiles.setViewed(pr, ["a.ts", "gone.ts", "b.ts"], true, "h0")).toEqual({
+      failed: ["gone.ts"],
+      changed: ["b.ts"],
+    });
+    const marked = sent.at(-1)!;
+    expect(marked.query).toContain("markFileAsViewed");
+    expect(Object.values(marked.variables)).toEqual(["a.ts", "gone.ts", "PR_1"]);
   });
 
   it("does every file in one request, each by its own variable", () => {
@@ -173,9 +198,8 @@ describe("the local server", () => {
   const viewed: ViewedFiles = {
     viewed: async () => ["src/server.ts"],
     setViewed: async (pr, paths, isViewed, headSha) => {
-      if (headSha === "moved") throw new HeadMoved("acme/shop#482 has newer commits than this review.");
       calls.push([`${pr.owner}/${pr.repo}#${pr.number}`, paths, isViewed, headSha]);
-      return { failed: [] };
+      return { failed: [], changed: [] };
     },
   };
   const logged: string[] = [];
@@ -256,14 +280,8 @@ describe("the local server", () => {
   it("reads and sets viewed files on GitHub, for the commit the review covered", async () => {
     expect(await (await get("/api/reviews/acme/shop/482/viewed")).json()).toEqual({ paths: ["src/server.ts"] });
     const marked = await change("/api/reviews/acme/shop/482/viewed", { paths: ["a.ts"], viewed: true, headSha: "abc" });
-    expect(await marked.json()).toEqual({ failed: [] });
+    expect(await marked.json()).toEqual({ failed: [], changed: [] });
     expect(calls).toEqual([["acme/shop#482", ["a.ts"], true, "abc"]]);
-    const moved = await change("/api/reviews/acme/shop/482/viewed", {
-      paths: ["a.ts"],
-      viewed: true,
-      headSha: "moved",
-    });
-    expect(moved.status).toBe(409);
     expect((await change("/api/reviews/acme/shop/482/viewed", { paths: "a.ts", viewed: true })).status).toBe(400);
   });
 

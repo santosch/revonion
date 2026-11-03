@@ -11,8 +11,11 @@ import { groupFiles, type ReviewModel } from "./review-model";
 export interface ViewedSync {
   /** The PR's files that are viewed on GitHub (and haven't changed since), by path. */
   load(): Promise<string[]>;
-  /** Marks files viewed on GitHub; resolves with the files GitHub refused. */
-  mark(paths: string[]): Promise<{ failed: string[] }>;
+  /**
+   * Marks files viewed on GitHub; resolves with the files GitHub refused and those left alone
+   * because they changed after the reviewed commit.
+   */
+  mark(paths: string[]): Promise<{ failed: string[]; changed: string[] }>;
 }
 
 /** Every file a group touches. */

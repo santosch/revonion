@@ -4,19 +4,25 @@ import type { PrRef } from "@revonion/schema";
 // Viewed files live on GitHub, per user: the checkbox on each file of a PR. revonion reads and
 // writes the same state, so progress is the same wherever it's looked at (GitHub, revonion,
 // tools that read it from GitHub). A file that changed after it was viewed counts as not viewed.
+// When the PR has newer commits than the review, only files whose content is still the same as at
+// the reviewed commit are ticked.
 
 export interface ViewedFiles {
   /** The PR's files the signed-in user has marked viewed (and that haven't changed since). */
   viewed(pr: PrRef): Promise<string[]>;
   /**
-   * Marks files viewed, or not viewed. With `headSha` (the commit the review covered), it refuses
-   * when the PR has newer commits: their changes weren't reviewed. Returns the files GitHub refused.
+   * Marks files viewed, or not viewed. With `headSha` (the commit the review covered), files that
+   * changed since are left alone (`changed`): their changes weren't reviewed.
    */
-  setViewed(pr: PrRef, paths: string[], viewed: boolean, headSha?: string): Promise<{ failed: string[] }>;
+  setViewed(pr: PrRef, paths: string[], viewed: boolean, headSha?: string): Promise<ViewedResult>;
 }
 
-/** The PR moved on since the review: marking files viewed would claim changes nobody saw. */
-export class HeadMoved extends Error {}
+export interface ViewedResult {
+  /** Files GitHub refused. */
+  failed: string[];
+  /** Files left alone because their content changed after the reviewed commit. */
+  changed: string[];
+}
 
 interface FileNode {
   path: string;
@@ -99,21 +105,40 @@ export function githubViewedFiles(token: string, request: typeof graphql = graph
     return result.repository.pullRequest;
   }
 
+  /** The paths whose content at `to` differs from `from`, by blob id (missing at both is the same). */
+  async function changedBetween(pr: PrRef, from: string, to: string, paths: string[]): Promise<string[]> {
+    const changed: string[] = [];
+    for (let i = 0; i < paths.length; i += BATCH) {
+      const batch = paths.slice(i, i + BATCH);
+      const variables: Record<string, string> = {};
+      const fields = batch.flatMap((path, j) => {
+        variables[`a${j}`] = `${from}:${path}`;
+        variables[`b${j}`] = `${to}:${path}`;
+        return [`a${j}: object(expression: $a${j}) { oid }`, `b${j}: object(expression: $b${j}) { oid }`];
+      });
+      const params = ["$owner: String!", "$repo: String!", ...Object.keys(variables).map((v) => `$${v}: String!`)];
+      const result = await gql<{ repository: Record<string, { oid: string } | null> }>(
+        `query(${params.join(", ")}) {\n  repository(owner: $owner, name: $repo) {\n    ${fields.join("\n    ")}\n  }\n}`,
+        { owner: pr.owner, repo: pr.repo, ...variables }
+      ).catch(notFound(pr));
+      const oid = (alias: string) => result.repository[alias]?.oid ?? null;
+      changed.push(...batch.filter((_, j) => oid(`a${j}`) !== oid(`b${j}`)));
+    }
+    return changed;
+  }
+
   return {
     async viewed(pr) {
       return (await files(pr)).filter((f) => f.viewerViewedState === "VIEWED").map((f) => f.path);
     },
     async setViewed(pr, paths, viewed, headSha) {
-      if (paths.length === 0) return { failed: [] };
+      if (paths.length === 0) return { failed: [], changed: [] };
       const { id, headRefOid } = await head(pr);
-      if (headSha && headRefOid !== headSha) {
-        throw new HeadMoved(
-          `${key(pr)} has newer commits than this review (${headRefOid.slice(0, 7)}, reviewed ${headSha.slice(0, 7)}); generate the next round to review them.`
-        );
-      }
+      const changed = headSha && headRefOid !== headSha ? await changedBetween(pr, headSha, headRefOid, paths) : [];
+      const unchanged = paths.filter((path) => !changed.includes(path));
       const failed: string[] = [];
-      for (let i = 0; i < paths.length; i += BATCH) {
-        const batch = paths.slice(i, i + BATCH);
+      for (let i = 0; i < unchanged.length; i += BATCH) {
+        const batch = unchanged.slice(i, i + BATCH);
         const { query, variables } = viewedMutation(batch, viewed);
         try {
           await gql(query, { ...variables, id });
@@ -125,7 +150,7 @@ export function githubViewedFiles(token: string, request: typeof graphql = graph
           failed.push(...(named.length > 0 ? named : batch));
         }
       }
-      return { failed };
+      return { failed, changed };
     },
   };
 }

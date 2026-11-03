@@ -103,13 +103,14 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
       .catch((error: unknown) => console.error("revonion: couldn't save the answers", error));
   }, [store, answers]);
 
-  // Viewed files on GitHub: read when the review opens, when it's looked at again, and every minute.
   // Viewed files on GitHub: read when the review opens, when it's looked at again and every minute
   // while it's visible. Files whose groups are all done here are ticked there (reconciled after
   // every change, so nothing is missed: answers that arrive late, a sync that failed before).
   const [viewedOnGitHub, setViewedOnGitHub] = useState<ReadonlySet<string> | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [markError, setMarkError] = useState<string | null>(null);
+  // Files that changed after the reviewed commit: never ticked, since nobody reviewed those changes.
+  const [changedSince, setChangedSince] = useState<ReadonlySet<string>>(() => new Set());
   const reads = useRef(0); // only the latest read counts
   const marking = useRef(new Set<string>()); // files being ticked right now
 
@@ -149,15 +150,18 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
   useEffect(() => {
     // Only once both sides are known: the saved answers and GitHub's state.
     if (!viewedSync || !viewedOnGitHub || load.current === "pending") return;
-    const paths = toMarkViewed(model, answers, viewedOnGitHub).filter((p) => !marking.current.has(p));
+    const paths = toMarkViewed(model, answers, viewedOnGitHub).filter(
+      (p) => !marking.current.has(p) && !changedSince.has(p)
+    );
     if (paths.length === 0) return;
     for (const p of paths) marking.current.add(p);
     viewedSync
       .mark(paths)
       .then(
-        ({ failed }) => {
-          const ticked = paths.filter((p) => !failed.includes(p));
+        ({ failed, changed: moved }) => {
+          const ticked = paths.filter((p) => !failed.includes(p) && !moved.includes(p));
           setViewedOnGitHub((current) => new Set([...(current ?? []), ...ticked]));
+          if (moved.length > 0) setChangedSince((current) => new Set([...current, ...moved]));
           setMarkError(failed.length > 0 ? `GitHub didn't take ${failed.join(", ")}` : null);
         },
         (error: unknown) => setMarkError((error as Error).message)
@@ -165,13 +169,13 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
       .finally(() => {
         for (const p of paths) marking.current.delete(p);
       });
-  }, [viewedSync, viewedOnGitHub, answers, model]);
+  }, [viewedSync, viewedOnGitHub, changedSince, answers, model]);
 
   const sync: SyncStatus = !viewedSync
     ? { state: "off" }
     : markError || readError
-      ? { state: "failed", error: (markError ?? readError)! }
-      : { state: "ok" };
+      ? { state: "failed", error: (markError ?? readError)!, changedSince: [...changedSince] }
+      : { state: "ok", changedSince: [...changedSince] };
 
   const step = path[Math.min(position.index, path.length - 1)]!;
 
