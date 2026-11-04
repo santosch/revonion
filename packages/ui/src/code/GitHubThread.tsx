@@ -154,13 +154,23 @@ function Comments({
   comments: GitHubComment[];
   github: GitHubStatus;
 }) {
-  return comments.map((comment) => (
-    <CommentView
-      key={comment.id}
-      comment={comment}
-      onDelete={comment.mine && comment.pending ? () => void github.deleteReply(thread.id, comment.id) : undefined}
-    />
-  ));
+  const [error, setError] = useState<string | null>(null);
+  const remove = (comment: GitHubComment) => {
+    setError(null);
+    github.deleteReply(thread.id, comment.id).catch((reason: unknown) => setError((reason as Error).message));
+  };
+  return (
+    <>
+      {comments.map((comment) => (
+        <CommentView
+          key={comment.id}
+          comment={comment}
+          onDelete={comment.mine && comment.pending ? () => remove(comment) : undefined}
+        />
+      ))}
+      {error && <p className="or:text-xs or:text-needs-text">Couldn't delete the reply: {error}</p>}
+    </>
+  );
 }
 
 /** A conversation on GitHub at its lines; a resolved one folds into one line until it's opened. */

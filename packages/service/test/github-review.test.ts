@@ -48,7 +48,17 @@ function fakeGitHub(fake: Fake) {
   const call = async (query: string, variables: Record<string, unknown> = {}) => {
     sent.push({ query, variables });
     if (query.includes("headRefOid"))
-      return { repository: { pullRequest: { id: "PR_1", headRefOid: fake.head ?? REVIEWED } } };
+      return {
+        repository: {
+          pullRequest: {
+            id: "PR_1",
+            headRefOid: fake.head ?? REVIEWED,
+            reviews: {
+              nodes: fake.pending && reviews === 0 ? [fake.pending] : reviews > 0 ? [{ id: `R${reviews}` }] : [],
+            },
+          },
+        },
+      };
     if (query.includes("object(expression")) {
       const blob = (expression: string) => {
         const [commit, path] = expression.split(":");
@@ -203,7 +213,7 @@ describe("the PR's conversations", () => {
   });
 
   it("are placed in the reviewed code where their lines are the same there", async () => {
-    const { client } = fakeGitHub({
+    const { client, sent } = fakeGitHub({
       pending: { id: "R1", body: "" },
       changed: ["src/changed.ts"],
       threads: [
@@ -214,7 +224,11 @@ describe("the PR's conversations", () => {
         node("on-file", { subjectType: "FILE", originalLine: null }),
       ],
     });
-    const review = await githubReviews("t", client).load(pr, REVIEWED);
+    const reviews = githubReviews("t", client);
+    const review = await reviews.load(pr, REVIEWED);
+    // Files at two commits are compared once: commits don't change.
+    await reviews.load(pr, REVIEWED);
+    expect(sent.filter((s) => s.query.includes("object(expression"))).toHaveLength(1);
     expect(review.pending).toEqual({ id: "R1", body: "" });
     expect(review.threads.map((t) => [t.id, t.at])).toEqual([
       ["here", { side: "new", startLine: 7, endLine: 7 }],
@@ -258,7 +272,6 @@ describe("the GitHub review on the local server", () => {
       };
     },
     resolve: async (...args) => void calls.push(["resolve", ...args]),
-    setBody: async (...args) => void calls.push(["body", ...args]),
     submit: async (...args) => {
       calls.push(["submit", ...args]);
       return { url: "https://github.com/review" };

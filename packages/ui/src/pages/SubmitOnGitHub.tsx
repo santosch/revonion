@@ -1,6 +1,6 @@
 import type { ReviewEvent } from "@revonion/schema";
 import { Check, ExternalLink, Send } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
 import { otherThreads, reviewText } from "../model/github-sync";
 import { Avatar } from "../primitives/Avatar";
@@ -27,15 +27,16 @@ const VERDICT: Record<ReviewEvent, string> = {
 
 export function SubmitOnGitHub() {
   const { model, answers, github, setSummary } = useReview();
-  const [event, setEvent] = useState<ReviewEvent>("COMMENT");
+  const [picked, setPicked] = useState<ReviewEvent>("COMMENT");
   const [state, setState] = useState<{ submitting: boolean; error?: string }>({ submitting: false });
   const { review } = github;
   const own = review !== null && review.viewer.login === model.bundle.pr.author;
+  // On one's own PR there's only commenting, whatever was picked before that was known.
+  const event = own ? "COMMENT" : picked;
   const pending = review?.threads.flatMap((t) => t.comments).filter((c) => c.mine && c.pending).length ?? 0;
-  const text = reviewText(model, answers);
+  const text = useMemo(() => reviewText(model, answers), [model, answers]);
   // What the text says besides the reviewer's own words: the stop, comments without a place.
-  const { summary: _, ...withoutSummary } = answers;
-  const more = reviewText(model, withoutSummary) !== "";
+  const more = text !== (answers.summary?.trim() ?? "");
   const last = answers.github.submitted.at(-1);
   // Conversations that don't show at lines of the reviewed code: on a file, or on code that changed.
   const elsewhere = otherThreads(answers, review).filter((t) => !t.resolved && (t.at === null || t.at === "file"));
@@ -93,7 +94,7 @@ export function SubmitOnGitHub() {
                 role="radio"
                 aria-checked={selected}
                 disabled={disabled}
-                onClick={() => setEvent(option.value)}
+                onClick={() => setPicked(option.value)}
                 className={cx(
                   "or:flex or:w-full or:items-start or:gap-3 or:rounded-lg or:border or:px-3.5 or:py-2.5 or:text-left or:transition-colors or:disabled:opacity-45",
                   selected

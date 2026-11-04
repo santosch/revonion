@@ -140,10 +140,11 @@ describe("keeping GitHub in step with the review", () => {
     expect(nextStep(buildModel(reworded), asked)).toBeNull();
   });
 
-  it("sends a comment that moved again, in place of the old one", () => {
+  it("changes a comment on GitHub where it is, never deleting it with its conversation", () => {
     const sent = syncAll(model, putLineComment(emptyAnswers(bundle), lineComment())).answers;
-    const moved = putLineComment(sent, lineComment({ startLine: 21 }));
-    expect(nextStep(model, moved)).toMatchObject({ kind: "send", replaces: { commentId: "C-1" } });
+    const moved = syncAll(model, putLineComment(sent, lineComment({ startLine: 21 })));
+    expect(moved.steps).toMatchObject([{ kind: "edit", record: { commentId: "C-1" } }]);
+    expect(moved.answers.github.comments[0]!.place).toBe("src/db/schema.ts:new:21-21");
   });
 });
 
@@ -263,5 +264,7 @@ describe("the review's own text", () => {
     expect(submitted.summary).toBeUndefined();
     expect(submitted.github.submitted).toMatchObject([{ event: "COMMENT", body: text }]);
     expect(reviewText(model, submitted)).toBe("");
+    // New words go out, even when an earlier review said them too.
+    expect(reviewText(model, { ...submitted, summary: "Thanks" })).toBe("Thanks");
   });
 });

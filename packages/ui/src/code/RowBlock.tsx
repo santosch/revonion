@@ -32,11 +32,16 @@ function inTurn(show: () => void): () => void {
   };
 }
 
-/** A code view's rows (each with a key), in blocks; `columns` are the view's grid columns. */
+/**
+ * A code view's rows (each with a key), in blocks; `columns` are the view's grid columns. Blocks
+ * are keyed by their place, so a row added above (a comment, a conversation) doesn't remount the
+ * blocks below it and lose what they show, such as a reply being written.
+ */
 export function RowBlocks({ rows, columns }: { rows: ReactElement[]; columns: string }) {
   return Array.from({ length: Math.ceil(rows.length / BLOCK_ROWS) }, (_, index) => {
     const block = rows.slice(index * BLOCK_ROWS, (index + 1) * BLOCK_ROWS);
-    return <RowBlock key={block[0]!.key} rows={block} index={index} columns={columns} />;
+    // oxlint-disable-next-line react-x/no-array-index-key -- a block is its place in the view
+    return <RowBlock key={index} rows={block} index={index} columns={columns} />;
   });
 }
 

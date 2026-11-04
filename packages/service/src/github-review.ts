@@ -29,8 +29,6 @@ export interface GitHubReviews {
   /** Answers in a conversation, as part of the pending review. */
   reply(pr: PrRef, headSha: string, threadId: string, body: string): Promise<GitHubComment>;
   resolve(threadId: string, resolved: boolean): Promise<void>;
-  /** Sets the pending review's own text. */
-  setBody(pr: PrRef, headSha: string, body: string): Promise<void>;
   /** Submits the pending review (or a review without comments when there is none). */
   submit(pr: PrRef, headSha: string, event: ReviewEvent, body: string): Promise<{ url: string }>;
 }
@@ -83,6 +81,13 @@ const commentOf = (node: CommentNode): GitHubComment => ({
   mine: node.viewerDidAuthor,
 });
 
+/** The PR's node id and head commit now, and the signed-in user's pending review on it. */
+interface PullRequestNow {
+  id: string;
+  headRefOid: string;
+  pending: string | null;
+}
+
 /** GitHub refused what was asked (as opposed to failing to answer). */
 const refused = (error: unknown) => error instanceof GraphqlResponseError;
 
@@ -90,38 +95,42 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
   const github = githubGraphql(token, client);
 
   // One pending review per person and PR: comments that arrive together mustn't both start one.
-  const starting = new Map<string, Promise<string>>();
+  const starting = new Map<string, Promise<PullRequestNow & { pending: string }>>();
 
-  async function pendingReview(pr: PrRef): Promise<{ id: string; body: string } | null> {
+  /** The PR's id and head commit, and the signed-in user's pending review on it, in one request. */
+  async function now(pr: PrRef): Promise<PullRequestNow> {
     const result = await github.query<{
-      repository: { pullRequest: { reviews: { nodes: { id: string; body: string }[] } } | null };
+      repository: {
+        pullRequest: { id: string; headRefOid: string; reviews: { nodes: { id: string }[] } } | null;
+      };
     }>(
       pr,
       `query($owner: String!, $repo: String!, $number: Int!) {
         repository(owner: $owner, name: $repo) {
-          pullRequest(number: $number) { reviews(states: PENDING, first: 1) { nodes { id body } } }
+          pullRequest(number: $number) { id headRefOid reviews(states: PENDING, first: 1) { nodes { id } } }
         }
       }`
     );
-    return result.repository.pullRequest?.reviews.nodes[0] ?? null;
+    const found = result.repository.pullRequest;
+    if (!found) throw new Error(`${prName(pr)} isn't on GitHub (or this token can't see it).`);
+    return { id: found.id, headRefOid: found.headRefOid, pending: found.reviews.nodes[0]?.id ?? null };
   }
 
-  /** The id of the pending review, started at `headSha` when there is none. */
-  function ensurePending(pr: PrRef, headSha: string): Promise<string> {
+  /** The PR now, with the id of the pending review, started at `headSha` when there is none. */
+  function withPending(pr: PrRef, headSha: string): Promise<PullRequestNow & { pending: string }> {
     const key = prName(pr);
     const running = starting.get(key);
     if (running) return running;
     const start = (async () => {
-      const existing = await pendingReview(pr);
-      if (existing) return existing.id;
-      const { id } = await github.pullRequest(pr);
+      const current = await now(pr);
+      if (current.pending) return { ...current, pending: current.pending };
       const result = await github.request<{ addPullRequestReview: { pullRequestReview: { id: string } } }>(
         `mutation($pr: ID!, $commit: GitObjectID!) {
           addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit }) { pullRequestReview { id } }
         }`,
-        { pr: id, commit: headSha }
+        { pr: current.id, commit: headSha }
       );
-      return result.addPullRequestReview.pullRequestReview.id;
+      return { ...current, pending: result.addPullRequestReview.pullRequestReview.id };
     })().finally(() => starting.delete(key));
     starting.set(key, start);
     return start;
@@ -161,8 +170,7 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
   }
 
   /** Whether lines of the reviewed commit are the same lines at the PR's newest commit. */
-  async function linesHold(pr: PrRef, headSha: string, draft: CommentDraft): Promise<boolean> {
-    const { headRefOid } = await github.pullRequest(pr);
+  async function linesHold(pr: PrRef, headSha: string, headRefOid: string, draft: CommentDraft): Promise<boolean> {
     if (headRefOid === headSha) return true;
     // The old side is the code the PR started from, which moves when the base branch is merged in.
     if (draft.side === "old") return false;
@@ -247,8 +255,8 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
     },
 
     async comment(pr, headSha, draft) {
-      const review = await ensurePending(pr, headSha);
-      if (draft.inDiff && (await linesHold(pr, headSha, draft))) {
+      const { pending: review, headRefOid } = await withPending(pr, headSha);
+      if (draft.inDiff && (await linesHold(pr, headSha, headRefOid, draft))) {
         try {
           return { placement: "line", ...(await addThread(review, draft, true)) };
         } catch (error) {
@@ -281,7 +289,7 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
     },
 
     async reply(pr, headSha, threadId, body) {
-      const review = await ensurePending(pr, headSha);
+      const { pending: review } = await withPending(pr, headSha);
       const result = await github.request<{ addPullRequestReviewThreadReply: { comment: CommentNode } }>(
         `mutation($thread: ID!, $review: ID!, $body: String!) {
           addPullRequestReviewThreadReply(
@@ -300,18 +308,8 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
       });
     },
 
-    async setBody(pr, headSha, body) {
-      const review = await ensurePending(pr, headSha);
-      await github.request(
-        `mutation($id: ID!, $body: String!) {
-          updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId }
-        }`,
-        { id: review, body }
-      );
-    },
-
     async submit(pr, headSha, event, body) {
-      const pending = await pendingReview(pr);
+      const { id, pending } = await now(pr);
       if (pending) {
         const result = await github.request<{ submitPullRequestReview: { pullRequestReview: { url: string } } }>(
           `mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) {
@@ -319,11 +317,10 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
               pullRequestReview { url }
             }
           }`,
-          { id: pending.id, event, body }
+          { id: pending, event, body }
         );
         return result.submitPullRequestReview.pullRequestReview;
       }
-      const { id } = await github.pullRequest(pr);
       const result = await github.request<{ addPullRequestReview: { pullRequestReview: { url: string } } }>(
         `mutation($pr: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) {
           addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit, event: $event, body: $body }) {

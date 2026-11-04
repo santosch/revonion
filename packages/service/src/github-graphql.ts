@@ -27,6 +27,8 @@ export interface GitHubGraphql {
 
 export function githubGraphql(token: string, client: typeof graphql = graphql): GitHubGraphql {
   const gql = client.defaults({ headers: { authorization: `token ${token}` } });
+  /** Whether a file differs between two commits, by repository, commits and path. */
+  const known = new Map<string, boolean>();
 
   const query = async <T>(pr: PrRef, text: string, variables: Record<string, unknown> = {}) => {
     try {
@@ -54,9 +56,12 @@ export function githubGraphql(token: string, client: typeof graphql = graphql): 
     },
 
     async blobsDiffer(pr, files) {
-      const differ: boolean[] = [];
-      for (let i = 0; i < files.length; i += BATCH) {
-        const batch = files.slice(i, i + BATCH);
+      // Commits never change: what's known about a file at two commits stays true.
+      const key = (f: { from: string; to: string; path: string }) =>
+        `${pr.owner}/${pr.repo}\u0000${f.from}\u0000${f.to}\u0000${f.path}`;
+      const unknown = files.filter((f) => !known.has(key(f)));
+      for (let i = 0; i < unknown.length; i += BATCH) {
+        const batch = unknown.slice(i, i + BATCH);
         const variables: Record<string, string> = {};
         const fields = batch.flatMap(({ from, to, path }, j) => {
           variables[`a${j}`] = `${from}:${path}`;
@@ -70,9 +75,9 @@ export function githubGraphql(token: string, client: typeof graphql = graphql): 
           variables
         );
         const oid = (alias: string) => result.repository[alias]?.oid ?? null;
-        differ.push(...batch.map((_, j) => oid(`a${j}`) !== oid(`b${j}`)));
+        batch.forEach((f, j) => known.set(key(f), oid(`a${j}`) !== oid(`b${j}`)));
       }
-      return differ;
+      return files.map((f) => known.get(key(f))!);
     },
   };
 }

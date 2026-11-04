@@ -1,5 +1,5 @@
 import type { GitHubComment, GitHubReview, GitHubThread, ReviewAnswers, ReviewEvent } from "@revonion/schema";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   adoptRemote,
   applyLocal,
@@ -76,6 +76,9 @@ export function useGitHubReview({
     sync.load().then(
       (loaded) => {
         if (read !== reads.current || since !== writes.current) return;
+        // What changed on GitHub joins the review: only from a fresh read, never from the copy
+        // the review changes itself (a reply, a resolve), which lacks comments sent since.
+        update((current) => adoptRemote(model, current, loaded));
         setReview(loaded);
         setError(null);
       },
@@ -85,12 +88,6 @@ export function useGitHubReview({
     );
   };
   useWhileVisible(load, Boolean(sync));
-
-  // What changed on GitHub joins the review.
-  useEffect(() => {
-    // Only a new read from GitHub (or the answers arriving) is taken in, not every change here.
-    if (review && ready) update((current) => adoptRemote(model, current, review));
-  }, [review, ready, model]);
 
   /** Runs a write to GitHub; reads that started before it are dropped. */
   const write = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -102,7 +99,10 @@ export function useGitHubReview({
     }
   };
 
-  const step = sync && review && ready ? nextStep(model, answers) : null;
+  const step = useMemo(
+    () => (sync && review && ready ? nextStep(model, answers) : null),
+    [sync, review, ready, model, answers]
+  );
   const blocked = step && failed?.step === describe(step) && failed.answers === answers;
 
   useEffect(() => {
@@ -128,7 +128,6 @@ export function useGitHubReview({
       };
       write(async () => {
         if (step.kind === "send") {
-          if (step.replaces) await sync.deleteComment(step.replaces.commentId!);
           const posted = await sync.comment(step.item.draft!);
           done((current) => recordSent(current, step.item, posted));
         } else if (step.kind === "edit") {

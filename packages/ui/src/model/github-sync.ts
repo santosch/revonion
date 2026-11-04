@@ -87,8 +87,8 @@ export const isLive = (record: SentComment) => Boolean(record.commentId) && !rec
 
 /** The one thing to do next to bring GitHub in line with the review. */
 export type SyncStep =
-  /** Send it (after deleting the comment it replaces, which sits elsewhere). */
-  | { kind: "send"; item: Outgoing; replaces?: SentComment }
+  | { kind: "send"; item: Outgoing }
+  /** A comment on GitHub is changed where it is, never replaced: its conversation stays. */
   | { kind: "edit"; item: Outgoing; record: SentComment }
   | { kind: "delete"; record: SentComment }
   /** Nothing on GitHub to change: the review's record of it changes. */
@@ -107,8 +107,7 @@ export function nextStep(model: ReviewModel, answers: ReviewAnswers): SyncStep |
     if (record?.sent === item.said && record.place === item.place) continue;
     const live = record && isLive(record);
     if (!item.draft) return live ? { kind: "delete", record } : { kind: "into-text", item };
-    if (live && record.place === item.place && record.placement !== "body") return { kind: "edit", item, record };
-    return { kind: "send", item, ...(live ? { replaces: record } : {}) };
+    return live ? { kind: "edit", item, record } : { kind: "send", item };
   }
   const gone = records.find((r) => !items.some((item) => item.key === r.key));
   if (gone) return isLive(gone) ? { kind: "delete", record: gone } : { kind: "forget", record: gone };
@@ -143,7 +142,7 @@ export const editedBody = (item: Outgoing, record: SentComment) =>
   record.placement === "line" ? item.draft!.body : item.draft!.fileBody;
 
 export function recordEdited(answers: ReviewAnswers, item: Outgoing, record: SentComment): ReviewAnswers {
-  const edited = { ...record, sent: item.said, body: editedBody(item, record) };
+  const edited = { ...record, place: item.place, sent: item.said, body: editedBody(item, record) };
   return withRecords(
     answers,
     answers.github.comments.map((r) => (r.key === record.key ? edited : r))
@@ -277,6 +276,8 @@ export function adoptRemote(model: ReviewModel, answers: ReviewAnswers, remote: 
   );
 }
 
+const PART_BREAK = "\n\n---\n\n";
+
 /**
  * The review's own text: the reviewer's words on the PR as a whole, the stop, and the comments
  * GitHub had no place for in the PR's files. A part goes out once: not again after a submitted
@@ -285,15 +286,16 @@ export function adoptRemote(model: ReviewModel, answers: ReviewAnswers, remote: 
 export function reviewText(model: ReviewModel, answers: ReviewAnswers): string {
   const draft = buildReviewDraft(model, answers);
   const inText = new Set(answers.github.comments.filter((r) => r.placement === "body").map((r) => r.key));
+  const sent = new Set(answers.github.submitted.flatMap((s) => s.body.split(PART_BREAK)));
   const parts = [
-    answers.summary?.trim() ?? "",
     draft.stopped ? stoppedText(draft.stopped) : "",
     ...outgoing(model, answers)
       .filter((item) => inText.has(item.key))
       .map((item) => item.text),
-  ];
-  const submitted = answers.github.submitted.map((s) => s.body);
-  return parts.filter((part) => part && !submitted.some((body) => body.includes(part))).join("\n\n---\n\n");
+  ].filter((part) => part && !sent.has(part));
+  // The reviewer's words are cleared once submitted, so whatever is there now is new.
+  const summary = answers.summary?.trim();
+  return [...(summary ? [summary] : []), ...parts].join(PART_BREAK);
 }
 
 /** After submitting: the review as submitted, and the reviewer's words on the PR as a whole cleared. */
