@@ -1,7 +1,10 @@
 import type { Question } from "@revonion/schema";
 import { History } from "lucide-react";
+import { GitHubReplies, OnGitHub } from "../code/GitHubThread";
 import { SnippetBlock } from "../code/SnippetBlock";
 import { findAnswer } from "../model/answers";
+import { threadOf } from "../model/github-sync";
+import { needsComment } from "../model/output";
 import { Kbd } from "../primitives/Kbd";
 import { Markdown } from "../primitives/Markdown";
 import { PageHeader } from "../primitives/Typography";
@@ -45,6 +48,29 @@ function Background({ question }: { question: Question }) {
     default:
       return null;
   }
+}
+
+/** Where the decision's comment is on GitHub, and the replies to it there. */
+function DecisionOnGitHub({ question }: { question: Question }) {
+  const { answers, github } = useReview();
+  if (!github.available || !needsComment(question, findAnswer(answers, question.id))) return null;
+  const key = `decision:${question.id}`;
+  const record = answers.github.comments.find((r) => r.key === key);
+  const thread = threadOf(answers, github.review, key);
+  return (
+    <div className="or:space-y-3">
+      <p className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
+        Your answer goes to the author as a comment.
+        <OnGitHub
+          url={record?.deleted ? undefined : record?.url}
+          pending={thread?.comments[0]?.pending ?? true}
+          placement={record?.placement}
+          sending={github.sending}
+        />
+      </p>
+      {thread && thread.comments.length > 1 && <GitHubReplies thread={thread} github={github} />}
+    </div>
+  );
 }
 
 /**
@@ -97,6 +123,7 @@ export function Decision({ question }: { question: Question }) {
             className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
           />
         </label>
+        <DecisionOnGitHub question={question} />
       </div>
     </article>
   );

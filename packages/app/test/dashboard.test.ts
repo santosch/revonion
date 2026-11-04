@@ -10,7 +10,7 @@ import {
   waiting,
   type DashboardRow,
 } from "../src/dashboard";
-import { ago } from "../src/time";
+import { ago } from "@revonion/ui";
 import { parsePrLink } from "../src/local-server";
 
 const listing = (number: number, headSha = "abc1234", patch: Partial<PrListing> = {}): PrListing => ({

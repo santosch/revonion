@@ -1,9 +1,12 @@
-import { Check, ChevronRight, Copy, Download, ExternalLink, OctagonX } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink, OctagonX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { findAnswer, isAnswered, layerStatus, progress } from "../model/answers";
-import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../model/output";
+import { threadOf } from "../model/github-sync";
+import { buildReviewDraft, draftToMarkdown, type ReviewComment } from "../model/output";
 import { LAYERS } from "../model/review-model";
+import { OnGitHub } from "../code/GitHubThread";
 import { CommentBody } from "../code/LineComments";
+import { SubmitOnGitHub } from "./SubmitOnGitHub";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
@@ -12,15 +15,6 @@ import { TriageDot } from "../review/tags";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
 import { RowButton, RowList } from "../primitives/RowList";
-
-function download(filename: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 function Stat({ label, value, total }: { label: string; value: number; total: number }) {
   return (
@@ -36,21 +30,12 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 
 /** The end of the review: what goes to the author, what's still open, and how to send it. */
 export function SummaryPage() {
-  const { model, answers, goToQuestion, goToGroup, seen } = useReview();
-  const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
-  const [preview, setPreview] = useState(false);
+  const { model, answers, goToQuestion, goToGroup, seen, github } = useReview();
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   const draft = buildReviewDraft(model, answers);
   const markdown = draftToMarkdown(model, draft);
-  const { pr, round } = model.bundle;
   const open = model.bundle.questions.filter((q) => !isAnswered(findAnswer(answers, q.id)));
   const unseen = model.groups.filter((g) => !seen(g.id));
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
   return (
     <Page>
@@ -101,6 +86,7 @@ export function SummaryPage() {
                   ) : (
                     <span className="or:font-medium">Comment on the code</span>
                   )}
+                  {github.available && <CommentOnGitHub comment={comment} />}
                   {comment.quote && (
                     <a
                       href={comment.quote.url}
@@ -147,76 +133,81 @@ export function SummaryPage() {
         </section>
       )}
 
-      <section className="or:space-y-4">
-        <SectionTitle>Send it</SectionTitle>
-        <div className="or:flex or:flex-wrap or:gap-2">
-          <Button
-            variant="primary"
-            onClick={() => {
-              // Without clipboard access (e.g. a page opened from disk), say so: the preview below can be copied by hand.
-              const copy = navigator.clipboard?.writeText(markdown) ?? Promise.reject(new Error("no clipboard"));
-              copy.then(
-                () => setCopied("copied"),
-                () => {
-                  setCopied("failed");
-                  setPreview(true);
-                }
-              );
-            }}
-            icon={
-              copied === "copied" ? (
-                <Check className="or:size-4" aria-hidden />
-              ) : (
-                <Copy className="or:size-4" aria-hidden />
-              )
-            }
-          >
-            {copied === "copied"
-              ? "Copied"
-              : copied === "failed"
-                ? "Couldn't copy, see the preview"
-                : "Copy as one comment"}
-          </Button>
-          <Button
-            onClick={() =>
-              download(
-                `review-${pr.repo}-${pr.number}-round-${round.number}.json`,
-                JSON.stringify(draftToGitHubReview(model, draft), null, 2)
-              )
-            }
-            icon={<Download className="or:size-4" aria-hidden />}
-          >
-            GitHub review with inline comments
-          </Button>
-          <Button
-            variant="quiet"
-            onClick={() =>
-              download(`answers-${pr.repo}-${pr.number}-round-${round.number}.json`, JSON.stringify(answers, null, 2))
-            }
-          >
-            answers.json
-          </Button>
-        </div>
-        <p className="or:text-[13px] or:text-muted">
-          The GitHub review file has each comment on its lines, in the shape GitHub's API expects.
-        </p>
-        <button
-          type="button"
-          onClick={() => setPreview((p) => !p)}
-          aria-expanded={preview}
-          className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:transition-colors or:hover:text-fg"
-        >
-          <ChevronRight className={cx("or:size-4 or:transition-transform", preview && "or:rotate-90")} aria-hidden />
-          Preview the comment
-        </button>
-        {preview && (
-          <pre className="or:max-h-[60vh] or:overflow-auto or:rounded-lg or:bg-sunken or:p-4 or:font-mono or:text-[12px] or:whitespace-pre-wrap">
-            {markdown}
-          </pre>
-        )}
-      </section>
+      {github.available ? <SubmitOnGitHub /> : <CopyAsComment markdown={markdown} />}
       <GeneratedBy />
     </Page>
+  );
+}
+
+/** Where one of the review's comments is on GitHub. */
+function CommentOnGitHub({ comment }: { comment: ReviewComment }) {
+  const { answers, github } = useReview();
+  const key = comment.questionId ? `decision:${comment.questionId}` : `line:${comment.id}`;
+  const record = answers.github.comments.find((r) => r.key === key);
+  const thread = threadOf(answers, github.review, key);
+  return (
+    <OnGitHub
+      url={record?.deleted ? undefined : record?.url}
+      pending={thread?.comments[0]?.pending ?? true}
+      placement={record?.placement}
+      sending={github.sending}
+    />
+  );
+}
+
+/** Without GitHub (a review opened from a file): the review as one comment to paste. */
+function CopyAsComment({ markdown }: { markdown: string }) {
+  const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <section className="or:space-y-4">
+      <SectionTitle>Send it</SectionTitle>
+      <p className="or:text-[13px] or:text-muted">
+        This review isn't connected to GitHub. Opened in the Revonion app, it goes there as you write it.
+      </p>
+      <Button
+        variant="primary"
+        onClick={() => {
+          // Without clipboard access (e.g. a page opened from disk), say so: the preview below can be copied by hand.
+          const copy = navigator.clipboard?.writeText(markdown) ?? Promise.reject(new Error("no clipboard"));
+          copy.then(
+            () => setCopied("copied"),
+            () => {
+              setCopied("failed");
+              setPreview(true);
+            }
+          );
+        }}
+        icon={
+          copied === "copied" ? <Check className="or:size-4" aria-hidden /> : <Copy className="or:size-4" aria-hidden />
+        }
+      >
+        {copied === "copied"
+          ? "Copied"
+          : copied === "failed"
+            ? "Couldn't copy, see the preview"
+            : "Copy as one comment"}
+      </Button>
+      <button
+        type="button"
+        onClick={() => setPreview((p) => !p)}
+        aria-expanded={preview}
+        className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:transition-colors or:hover:text-fg"
+      >
+        <ChevronRight className={cx("or:size-4 or:transition-transform", preview && "or:rotate-90")} aria-hidden />
+        Preview the comment
+      </button>
+      {preview && (
+        <pre className="or:max-h-[60vh] or:overflow-auto or:rounded-lg or:bg-sunken or:p-4 or:font-mono or:text-[12px] or:whitespace-pre-wrap">
+          {markdown}
+        </pre>
+      )}
+    </section>
   );
 }
 

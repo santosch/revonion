@@ -2,6 +2,7 @@ import type { ReviewBundle } from "@revonion/schema";
 import { MotionConfig } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import type { AnswerStore } from "./model/stores";
+import type { GitHubReviewSync } from "./model/github-sync";
 import type { ViewedSync } from "./model/viewed";
 import { ReviewLayout } from "./shell/ReviewLayout";
 import { ReviewProvider } from "./state/ReviewProvider";
@@ -17,6 +18,11 @@ export interface RevonionProps {
    * and files viewed on GitHub count their groups as seen.
    */
   viewedSync?: ViewedSync;
+  /**
+   * The PR's review on GitHub, if the host can reach it: comments go into the pending review as
+   * they're written, the PR's conversations show at their lines, and the review is submitted.
+   */
+  githubSync?: GitHubReviewSync;
   /** "system" follows the OS. */
   theme?: "light" | "dark" | "system";
   /**
@@ -37,6 +43,7 @@ export function Revonion({
   bundle,
   answerStore,
   viewedSync,
+  githubSync,
   theme = "system",
   shortcuts = "global",
   actions,
@@ -50,6 +57,7 @@ export function Revonion({
           bundle={bundle}
           answerStore={answerStore}
           viewedSync={viewedSync}
+          githubSync={githubSync}
           shortcuts={shortcuts}
           root={root}
         >

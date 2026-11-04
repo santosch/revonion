@@ -1,5 +1,5 @@
 import type { LayerId, ReviewAnswers, ReviewBundle } from "@revonion/schema";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   answersMatchBundle,
   emptyAnswers,
@@ -23,6 +23,7 @@ import {
   stepKey,
 } from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
+import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
 import { newCommentId } from "../model/line-comments";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
@@ -30,7 +31,9 @@ import { answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model
 import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
 import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus } from "./context";
+import { useGitHubReview } from "./useGitHubReview";
 import { useShortcuts } from "./useShortcuts";
+import { useWhileVisible } from "./useWhileVisible";
 
 const LAYER_ORDER: (LayerId | "summary")[] = ["big-picture", "architecture", "details", "summary"];
 
@@ -39,6 +42,8 @@ export interface ReviewProviderProps {
   answerStore?: AnswerStore | undefined;
   /** Viewed files on GitHub, if the host can reach them. */
   viewedSync?: ViewedSync | undefined;
+  /** The PR's review on GitHub, if the host can reach it. */
+  githubSync?: GitHubReviewSync | undefined;
   /** Shortcuts on the whole page, or only while focus is inside the review. */
   shortcuts: "global" | "within";
   /** The element shortcuts and focus actions are scoped to. */
@@ -46,11 +51,16 @@ export interface ReviewProviderProps {
   children: ReactNode;
 }
 
-/** How often viewed files are read from GitHub while the review is visible (and on returning to it). */
-const VIEWED_REFRESH_MS = 60_000;
-
 /** Holds a review's state (answers, position, preferences) and the actions on it. */
-export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, root, children }: ReviewProviderProps) {
+export function ReviewProvider({
+  bundle,
+  answerStore,
+  viewedSync,
+  githubSync,
+  shortcuts,
+  root,
+  children,
+}: ReviewProviderProps) {
   const model = useMemo(() => buildModel(bundle), [bundle]);
   const path = useMemo(() => buildPath(model), [model]);
   const store = useMemo(() => answerStore ?? memoryAnswerStore(), [answerStore]);
@@ -67,6 +77,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
   // Saved answers load once. Changes made before they arrive are replayed on top of them; nothing
   // is saved until the load settled, and never over answers that failed to load.
   const load = useRef<"pending" | "done" | "failed">("pending");
+  const [answersLoaded, setAnswersLoaded] = useState(false);
   const early = useRef<((answers: ReviewAnswers) => ReviewAnswers)[]>([]);
   const changed = useRef(false);
   const saving = useRef<Promise<void>>(Promise.resolve());
@@ -77,6 +88,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
       (loaded) => {
         if (cancelled) return;
         load.current = "done";
+        setAnswersLoaded(true);
         if (loaded && answersMatchBundle(loaded, bundle)) {
           setAnswers(early.current.reduce((doc, change) => change(doc), loaded));
         } else if (early.current.length > 0) {
@@ -114,7 +126,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
   const reads = useRef(0); // only the latest read counts
   const marking = useRef(new Set<string>()); // files being ticked right now
 
-  const loadViewed = () => {
+  useWhileVisible(() => {
     if (!viewedSync) return;
     const read = ++reads.current;
     viewedSync.load().then(
@@ -127,25 +139,7 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
         if (read === reads.current) setReadError((error as Error).message);
       }
     );
-  };
-  const refreshViewed = useEffectEvent(loadViewed);
-  useEffect(() => {
-    if (!viewedSync) return;
-    refreshViewed();
-    const onReturn = () => {
-      if (document.visibilityState === "visible") refreshViewed();
-    };
-    document.addEventListener("visibilitychange", onReturn);
-    window.addEventListener("focus", onReturn);
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") refreshViewed();
-    }, VIEWED_REFRESH_MS);
-    return () => {
-      document.removeEventListener("visibilitychange", onReturn);
-      window.removeEventListener("focus", onReturn);
-      clearInterval(timer);
-    };
-  }, [viewedSync]);
+  }, Boolean(viewedSync));
 
   useEffect(() => {
     // Only once both sides are known: the saved answers and GitHub's state.
@@ -188,6 +182,8 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
     if (load.current === "pending") early.current.push(change);
     setAnswers(change);
   };
+
+  const github = useGitHubReview({ model, answers, update, ready: answersLoaded, sync: githubSync });
 
   const go = (index: number) => {
     if (index < 0 || index >= path.length) return;
@@ -239,6 +235,13 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
       return group ? seenState(model, answers, viewedOnGitHub ?? new Set(), group) : undefined;
     },
     sync,
+    github,
+    setSummary: (text) =>
+      update((a) => {
+        const next: ReviewAnswers = { ...a, summary: text };
+        if (!text) delete next.summary;
+        return next;
+      }),
     setLayer: (layer, state, note) => update((a) => setLayerStatus(a, layer, state, new Date(), note)),
     respondToWarning: (warningId, response) => update((a) => respondToWarning(a, warningId, response, new Date())),
 
@@ -264,6 +267,12 @@ export function ReviewProvider({ bundle, answerStore, viewedSync, shortcuts, roo
       return id;
     },
     remove: (id) => update((a) => removeLineComment(a, id)),
+    threads: otherThreads(answers, github.review),
+    onGitHub: (id) => ({
+      record: answers.github.comments.find((r) => r.key === `line:${id}`),
+      thread: threadOf(answers, github.review, `line:${id}`),
+    }),
+    github,
   };
 
   /** Carries out a shortcut; false when it doesn't apply here, so the key does what it normally does. */

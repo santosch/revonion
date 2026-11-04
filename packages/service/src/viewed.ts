@@ -1,5 +1,6 @@
-import { graphql, GraphqlResponseError } from "@octokit/graphql";
+import { GraphqlResponseError, type graphql } from "@octokit/graphql";
 import type { PrRef } from "@revonion/schema";
+import { BATCH, githubGraphql, prName } from "./github-graphql.ts";
 
 // Viewed files live on GitHub, per user: the checkbox on each file of a PR. revonion reads and
 // writes the same state, so progress is the same wherever it's looked at (GitHub, revonion,
@@ -53,26 +54,16 @@ export function viewedMutation(paths: string[], viewed: boolean): { query: strin
   return { query: `mutation(${params}) {\n  ${fields.join("\n  ")}\n}`, variables };
 }
 
-/** Files at most this many per mutation request. */
-const BATCH = 50;
-
-export function githubViewedFiles(token: string, request: typeof graphql = graphql): ViewedFiles {
-  const gql = request.defaults({ headers: { authorization: `token ${token}` } });
-  const key = (pr: PrRef) => `${pr.owner}/${pr.repo}#${pr.number}`;
-  // GitHub's own wording for a missing repository or PR is cryptic.
-  const notFound = (pr: PrRef) => (error: unknown) => {
-    if (/Could not resolve to a (Repository|PullRequest)/.test((error as Error).message)) {
-      throw new Error(`${key(pr)} isn't on GitHub (or this token can't see it).`);
-    }
-    throw error;
-  };
+export function githubViewedFiles(token: string, client?: typeof graphql): ViewedFiles {
+  const github = githubGraphql(token, client);
 
   /** Every file of the PR with its viewed state. */
   async function files(pr: PrRef): Promise<FileNode[]> {
     const all: FileNode[] = [];
     let after: string | null = null;
     do {
-      const page: FilesPage = await gql<FilesPage>(
+      const page: FilesPage = await github.query<FilesPage>(
+        pr,
         `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
           repository(owner: $owner, name: $repo) {
             pullRequest(number: $number) {
@@ -83,48 +74,14 @@ export function githubViewedFiles(token: string, request: typeof graphql = graph
             }
           }
         }`,
-        { owner: pr.owner, repo: pr.repo, number: pr.number, after }
-      ).catch(notFound(pr));
+        { after }
+      );
       const found = page.repository.pullRequest;
-      if (!found) throw new Error(`${key(pr)} isn't on GitHub (or this token can't see it).`);
+      if (!found) throw new Error(`${prName(pr)} isn't on GitHub (or this token can't see it).`);
       all.push(...found.files.nodes);
       after = found.files.pageInfo.hasNextPage ? found.files.pageInfo.endCursor : null;
     } while (after);
     return all;
-  }
-
-  /** The PR's id for mutations and its head commit now. */
-  async function head(pr: PrRef): Promise<{ id: string; headRefOid: string }> {
-    const result = await gql<{ repository: { pullRequest: { id: string; headRefOid: string } | null } }>(
-      `query($owner: String!, $repo: String!, $number: Int!) {
-        repository(owner: $owner, name: $repo) { pullRequest(number: $number) { id headRefOid } }
-      }`,
-      { owner: pr.owner, repo: pr.repo, number: pr.number }
-    ).catch(notFound(pr));
-    if (!result.repository.pullRequest) throw new Error(`${key(pr)} isn't on GitHub (or this token can't see it).`);
-    return result.repository.pullRequest;
-  }
-
-  /** The paths whose content at `to` differs from `from`, by blob id (missing at both is the same). */
-  async function changedBetween(pr: PrRef, from: string, to: string, paths: string[]): Promise<string[]> {
-    const changed: string[] = [];
-    for (let i = 0; i < paths.length; i += BATCH) {
-      const batch = paths.slice(i, i + BATCH);
-      const variables: Record<string, string> = {};
-      const fields = batch.flatMap((path, j) => {
-        variables[`a${j}`] = `${from}:${path}`;
-        variables[`b${j}`] = `${to}:${path}`;
-        return [`a${j}: object(expression: $a${j}) { oid }`, `b${j}: object(expression: $b${j}) { oid }`];
-      });
-      const params = ["$owner: String!", "$repo: String!", ...Object.keys(variables).map((v) => `$${v}: String!`)];
-      const result = await gql<{ repository: Record<string, { oid: string } | null> }>(
-        `query(${params.join(", ")}) {\n  repository(owner: $owner, name: $repo) {\n    ${fields.join("\n    ")}\n  }\n}`,
-        { owner: pr.owner, repo: pr.repo, ...variables }
-      ).catch(notFound(pr));
-      const oid = (alias: string) => result.repository[alias]?.oid ?? null;
-      changed.push(...batch.filter((_, j) => oid(`a${j}`) !== oid(`b${j}`)));
-    }
-    return changed;
   }
 
   return {
@@ -133,15 +90,22 @@ export function githubViewedFiles(token: string, request: typeof graphql = graph
     },
     async setViewed(pr, paths, viewed, headSha) {
       if (paths.length === 0) return { failed: [], changed: [] };
-      const { id, headRefOid } = await head(pr);
-      const changed = headSha && headRefOid !== headSha ? await changedBetween(pr, headSha, headRefOid, paths) : [];
-      const unchanged = paths.filter((path) => !changed.includes(path));
+      const { id, headRefOid } = await github.pullRequest(pr);
+      const differ =
+        headSha && headRefOid !== headSha
+          ? await github.blobsDiffer(
+              pr,
+              paths.map((path) => ({ from: headSha, to: headRefOid, path }))
+            )
+          : [];
+      const changed = paths.filter((_, i) => differ[i]);
+      const unchanged = paths.filter((_, i) => !differ[i]);
       const failed: string[] = [];
       for (let i = 0; i < unchanged.length; i += BATCH) {
         const batch = unchanged.slice(i, i + BATCH);
         const { query, variables } = viewedMutation(batch, viewed);
         try {
-          await gql(query, { ...variables, id });
+          await github.request(query, { ...variables, id });
         } catch (error) {
           // GitHub applies what it can; the errors name the files (by alias) it refused.
           if (!(error instanceof GraphqlResponseError)) throw error;

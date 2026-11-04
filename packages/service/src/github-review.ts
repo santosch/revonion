@@ -1,0 +1,338 @@
+import { GraphqlResponseError, type graphql } from "@octokit/graphql";
+import type {
+  CommentDraft,
+  GitHubComment,
+  GitHubReview,
+  GitHubThread,
+  LinesAt,
+  PostedComment,
+  PrRef,
+  ReviewEvent,
+} from "@revonion/schema";
+import { githubGraphql, prName } from "./github-graphql.ts";
+
+// The review on GitHub, as it's written: each comment goes into the reviewer's pending review at
+// once (only they see it until it's submitted), the PR's conversations come back with where they
+// are in the reviewed code, and the review is submitted from here.
+//
+// GitHub puts a new comment on the PR's newest commit. A comment goes on its lines when those are
+// the same there as in the reviewed commit (the same commit, or the file's content unchanged on
+// the new side); otherwise it goes on its file, with the code quoted.
+
+export interface GitHubReviews {
+  /** The PR's conversations, placed in the code of `headSha` (the reviewed commit). */
+  load(pr: PrRef, headSha: string): Promise<GitHubReview>;
+  /** Adds a comment to the pending review (starting one at `headSha` if there is none). */
+  comment(pr: PrRef, headSha: string, draft: CommentDraft): Promise<PostedComment>;
+  editComment(commentId: string, body: string): Promise<void>;
+  deleteComment(commentId: string): Promise<void>;
+  /** Answers in a conversation, as part of the pending review. */
+  reply(pr: PrRef, headSha: string, threadId: string, body: string): Promise<GitHubComment>;
+  resolve(threadId: string, resolved: boolean): Promise<void>;
+  /** Sets the pending review's own text. */
+  setBody(pr: PrRef, headSha: string, body: string): Promise<void>;
+  /** Submits the pending review (or a review without comments when there is none). */
+  submit(pr: PrRef, headSha: string, event: ReviewEvent, body: string): Promise<{ url: string }>;
+}
+
+const COMMENT_FIELDS = "id body createdAt url state viewerDidAuthor author { login avatarUrl }";
+
+interface CommentNode {
+  id: string;
+  body: string;
+  createdAt: string;
+  url: string;
+  state: "PENDING" | "SUBMITTED";
+  viewerDidAuthor: boolean;
+  author: { login: string; avatarUrl: string } | null;
+  originalCommit?: { oid: string } | null;
+}
+
+interface ThreadNode {
+  id: string;
+  path: string;
+  originalLine: number | null;
+  originalStartLine: number | null;
+  diffSide: "LEFT" | "RIGHT";
+  subjectType: "LINE" | "FILE";
+  isOutdated: boolean;
+  isResolved: boolean;
+  viewerCanReply: boolean;
+  viewerCanResolve: boolean;
+  viewerCanUnresolve: boolean;
+  comments: { nodes: CommentNode[] };
+}
+
+interface ReviewPage {
+  viewer: { login: string; avatarUrl: string };
+  repository: {
+    pullRequest: {
+      reviews: { nodes: { id: string; body: string }[] };
+      reviewThreads: { nodes: ThreadNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+    } | null;
+  };
+}
+
+const commentOf = (node: CommentNode): GitHubComment => ({
+  id: node.id,
+  author: node.author ?? { login: "ghost", avatarUrl: "" },
+  body: node.body,
+  createdAt: node.createdAt,
+  url: node.url,
+  pending: node.state === "PENDING",
+  mine: node.viewerDidAuthor,
+});
+
+/** GitHub refused what was asked (as opposed to failing to answer). */
+const refused = (error: unknown) => error instanceof GraphqlResponseError;
+
+export function githubReviews(token: string, client?: typeof graphql): GitHubReviews {
+  const github = githubGraphql(token, client);
+
+  // One pending review per person and PR: comments that arrive together mustn't both start one.
+  const starting = new Map<string, Promise<string>>();
+
+  async function pendingReview(pr: PrRef): Promise<{ id: string; body: string } | null> {
+    const result = await github.query<{
+      repository: { pullRequest: { reviews: { nodes: { id: string; body: string }[] } } | null };
+    }>(
+      pr,
+      `query($owner: String!, $repo: String!, $number: Int!) {
+        repository(owner: $owner, name: $repo) {
+          pullRequest(number: $number) { reviews(states: PENDING, first: 1) { nodes { id body } } }
+        }
+      }`
+    );
+    return result.repository.pullRequest?.reviews.nodes[0] ?? null;
+  }
+
+  /** The id of the pending review, started at `headSha` when there is none. */
+  function ensurePending(pr: PrRef, headSha: string): Promise<string> {
+    const key = prName(pr);
+    const running = starting.get(key);
+    if (running) return running;
+    const start = (async () => {
+      const existing = await pendingReview(pr);
+      if (existing) return existing.id;
+      const { id } = await github.pullRequest(pr);
+      const result = await github.request<{ addPullRequestReview: { pullRequestReview: { id: string } } }>(
+        `mutation($pr: ID!, $commit: GitObjectID!) {
+          addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit }) { pullRequestReview { id } }
+        }`,
+        { pr: id, commit: headSha }
+      );
+      return result.addPullRequestReview.pullRequestReview.id;
+    })().finally(() => starting.delete(key));
+    starting.set(key, start);
+    return start;
+  }
+
+  async function addThread(
+    review: string,
+    draft: CommentDraft,
+    onLines: boolean
+  ): Promise<{ commentId: string; threadId: string; url: string }> {
+    const side = draft.side === "old" ? "LEFT" : "RIGHT";
+    const range = draft.startLine !== draft.endLine;
+    const result = await github.request<{
+      addPullRequestReviewThread: { thread: { id: string; comments: { nodes: { id: string; url: string }[] } } };
+    }>(
+      `mutation($input: AddPullRequestReviewThreadInput!) {
+        addPullRequestReviewThread(input: $input) { thread { id comments(first: 1) { nodes { id url } } } }
+      }`,
+      {
+        input: onLines
+          ? {
+              pullRequestReviewId: review,
+              path: draft.path,
+              body: draft.body,
+              subjectType: "LINE",
+              side,
+              line: draft.endLine,
+              ...(range ? { startLine: draft.startLine, startSide: side } : {}),
+            }
+          : { pullRequestReviewId: review, path: draft.path, body: draft.fileBody, subjectType: "FILE" },
+      }
+    );
+    const { thread } = result.addPullRequestReviewThread;
+    const first = thread.comments.nodes[0];
+    if (!first) throw new Error(`GitHub started a conversation on ${draft.path} without the comment.`);
+    return { commentId: first.id, threadId: thread.id, url: first.url };
+  }
+
+  /** Whether lines of the reviewed commit are the same lines at the PR's newest commit. */
+  async function linesHold(pr: PrRef, headSha: string, draft: CommentDraft): Promise<boolean> {
+    const { headRefOid } = await github.pullRequest(pr);
+    if (headRefOid === headSha) return true;
+    // The old side is the code the PR started from, which moves when the base branch is merged in.
+    if (draft.side === "old") return false;
+    const [differs] = await github.blobsDiffer(pr, [{ from: headSha, to: headRefOid, path: draft.path }]);
+    return !differs;
+  }
+
+  /** Where each thread is in the code of `headSha`. */
+  async function place(pr: PrRef, headSha: string, threads: ThreadNode[]): Promise<(LinesAt | "file" | null)[]> {
+    const lines = (t: ThreadNode): LinesAt | null =>
+      t.originalLine === null
+        ? null
+        : {
+            side: t.diffSide === "LEFT" ? "old" : "new",
+            startLine: t.originalStartLine ?? t.originalLine,
+            endLine: t.originalLine,
+          };
+    const commitOf = (t: ThreadNode) => t.comments.nodes[0]?.originalCommit?.oid;
+    // New-side lines written on another commit hold where the file is the same as at the review.
+    const elsewhere = threads.filter(
+      (t) => t.subjectType === "LINE" && t.diffSide === "RIGHT" && commitOf(t) && commitOf(t) !== headSha
+    );
+    const differ = await github.blobsDiffer(
+      pr,
+      elsewhere.map((t) => ({ from: commitOf(t)!, to: headSha, path: t.path }))
+    );
+    const same = new Set(elsewhere.filter((_, i) => !differ[i]));
+    return threads.map((t) => {
+      if (t.subjectType === "FILE") return "file";
+      return commitOf(t) === headSha || same.has(t) ? lines(t) : null;
+    });
+  }
+
+  return {
+    async load(pr, headSha) {
+      const threads: ThreadNode[] = [];
+      let first: ReviewPage | undefined;
+      let after: string | null = null;
+      do {
+        const page: ReviewPage = await github.query<ReviewPage>(
+          pr,
+          `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+            viewer { login avatarUrl }
+            repository(owner: $owner, name: $repo) {
+              pullRequest(number: $number) {
+                reviews(states: PENDING, first: 1) { nodes { id body } }
+                reviewThreads(first: 50, after: $after) {
+                  nodes {
+                    id path originalLine originalStartLine diffSide subjectType isOutdated isResolved
+                    viewerCanReply viewerCanResolve viewerCanUnresolve
+                    comments(first: 100) { nodes { ${COMMENT_FIELDS} originalCommit { oid } } }
+                  }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+            }
+          }`,
+          { after }
+        );
+        const found = page.repository.pullRequest;
+        if (!found) throw new Error(`${prName(pr)} isn't on GitHub (or this token can't see it).`);
+        first ??= page;
+        threads.push(...found.reviewThreads.nodes);
+        after = found.reviewThreads.pageInfo.hasNextPage ? found.reviewThreads.pageInfo.endCursor : null;
+      } while (after);
+
+      const places = await place(pr, headSha, threads);
+      return {
+        viewer: first.viewer,
+        pending: first.repository.pullRequest!.reviews.nodes[0] ?? null,
+        threads: threads.map((t, i): GitHubThread => ({
+          id: t.id,
+          path: t.path,
+          at: places[i]!,
+          resolved: t.isResolved,
+          outdated: t.isOutdated,
+          canReply: t.viewerCanReply,
+          canResolve: t.isResolved ? t.viewerCanUnresolve : t.viewerCanResolve,
+          comments: t.comments.nodes.map(commentOf),
+        })),
+      };
+    },
+
+    async comment(pr, headSha, draft) {
+      const review = await ensurePending(pr, headSha);
+      if (draft.inDiff && (await linesHold(pr, headSha, draft))) {
+        try {
+          return { placement: "line", ...(await addThread(review, draft, true)) };
+        } catch (error) {
+          // GitHub can't find the lines in its diff: the comment goes on the file instead.
+          if (!refused(error)) throw error;
+        }
+      }
+      try {
+        return { placement: "file", ...(await addThread(review, draft, false)) };
+      } catch (error) {
+        if (!refused(error)) throw error;
+        return { placement: "none" };
+      }
+    },
+
+    async editComment(commentId, body) {
+      await github.request(
+        `mutation($id: ID!, $body: String!) {
+          updatePullRequestReviewComment(input: { pullRequestReviewCommentId: $id, body: $body }) { clientMutationId }
+        }`,
+        { id: commentId, body }
+      );
+    },
+
+    async deleteComment(commentId) {
+      await github.request(
+        `mutation($id: ID!) { deletePullRequestReviewComment(input: { id: $id }) { clientMutationId } }`,
+        { id: commentId }
+      );
+    },
+
+    async reply(pr, headSha, threadId, body) {
+      const review = await ensurePending(pr, headSha);
+      const result = await github.request<{ addPullRequestReviewThreadReply: { comment: CommentNode } }>(
+        `mutation($thread: ID!, $review: ID!, $body: String!) {
+          addPullRequestReviewThreadReply(
+            input: { pullRequestReviewThreadId: $thread, pullRequestReviewId: $review, body: $body }
+          ) { comment { ${COMMENT_FIELDS} } }
+        }`,
+        { thread: threadId, review, body }
+      );
+      return commentOf(result.addPullRequestReviewThreadReply.comment);
+    },
+
+    async resolve(threadId, resolved) {
+      const name = resolved ? "resolveReviewThread" : "unresolveReviewThread";
+      await github.request(`mutation($id: ID!) { ${name}(input: { threadId: $id }) { clientMutationId } }`, {
+        id: threadId,
+      });
+    },
+
+    async setBody(pr, headSha, body) {
+      const review = await ensurePending(pr, headSha);
+      await github.request(
+        `mutation($id: ID!, $body: String!) {
+          updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId }
+        }`,
+        { id: review, body }
+      );
+    },
+
+    async submit(pr, headSha, event, body) {
+      const pending = await pendingReview(pr);
+      if (pending) {
+        const result = await github.request<{ submitPullRequestReview: { pullRequestReview: { url: string } } }>(
+          `mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) {
+            submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) {
+              pullRequestReview { url }
+            }
+          }`,
+          { id: pending.id, event, body }
+        );
+        return result.submitPullRequestReview.pullRequestReview;
+      }
+      const { id } = await github.pullRequest(pr);
+      const result = await github.request<{ addPullRequestReview: { pullRequestReview: { url: string } } }>(
+        `mutation($pr: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) {
+          addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit, event: $event, body: $body }) {
+            pullRequestReview { url }
+          }
+        }`,
+        { pr: id, commit: headSha, event, body }
+      );
+      return result.addPullRequestReview.pullRequestReview;
+    },
+  };
+}

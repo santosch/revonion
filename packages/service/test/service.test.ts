@@ -44,6 +44,7 @@ const answersFor = (bundle: ReviewBundle, patch: Partial<ReviewAnswers> = {}): R
   layers: [],
   lineComments: [],
   warnings: [],
+  github: { comments: [], submitted: [] },
   ...patch,
 });
 

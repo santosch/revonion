@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { emptyAnswers, putLineComment, removeLineComment } from "../src/model/answers";
 import { bodyParts, inDiff, linePlaces, rangeLines, rangeText, suggestionBlock } from "../src/model/line-comments";
-import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../src/model/output";
+import { outgoing } from "../src/model/github-sync";
+import { buildReviewDraft, draftToMarkdown } from "../src/model/output";
 import { buildModel } from "../src/model/review-model";
 
 function demo(): ReviewBundle {
@@ -60,7 +61,7 @@ describe("line comments in the review", () => {
     expect(removeLineComment(edited, "c1").lineComments).toEqual([]);
   });
 
-  it("go inline on diff lines and into the body elsewhere, with their code quoted", () => {
+  it("go on their lines within the diff, and elsewhere with their code quoted", () => {
     const bundle = demo();
     const model = buildModel(bundle);
     let answers = putLineComment(emptyAnswers(bundle), comment({}));
@@ -69,19 +70,18 @@ describe("line comments in the review", () => {
     const draft = buildReviewDraft(model, answers);
     expect(draft.comments.map((c) => c.id)).toEqual(["c2", "c1"]);
 
-    const review = draftToGitHubReview(model, draft);
-    expect(review.comments).toEqual([
-      {
-        path: "src/db/schema.ts",
-        line: 21,
-        side: "RIGHT",
-        start_line: 20,
-        start_side: "RIGHT",
-        body: "Use an enum column.",
-      },
-    ]);
-    expect(review.body).toContain("src/db/schema.ts:1");
-    expect(review.body).toContain("Unrelated import?");
+    const [outside, inside] = outgoing(model, answers).map((item) => item.draft!);
+    expect(inside).toMatchObject({
+      path: "src/db/schema.ts",
+      side: "new",
+      startLine: 20,
+      endLine: 21,
+      inDiff: true,
+      body: "Use an enum column.",
+    });
+    expect(outside).toMatchObject({ inDiff: false, body: "Unrelated import?" });
+    expect(outside!.fileBody).toContain("src/db/schema.ts:1");
+    expect(outside!.fileBody).toContain("Unrelated import?");
 
     expect(draftToMarkdown(model, draft)).toContain("```typescript\nimport { integer");
   });
@@ -116,8 +116,8 @@ describe("where a line stands for comments", () => {
   });
 });
 
-describe("the GitHub review", () => {
-  it("puts old-side comments on the left and keeps ranges across hunks out of the inline comments", () => {
+describe("comments for GitHub", () => {
+  it("put old-side comments on the old side and know ranges across hunks aren't in the diff", () => {
     const bundle = demo();
     const model = buildModel(bundle);
     const schema = model.bundle.files.find((f) => f.path === "src/db/schema.ts")!;
@@ -127,19 +127,11 @@ describe("the GitHub review", () => {
       comment({ id: "left", side: "old", startLine: hunk.oldStart, endLine: hunk.oldStart, body: "Old line." })
     );
     answers = putLineComment(answers, comment({ id: "wide", startLine: 1, endLine: 40, body: "Too wide." }));
-    const review = draftToGitHubReview(model, buildReviewDraft(model, answers));
-    expect(review.comments).toEqual([
-      { path: "src/db/schema.ts", line: hunk.oldStart, side: "LEFT", body: "Old line." },
+    const drafts = outgoing(model, answers).map((item) => item.draft!);
+    expect(drafts.map((d) => [d.side, d.startLine, d.inDiff, d.body])).toEqual([
+      ["new", 1, false, "Too wide."],
+      ["old", hunk.oldStart, true, "Old line."],
     ]);
-    expect(review.body).toContain("Too wide.");
-  });
-
-  it("always has a body", () => {
-    const bundle = demo();
-    const model = buildModel(bundle);
-    expect(draftToGitHubReview(model, buildReviewDraft(model, emptyAnswers(bundle))).body).toBe(
-      "Looks good to me: nothing to change."
-    );
   });
 
   it("links the old side of a moved file at its old path", () => {

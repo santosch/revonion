@@ -28,6 +28,8 @@ export interface ReviewComment {
   questionId?: string;
   title?: string;
   body: string;
+  /** For a decision: the facts it was decided on, which go along folded away. */
+  facts?: string;
   /** Where the comment belongs; absent for comments about the PR as a whole. */
   quote?: CodeQuote;
 }
@@ -122,7 +124,8 @@ const described = (option: QuestionOption, bold = false) => {
 
 /**
  * A decision's comment, readable without the review: the question, the chosen answer (with the
- * options it combines), the facts it was decided on (folded away), and the reviewer's own words.
+ * options it combines), and the reviewer's own words. The facts it was decided on go along folded
+ * away (`facts`).
  */
 function bodyFor(question: Question, answer: Answer): string {
   const option = question.options.find((o) => o.id === answer.optionId);
@@ -130,9 +133,6 @@ function bodyFor(question: Question, answer: Answer): string {
   if (option) {
     const combined = combinedOptions(question, option).map((o) => `- ${described(o)}`);
     parts.push([described(option, true), ...combined].join("\n"));
-  }
-  if (question.context.trim()) {
-    parts.push(`<details><summary>What this was decided on</summary>\n\n${question.context.trim()}\n\n</details>`);
   }
   if (answer.comment?.trim()) parts.push(answer.comment.trim());
   return parts.join("\n\n");
@@ -155,6 +155,7 @@ export function buildReviewDraft(model: ReviewModel, answers: ReviewAnswers): Re
       questionId: question.id,
       title: question.title,
       body: bodyFor(question, answer),
+      ...(question.context.trim() ? { facts: question.context.trim() } : {}),
       ...(anchored ? { quote: anchored } : {}),
     });
   }
@@ -204,55 +205,34 @@ function commentHead(comment: ReviewComment): string[] {
 export function draftToMarkdown(model: ReviewModel, draft: ReviewDraft): string {
   const { pr, round } = model.bundle;
   const out = [`## Review of #${pr.number} ${pr.title} (round ${round.number})`, ""];
-  if (draft.stopped) {
-    out.push(
-      `**Stopped at ${draft.stopped.layer}.** ${draft.stopped.note ?? "The approach needs another look before the details."}`,
-      ""
-    );
-  }
+  if (draft.stopped) out.push(stoppedText(draft.stopped), "");
   if (draft.comments.length === 0) {
     out.push(draft.stopped ? "" : "Looks good to me: nothing to change.");
     return out.join("\n").trimEnd() + "\n";
   }
   draft.comments.forEach((comment, i) => {
     if (i > 0) out.push("---", "");
-    out.push(...commentHead(comment), comment.body, "");
+    out.push(quotedText(comment), "");
   });
   return out.join("\n").trimEnd() + "\n";
 }
 
+/** What a comment says, with the facts of a decision folded away under it (GitHub folds `<details>`). */
+const withFacts = (comment: ReviewComment) =>
+  comment.facts
+    ? `${comment.body}\n\n<details><summary>What this was decided on</summary>\n\n${comment.facts}\n\n</details>`
+    : comment.body;
+
+/** A comment as it goes on its lines: the title (for a decision) and what it says. */
+export const onLinesText = (comment: ReviewComment) =>
+  comment.title ? `**${comment.title}**\n\n${withFacts(comment)}` : withFacts(comment);
+
 /**
- * The draft in the shape of GitHub's "create a review" API: comments on lines of the diff go
- * inline on their lines, the rest (with their code quoted) into the review body.
+ * A comment as it goes anywhere else (on its file, or into the review's own text): its title and
+ * the code it is about, quoted and linked, then what it says.
  */
-export function draftToGitHubReview(model: ReviewModel, draft: ReviewDraft) {
-  const inline = draft.comments.filter((c) => c.quote?.inDiff);
-  const general = draft.comments.filter((c) => !c.quote?.inDiff);
-  const body = [
-    draft.stopped ? `**Stopped at ${draft.stopped.layer}.** ${draft.stopped.note ?? ""}`.trim() : "",
-    ...general.map((c) => [...commentHead(c), c.body].join("\n")),
-  ]
-    .filter(Boolean)
-    .join("\n\n---\n\n");
-  // GitHub needs a body for a review that comments.
-  const fallback =
-    inline.length > 0
-      ? `${inline.length} comment${inline.length === 1 ? "" : "s"} on the code.`
-      : "Looks good to me: nothing to change.";
-  return {
-    commit_id: model.bundle.pr.headSha,
-    event: "COMMENT" as const,
-    body: body || fallback,
-    comments: inline.map((c) => {
-      const quote = c.quote!;
-      const side = quote.side === "old" ? ("LEFT" as const) : ("RIGHT" as const);
-      return {
-        path: quote.path,
-        line: quote.endLine,
-        side,
-        ...(quote.startLine !== quote.endLine ? { start_line: quote.startLine, start_side: side } : {}),
-        body: c.title ? `**${c.title}**\n\n${c.body}` : c.body,
-      };
-    }),
-  };
-}
+export const quotedText = (comment: ReviewComment) => [...commentHead(comment), withFacts(comment)].join("\n");
+
+/** The stop, as the review's own text says it. */
+export const stoppedText = (stopped: NonNullable<ReviewDraft["stopped"]>) =>
+  `**Stopped at ${stopped.layer}.** ${stopped.note ?? "The approach needs another look before the details."}`;

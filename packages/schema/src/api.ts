@@ -106,3 +106,76 @@ export interface PrLists {
   /** The user's own open PRs. */
   mine: PrListing[];
 }
+
+/** A comment in a conversation on a PR's code on GitHub. */
+export interface GitHubComment {
+  id: string;
+  author: Person;
+  /** Markdown. */
+  body: string;
+  createdAt: string;
+  url: string;
+  /** Part of the signed-in user's review that isn't submitted yet: only they see it. */
+  pending: boolean;
+  /** Written by the signed-in user. */
+  mine: boolean;
+}
+
+/** Lines of one side of a file at the reviewed commit. */
+export interface LinesAt {
+  side: "old" | "new";
+  startLine: number;
+  endLine: number;
+}
+
+/** A conversation on a PR's code on GitHub (a review thread). */
+export interface GitHubThread {
+  id: string;
+  path: string;
+  /**
+   * Where it is in the code of the reviewed commit: on lines, on the file as a whole, or null when
+   * its lines can't be found there (they changed since).
+   */
+  at: LinesAt | "file" | null;
+  resolved: boolean;
+  /** Its lines changed after it was written. */
+  outdated: boolean;
+  canReply: boolean;
+  canResolve: boolean;
+  comments: GitHubComment[];
+}
+
+/** A PR's review conversations on GitHub, as the signed-in user sees them. */
+export interface GitHubReview {
+  viewer: Person;
+  /** The signed-in user's review that isn't submitted yet (GitHub's "pending" review). */
+  pending: { id: string; body: string } | null;
+  threads: GitHubThread[];
+}
+
+/** A comment of the review on its way to GitHub. */
+export interface CommentDraft {
+  path: string;
+  side: "old" | "new";
+  startLine: number;
+  endLine: number;
+  /** Its lines are within the PR's diff (only those can carry a comment on lines). */
+  inDiff: boolean;
+  /** What it says on its lines. */
+  body: string;
+  /** What it says on its file as a whole, with the code quoted, when it can't go on its lines. */
+  fileBody: string;
+}
+
+/**
+ * Where a comment went: on its lines, or on its file (when its lines changed since the reviewed
+ * commit or lie outside the diff); "none" when GitHub has no place for it in the PR's files.
+ */
+export type PostedComment =
+  | { placement: "line" | "file"; commentId: string; threadId: string; url: string }
+  | { placement: "none" };
+
+/** How a review is submitted: as comments, approving, or asking for changes. */
+export const REVIEW_EVENTS = ["COMMENT", "APPROVE", "REQUEST_CHANGES"] as const;
+export type ReviewEvent = (typeof REVIEW_EVENTS)[number];
+export const isReviewEvent = (value: unknown): value is ReviewEvent => REVIEW_EVENTS.some((e) => e === value);

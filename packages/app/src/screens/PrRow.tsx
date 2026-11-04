@@ -3,8 +3,8 @@ import { CircleCheck, CircleDashed, CircleX, GitMerge, LoaderCircle } from "luci
 import { useState } from "react";
 import { rowView, type DashboardRow } from "../dashboard";
 import { button } from "../styles";
-import { ago, when } from "../time";
-import { Avatar, Reviewers } from "./Avatar";
+import { Avatar, ago, when } from "@revonion/ui";
+import { Reviewers } from "./Reviewers";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { timeStyle: "medium" });
 

@@ -1,6 +1,6 @@
 import type { LineComment } from "@revonion/schema";
 import { Pencil, Trash2 } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { bodyParts, lineLabel, suggestionBlock, type Side } from "../model/line-comments";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
@@ -53,11 +53,14 @@ export function CommentBody({ body, original }: { body: string; original: string
 export function LineCommentView({
   comment,
   original,
+  status,
   onEdit,
   onDelete,
 }: {
   comment: LineComment;
   original: string[] | undefined;
+  /** Where it is on GitHub. */
+  status?: ReactNode;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -66,6 +69,7 @@ export function LineCommentView({
       <header className="or:flex or:items-center or:gap-3 or:text-xs or:text-muted">
         <span className="or:font-medium or:text-fg">Your comment</span>
         <span>{lineLabel(comment.side, comment.startLine, comment.endLine)}</span>
+        {status}
         <span className="or:ml-auto or:flex or:gap-1">
           <button
             type="button"

@@ -1,31 +1,6 @@
-import type { Person, Reviewer, ReviewerState } from "@revonion/schema";
+import type { Reviewer, ReviewerState } from "@revonion/schema";
+import { Avatar } from "@revonion/ui";
 import { Check, MessageSquare, Minus, X } from "lucide-react";
-import { useState } from "react";
-
-/** Someone's GitHub picture; their initial while it loads or when there is none. */
-export function Avatar({ who, size }: { who: Person | { team: string }; size: number }) {
-  const [failed, setFailed] = useState(false);
-  const name = "login" in who ? who.login : who.team;
-  const url = "login" in who && !failed ? who.avatarUrl : "";
-  const style = { width: size, height: size };
-  return url ? (
-    <img
-      src={`${url}${url.includes("?") ? "&" : "?"}s=${size * 2}`}
-      alt=""
-      style={style}
-      onError={() => setFailed(true)}
-      className="shrink-0 rounded-full bg-(--orv-sunken)"
-    />
-  ) : (
-    <span
-      style={style}
-      className="flex shrink-0 items-center justify-center rounded-full bg-(--orv-sunken) text-[10px] font-semibold text-(--orv-muted) uppercase"
-      aria-hidden
-    >
-      {name.slice(0, 1)}
-    </span>
-  );
-}
 
 /** Each review state's badge; those still asked to review show faded, without one. */
 const STATE: Record<ReviewerState, { label: string; icon: typeof Check | null; badge: string }> = {

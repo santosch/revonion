@@ -62,8 +62,9 @@ Rules for questions:
 
 - **Only what asks for something is sent.** Each option says whether it means "fine" (no comment at all) or "change" (becomes a comment). A comment of the reviewer's own is always kept.
 - **A decision's comment stands on its own**, since the author never saw the decision: the question, the chosen answer with what it means (and the options it combines, for "both"), the facts it was decided on (folded away), then the reviewer's words. Option labels are written to make sense on their own.
-- Every comment is pinned to the code its question points at: file, lines, the quoted code and a link to the lines at the reviewed commit. As one Markdown comment, or as a GitHub review with inline comments on those lines (the shape of GitHub's "create a review" API).
-- **Comments on any code**, as on GitHub: every line in every code view can be commented on, one line or a range, on the old or the new side, with ```` ```suggestion ```` blocks. They're kept in the answers (`lineComments`) and go out with the review: inline where the lines are in one hunk of the diff (GitHub only takes those), otherwise in the review's body with the code quoted and linked.
+- Every comment is pinned to the code its question points at: file, lines, the quoted code and a link to the lines at the reviewed commit.
+- **Comments on any code**, as on GitHub: every line in every code view can be commented on, one line or a range, on the old or the new side, with ```` ```suggestion ```` blocks. They're kept in the answers (`lineComments`).
+- **The review lives on GitHub as it's written** (see "GitHub" below): each comment goes into the reviewer's pending review at once, and the review is submitted from the app. Without GitHub (a review opened from a file), the review can be copied as one Markdown comment.
 - Colleague's PR → GitHub review comments.
 - Own agent's PR → also GitHub comments (the agent reads them), plus `answers.json` for direct feedback.
 - Pattern decisions ("keep this pattern" / "never do this") → candidates for `CLAUDE.md` / `REVIEW.md`, so the same question doesn't come back (planned).
@@ -98,17 +99,17 @@ Rules for questions:
 |---|---|---|
 | `@revonion/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@revonion/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
-| `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files on GitHub, the local server for the app. Planned: generate a PR's review (on this machine or in GitHub Actions), submit the review | its own cache (planned) |
-| `revonion` (cli) | `generate` (with `--ai`), `serve`, `html`; planned: `post`. JSON on stdout for integrations | `generate` in a checkout |
+| `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files and the review on GitHub, generating a PR's review (on this machine or in GitHub Actions), the local server for the app | its own cache (planned) |
+| `revonion` (cli) | `generate` (with `--ai`), `serve`, `html`. JSON on stdout for integrations | `generate` in a checkout |
 | `@revonion/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@revonion/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
-| `@revonion/app` | Standalone app in the browser. On `revonion serve`: lists the reviews on this machine, keeps answers there and syncs viewed files with GitHub; elsewhere it opens a bundle file. Planned: generate and submit from the app | no |
+| `@revonion/app` | Standalone app in the browser. On `revonion serve`: lists the PRs and reviews, generates reviews, keeps answers on this machine, and syncs viewed files and the review with GitHub; elsewhere it opens a bundle file | no |
 
 ### Design rules
 
 1. **The bundle is self-contained.** It contains the code itself — hunks, layer-2 outlines, comparison snippets for "typical" code, diagram sources, screenshot URLs. Never only file paths.
 2. **Engine output and human answers are separate.** The bundle is read-only. Answers live in a separate `answers.json` that references question IDs (plus the reviewer's comments on lines of code). The UI receives an **answer store** from its host (browser storage for static HTML, app backend, weltmaschine plugin store, …).
-3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@revonion/viewer`, ~1.9 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
+3. **The static HTML viewer is prebuilt.** The CLI only injects the bundle JSON into a prebuilt single-file viewer (`@revonion/viewer`, ~2.2 MB, works offline and from `file://`) — CI needs Node, not a bundler. Note: it contains source code; treat it like the repository (CI artifact behind repo permissions, no public hosting of private code).
 4. **Front ends share one service** (`@revonion/service`). The CLI, the standalone app and the weltmaschine plugin use the same functions for generating, answers, viewed sync and submitting; the CLI's JSON output stays for scripts and CI.
 
 ### UI package must embed cleanly
@@ -166,13 +167,13 @@ PR #123
 
 ### Front ends on one service
 
-> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, behind `revonion serve` and the app. Submitting and the weltmaschine plugin are planned.
+> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, syncs the review with GitHub, behind `revonion serve` and the app. The weltmaschine plugin is planned.
 
 The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@revonion/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
 
 ### The local server
 
-`revonion serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, and its viewed files on GitHub. Only the person who started it can use the API, since it acts with their GitHub token:
+`revonion serve` serves the app and a small JSON API on `127.0.0.1` (port 4420 by default): the reviews, a review's rounds, its answers, its viewed files and its review on GitHub. Only the person who started it can use the API, since it acts with their GitHub token:
 - requests must be addressed to this server by name (no DNS rebinding);
 - the API needs the launch key, new for every launch: the link `serve` prints carries it once and turns it into an `HttpOnly`, `SameSite=Strict` cookie, which other sites' requests never carry and other local programs or users don't have;
 - changes also need an `x-revonion` header that a cross-site request can't send unasked.
@@ -199,7 +200,11 @@ The service keeps rounds and answers per PR in its own storage (not in a reposit
 Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
 - **Viewed files, both ways, on the fly:** GitHub is the source of truth for files. The app reads `viewerViewedState` when a review opens, when it's looked at again and every minute while it's visible, so files ticked on GitHub or in weltmaschine count their groups as seen. Files whose groups are all done here get ticked there (GraphQL `markFileAsViewed`, many per request): reconciled after every change, so answers that load late or a sync that failed earlier catch up. Revonion never unticks a file. When the PR's head has moved past the commit the review covered, it ticks only the files whose content is still the same (blob ids at both commits, GraphQL `object(expression:)`), and the app names the files that changed since. Files GitHub refuses are reported, and the app shows that it isn't in sync, and why. GitHub is the source of truth for "viewed"; weltmaschine reads it from there, so its progress follows without a direct connection.
-- **Submit** (planned): the review goes out as one GitHub review with inline comments, after a preview, as Comment, Request changes or Approve (Approve only when nothing asks for a change). Posted answers and comments are marked (`postedUrl`) so later rounds don't send them twice.
+- **The review, both ways, as it's written** (GraphQL): GitHub is the source of truth for the review, as for viewed files.
+  - *Sending.* Every comment (on lines, a warning turned into one, a decision's) goes into the reviewer's pending review at once (`addPullRequestReview` at the reviewed commit, then `addPullRequestReviewThread`); only they see it until it's submitted. GitHub puts new comments on the PR's newest commit, so a comment goes on its lines when those are the same there (the same commit, or the file's content unchanged on the new side), otherwise on its file with the code quoted and linked; one GitHub has no place for in the PR's files goes into the review's own text. Changing or deleting it in the app changes it there.
+  - *Records.* The answers keep what went where (`answers.github`: comment and thread ids, and what the reviewer said when it was sent), so each change is one step: send, edit or delete one comment, after typing pauses. A comment changes on GitHub only when the reviewer changes what they said, never because Revonion words it differently.
+  - *Reading.* The app reads the PR's review threads when the review opens, when it's looked at again and every minute. Comments of the review edited or deleted on GitHub change here too; pending comments the reviewer wrote on GitHub on lines of the reviewed code join the review; comments already on GitHub for a point of the review (the reviewer's own, at the same place, with the same first line) are linked instead of sent again. Other conversations show at their lines when their lines are the same in the reviewed code (else on the Submit page), with replies (part of the pending review) and resolving.
+  - *Submitting.* The Submit page submits the pending review (`submitPullRequestReview`) with the review's own text (the reviewer's words, where they stopped, comments without a place) as Comment, Approve or Request changes (the last two not on one's own PR).
 
 ### CI
 

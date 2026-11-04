@@ -69,11 +69,16 @@ export function useLineCommenting(path: string | undefined) {
   if (!store || !path) return null;
   const comments = store.comments.filter((c) => c.path === path);
   const warnings = codeWarnings?.warnings.filter((w) => w.anchor.path === path) ?? [];
+  // Conversations on GitHub on lines of this file (others show with the review's summary).
+  const threads = store.threads.filter((t) => t.path === path && t.at && t.at !== "file");
 
   return {
     view,
     comments,
     warnings,
+    threads,
+    onGitHub: store.onGitHub,
+    github: store.github,
     codeWarnings,
     target,
     /**

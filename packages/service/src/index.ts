@@ -12,3 +12,4 @@ export {
   type ActionsApi,
 } from "./actions.ts";
 export { githubPrFinder, type PrFinder } from "./prs.ts";
+export { githubReviews, type GitHubReviews } from "./github-review.ts";

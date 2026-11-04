@@ -1,4 +1,4 @@
-import { CloudOff, FileClock, type LucideIcon } from "lucide-react";
+import { CloudOff, FileClock, MessageSquareWarning, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { EASE } from "../primitives/motion";
@@ -53,7 +53,7 @@ function Notice({
 
 /** Signs of what isn't in step with GitHub: a failing sync, and files that changed after the review. */
 export function SyncNotice() {
-  const { sync } = useReview();
+  const { sync, github } = useReview();
   const changed = sync.state === "off" ? [] : sync.changedSince;
   return (
     <AnimatePresence initial={false}>
@@ -64,6 +64,15 @@ export function SyncNotice() {
           tone="needs"
           label="Viewed files aren't synced with GitHub"
           text={`Not synced with GitHub: ${sync.error}`}
+        />
+      )}
+      {github.error && (
+        <Notice
+          key="github"
+          icon={MessageSquareWarning}
+          tone="needs"
+          label="Comments aren't synced with GitHub"
+          text={`Comments not synced with GitHub: ${github.error}`}
         />
       )}
       {changed.length > 0 && (

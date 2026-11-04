@@ -8,6 +8,7 @@ import { linePlaces, rangeLines, type LinePlace, type LineSlot, type Side } from
 import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
 import type { DiffItem } from "./items";
+import { GitHubReplies, GitHubThreadView, OnGitHub } from "./GitHubThread";
 import { LineCommentForm, LineCommentView } from "./LineComments";
 import { RowBlocks } from "./RowBlock";
 import { WarningView } from "./WarningView";
@@ -219,7 +220,10 @@ function CommentRow({ column, warning = false, children }: { column: number; war
   return (
     <div className="or:col-span-full or:grid or:grid-cols-subgrid or:border-y or:border-line or:bg-canvas or:font-sans">
       <div
-        className={cx("or:min-w-0 or:py-3 or:pr-[3ch]", warning && "or:border-l-2 or:border-routine or:pl-3")}
+        className={cx(
+          "or:min-w-0 or:space-y-3 or:py-3 or:pr-[3ch]",
+          warning && "or:border-l-2 or:border-routine or:pl-3"
+        )}
         style={{ gridColumn: column }}
       >
         {children}
@@ -310,18 +314,39 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
         : [];
       const rows = commenting.comments
         .filter((c) => c.side === side && c.endLine === no)
-        .map((comment) => (
-          <CommentRow key={comment.id} column={column}>
-            {target?.editing === comment.id ? (
-              form(comment.startLine, comment.endLine, true)
-            ) : (
-              <LineCommentView
-                comment={comment}
-                original={rangeLines(lines, plain, side, comment.startLine, comment.endLine)}
-                onEdit={() => commenting.edit(comment)}
-                onDelete={() => commenting.remove(comment.id)}
-              />
-            )}
+        .map((comment) => {
+          const { record, thread } = commenting.onGitHub(comment.id);
+          return (
+            <CommentRow key={comment.id} column={column}>
+              {target?.editing === comment.id ? (
+                form(comment.startLine, comment.endLine, true)
+              ) : (
+                <LineCommentView
+                  comment={comment}
+                  original={rangeLines(lines, plain, side, comment.startLine, comment.endLine)}
+                  status={
+                    commenting.github.available && (
+                      <OnGitHub
+                        url={record?.deleted ? undefined : record?.url}
+                        pending={thread?.comments[0]?.pending ?? true}
+                        placement={record?.placement}
+                        sending={commenting.github.sending}
+                      />
+                    )
+                  }
+                  onEdit={() => commenting.edit(comment)}
+                  onDelete={() => commenting.remove(comment.id)}
+                />
+              )}
+              {thread && <GitHubReplies thread={thread} github={commenting.github} />}
+            </CommentRow>
+          );
+        });
+      const threadRows = commenting.threads
+        .filter((t) => typeof t.at === "object" && t.at?.side === side && t.at.endLine === no)
+        .map((thread) => (
+          <CommentRow key={thread.id} column={column}>
+            <GitHubThreadView thread={thread} github={commenting.github} />
           </CommentRow>
         ));
       if (
@@ -338,7 +363,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
           </CommentRow>
         );
       }
-      return [...warningRows, ...rows];
+      return [...threadRows, ...warningRows, ...rows];
     });
   };
 

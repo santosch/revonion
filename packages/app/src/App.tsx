@@ -10,6 +10,7 @@ import {
   parsePrParam,
   prParam,
   serverAnswerStore,
+  serverGitHubReview,
   serverViewedSync,
 } from "./local-server";
 import { Dashboard } from "./screens/Dashboard";
@@ -75,8 +76,8 @@ export function App() {
   const onServer = fromServer || Array.isArray(reviews);
   useEffect(() => (onServer ? keepServerAlive() : undefined), [onServer]);
 
-  // Reviews from the server keep their answers there and sync viewed files with GitHub; others
-  // keep answers in this browser.
+  // Reviews from the server keep their answers there, and sync viewed files and the review itself
+  // with GitHub; others keep answers in this browser.
   const store = useMemo(
     () =>
       bundle
@@ -88,6 +89,10 @@ export function App() {
   );
   const viewedSync = useMemo(
     () => (bundle && fromServer ? serverViewedSync(bundle.pr, bundle.pr.headSha) : undefined),
+    [bundle, fromServer]
+  );
+  const githubSync = useMemo(
+    () => (bundle && fromServer ? serverGitHubReview(bundle.pr, bundle.pr.headSha) : undefined),
     [bundle, fromServer]
   );
 
@@ -113,6 +118,7 @@ export function App() {
         bundle={bundle}
         answerStore={store}
         {...(viewedSync ? { viewedSync } : {})}
+        {...(githubSync ? { githubSync } : {})}
         theme={theme}
         actions={
           <>

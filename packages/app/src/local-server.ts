@@ -8,7 +8,7 @@ import {
   type ReviewSummary,
   type Runner,
 } from "@revonion/schema";
-import type { AnswerStore, ViewedSync } from "@revonion/ui";
+import type { AnswerStore, GitHubReviewSync, ViewedSync } from "@revonion/ui";
 import type { LoadResult } from "./load-bundle";
 
 // The app on `revonion serve`: reviews and answers come from the local server, and viewed
@@ -87,6 +87,35 @@ export function serverViewedSync(pr: PrRef, headSha: string): ViewedSync {
       body<{ failed: string[]; changed: string[] }>(
         await fetch(url, { method: "PUT", headers: CHANGE, body: JSON.stringify({ paths, viewed: true, headSha }) })
       ),
+  };
+}
+
+/** The PR's review on GitHub, through the server, for the commit the review covered. */
+export function serverGitHubReview(pr: PrRef, headSha: string): GitHubReviewSync {
+  const base = `${prPath(pr)}/github`;
+  const send = async <T>(method: string, path: string, payload?: Record<string, unknown>) =>
+    body<T>(
+      await fetch(`${base}${path}`, {
+        method,
+        headers: CHANGE,
+        ...(payload ? { body: JSON.stringify({ headSha, ...payload }) } : {}),
+      })
+    );
+  const id = encodeURIComponent;
+  return {
+    load: async () => body(await fetch(`${base}?headSha=${headSha}`)),
+    comment: (draft) => send("POST", "/comments", { draft }),
+    editComment: async (commentId, text) => {
+      await send("PATCH", `/comments/${id(commentId)}`, { body: text });
+    },
+    deleteComment: async (commentId) => {
+      await send("DELETE", `/comments/${id(commentId)}`);
+    },
+    reply: (threadId, text) => send("POST", `/threads/${id(threadId)}/replies`, { body: text }),
+    resolve: async (threadId, resolved) => {
+      await send("PUT", `/threads/${id(threadId)}/resolved`, { resolved });
+    },
+    submit: (event, text) => send("POST", "/submit", { event, body: text }),
   };
 }
 

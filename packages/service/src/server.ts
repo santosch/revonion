@@ -3,9 +3,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@revonion/engine";
-import { isRunner, parseAnalysisSettings, type PrRef } from "@revonion/schema";
+import { isReviewEvent, isRunner, parseAnalysisSettings, type CommentDraft, type PrRef } from "@revonion/schema";
 import { InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, NotRunning, type Generations } from "./generations.ts";
+import type { GitHubReviews } from "./github-review.ts";
 import type { PrFinder } from "./prs.ts";
 import type { ViewedFiles } from "./viewed.ts";
 
@@ -31,6 +32,8 @@ export interface ServerOptions {
   generations?: Generations | Error;
   /** The PRs to start a review for, or why they can't be listed. */
   prs?: PrFinder | Error;
+  /** The review on GitHub (comments, conversations, submitting), or why it isn't available. */
+  github?: GitHubReviews | Error;
 }
 
 /** The header every change must carry. */
@@ -134,6 +137,8 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     }
   }
 
+  if (rest === "/github" || rest.startsWith("/github/")) return githubApi(options, request, url, pr, rest.slice(7));
+
   if (rest === "/viewed") {
     if (viewed instanceof Error) throw new HttpError(503, viewed.message);
     if (request.method === "GET") return [200, { paths: await viewed.viewed(pr) }];
@@ -151,6 +156,94 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
       }
       return [200, await viewed.setViewed(pr, paths, body.viewed, headSha)];
     }
+  }
+  throw new HttpError(404, "Not found.");
+}
+
+const isText = (value: unknown): value is string => typeof value === "string";
+const isLine = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
+/** A commit the review covered: the full hex id. */
+const isSha = (value: unknown): value is string => isText(value) && /^[0-9a-f]{40}$/.test(value);
+
+function isCommentDraft(value: unknown): value is CommentDraft {
+  const d = value as Partial<CommentDraft> | null;
+  return (
+    typeof d === "object" &&
+    d !== null &&
+    isText(d.path) &&
+    d.path !== "" &&
+    (d.side === "old" || d.side === "new") &&
+    isLine(d.startLine) &&
+    isLine(d.endLine) &&
+    d.endLine >= d.startLine &&
+    typeof d.inDiff === "boolean" &&
+    isText(d.body) &&
+    d.body.trim() !== "" &&
+    isText(d.fileBody)
+  );
+}
+
+/** The review on GitHub, for the commit the review covered (`headSha`). */
+async function githubApi(
+  options: ServerOptions,
+  request: IncomingMessage,
+  url: URL,
+  pr: PrRef,
+  rest: string
+): Promise<[number, unknown]> {
+  const { github } = options;
+  if (!github || github instanceof Error) throw new HttpError(503, github?.message ?? "GitHub isn't available.");
+  const { method } = request;
+  if (rest === "" && method === "GET") {
+    const headSha = url.searchParams.get("headSha");
+    if (!isSha(headSha)) throw new HttpError(400, "Name the reviewed commit: ?headSha=<sha>.");
+    return [200, await github.load(pr, headSha)];
+  }
+  const body = method === "DELETE" ? {} : ((await readJson(request)) as Record<string, unknown>);
+  const headSha = body.headSha;
+  const needsHead = () => {
+    if (!isSha(headSha)) throw new HttpError(400, "Send the reviewed commit as headSha.");
+    return headSha;
+  };
+  const text = () => {
+    if (!isText(body.body) || !body.body.trim()) throw new HttpError(400, "Send the text as body.");
+    return body.body;
+  };
+
+  if (rest === "/comments" && method === "POST") {
+    if (!isCommentDraft(body.draft)) {
+      throw new HttpError(400, "Send { headSha, draft: { path, side, startLine, endLine, inDiff, body, fileBody } }.");
+    }
+    return [201, await github.comment(pr, needsHead(), body.draft)];
+  }
+  const comment = /^\/comments\/([\w=-]+)$/.exec(rest);
+  if (comment && method === "PATCH") {
+    await github.editComment(comment[1]!, text());
+    return [200, { ok: true }];
+  }
+  if (comment && method === "DELETE") {
+    await github.deleteComment(comment[1]!);
+    return [200, { ok: true }];
+  }
+  const thread = /^\/threads\/([\w=-]+)\/(replies|resolved)$/.exec(rest);
+  if (thread?.[2] === "replies" && method === "POST") {
+    return [201, await github.reply(pr, needsHead(), thread[1]!, text())];
+  }
+  if (thread?.[2] === "resolved" && method === "PUT") {
+    if (typeof body.resolved !== "boolean") throw new HttpError(400, "Send { resolved: boolean }.");
+    await github.resolve(thread[1]!, body.resolved);
+    return [200, { ok: true }];
+  }
+  if (rest === "/body" && method === "PUT") {
+    if (!isText(body.body)) throw new HttpError(400, "Send { headSha, body }.");
+    await github.setBody(pr, needsHead(), body.body);
+    return [200, { ok: true }];
+  }
+  if (rest === "/submit" && method === "POST") {
+    if (!isReviewEvent(body.event) || !isText(body.body)) {
+      throw new HttpError(400, 'Send { headSha, event: "COMMENT" | "APPROVE" | "REQUEST_CHANGES", body }.');
+    }
+    return [201, await github.submit(pr, needsHead(), body.event, body.body)];
   }
   throw new HttpError(404, "Not found.");
 }

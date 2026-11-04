@@ -2,7 +2,7 @@ import { parseBundle, type ReviewBundle } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { emptyAnswers, putLineComment, setAnswer, setLayerStatus } from "../src/model/answers";
-import { buildReviewDraft, draftToGitHubReview, draftToMarkdown } from "../src/model/output";
+import { buildReviewDraft, draftToMarkdown, onLinesText } from "../src/model/output";
 import { buildModel } from "../src/model/review-model";
 
 function demo(): ReviewBundle {
@@ -52,11 +52,14 @@ describe("buildReviewDraft", () => {
       [
         "> Is this route meant to be public?",
         "**No, add withAuth and an ownership check**",
-        "<details><summary>What this was decided on</summary>\n\n" +
-          bundle.questions.find((q) => q.id === "q-risk-auth")!.context +
-          "\n\n</details>",
         "Must not ship public.",
       ].join("\n\n")
+    );
+    // On GitHub, the facts go along, folded away.
+    expect(onLinesText(comment!)).toBe(
+      `**Invoice route isn't behind withAuth**\n\n${comment!.body}\n\n<details><summary>What this was decided on</summary>\n\n${
+        bundle.questions.find((q) => q.id === "q-risk-auth")!.context
+      }\n\n</details>`
     );
   });
 
@@ -84,9 +87,11 @@ describe("buildReviewDraft", () => {
       "**Do both changes**\n- No, existing orders shouldn't be pending\n- Own exit code for network errors\n- Both: The two together."
     );
     // Named ones, as the analysis gave them.
-    expect(body("named")).toContain("**Both**: The two together.\n- Own exit code for network errors\n\n");
+    expect(body("named")).toMatch(/\*\*Both\*\*: The two together\.\n- Own exit code for network errors$/);
     // "Allow both, ..." says more than "both": nothing is added.
-    expect(body("net")).toContain("**Own exit code for network errors**\n\n<details>");
+    expect(body("net")).toBe(
+      "> Should historical orders get invoices rendered?\n\n**Own exit code for network errors**"
+    );
   });
 
   it("quotes the code each comment is about, with a link to the lines", () => {
@@ -150,29 +155,5 @@ describe("draftToMarkdown", () => {
     expect(draftToMarkdown(model, buildReviewDraft(model, stopped))).toContain(
       "**Stopped at Big picture.** Decide pre-rendering first."
     );
-  });
-});
-
-describe("draftToGitHubReview", () => {
-  it("puts quoted comments inline on their lines and the rest in the body", () => {
-    const bundle = demo();
-    const model = buildModel(bundle);
-    let answers = setAnswer(emptyAnswers(bundle), "q-risk-backfill", { optionId: "new-only" }, now);
-    answers = setAnswer(answers, "q-scope-rename", { optionId: "split" }, now);
-    const review = draftToGitHubReview(model, buildReviewDraft(model, answers));
-    expect(review.commit_id).toBe(bundle.pr.headSha);
-    expect(review.body).toContain(
-      "**Unrelated rename in this PR**\n\n> Should the rename stay in this PR?\n\n**Move it to its own PR**"
-    );
-    expect(review.comments).toEqual([
-      {
-        path: "db/migrations/0042_invoice_status.sql",
-        line: 2,
-        side: "RIGHT",
-        body: expect.stringMatching(
-          /^\*\*Every existing order starts as pending\*\*\n\n> Should historical orders get invoices rendered\?\n\n\*\*No, existing orders shouldn't be pending\*\*\n\n<details>/
-        ) as string,
-      },
-    ]);
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REVIEW_EVENTS } from "./api.ts";
 import { Id, LayerId, PrRef, SCHEMA_VERSION, WebUrl } from "./common.ts";
 
 /** A human's answer to one question. Kept separate from the read-only bundle. */
@@ -7,8 +8,6 @@ export const Answer = z.object({
   optionId: Id.optional(),
   comment: z.string().optional(),
   answeredAt: z.iso.datetime(),
-  /** Set once the answer went out as a GitHub review comment. */
-  postedUrl: WebUrl.optional(),
 });
 export type Answer = z.infer<typeof Answer>;
 
@@ -39,8 +38,6 @@ export const LineComment = z
     /** Markdown. A ```suggestion block proposes replacement lines, as on GitHub. */
     body: z.string(),
     createdAt: z.iso.datetime(),
-    /** Set once the comment went out to GitHub. */
-    postedUrl: WebUrl.optional(),
   })
   .refine((c) => c.endLine >= c.startLine, { message: "endLine must not be before startLine", path: ["endLine"] });
 export type LineComment = z.infer<typeof LineComment>;
@@ -55,6 +52,47 @@ export const WarningResponse = z.object({
 });
 export type WarningResponse = z.infer<typeof WarningResponse>;
 
+/** A comment of the review as it went to GitHub. */
+export const SentComment = z.object({
+  /** "line:<id>" for a comment on lines, "decision:<question id>" for a decision's comment. */
+  key: z.string().min(1),
+  /** On its lines, on its file, or in the review's own text (GitHub had no place for it in the files). */
+  placement: z.enum(["line", "file", "body"]),
+  /** The comment and its conversation on GitHub (not for "body"). */
+  commentId: z.string().optional(),
+  threadId: z.string().optional(),
+  url: WebUrl.optional(),
+  /** Where in the code it was sent for (path, side, lines): a comment that moves is sent again. */
+  place: z.string(),
+  /**
+   * What the reviewer said when it was sent (the answer and their words, or the comment): when
+   * that changes, GitHub's copy is updated.
+   */
+  sent: z.string(),
+  /** Its text on GitHub as last seen: when GitHub's changes, it was edited there. */
+  body: z.string(),
+  /** Deleted on GitHub: not sent again until it changes here. */
+  deleted: z.boolean().optional(),
+});
+export type SentComment = z.infer<typeof SentComment>;
+
+export const SubmittedReview = z.object({
+  url: WebUrl,
+  event: z.enum(REVIEW_EVENTS),
+  /** The review's own text as submitted. */
+  body: z.string(),
+  at: z.iso.datetime(),
+});
+export type SubmittedReview = z.infer<typeof SubmittedReview>;
+
+/** What of the review is on GitHub. */
+export const GitHubSync = z.object({
+  comments: z.array(SentComment).default([]),
+  /** Reviews submitted from here, oldest first. */
+  submitted: z.array(SubmittedReview).default([]),
+});
+export type GitHubSync = z.infer<typeof GitHubSync>;
+
 export const ReviewAnswers = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   pr: PrRef,
@@ -66,5 +104,8 @@ export const ReviewAnswers = z.object({
   layers: z.array(LayerStatus).default([]),
   lineComments: z.array(LineComment).default([]),
   warnings: z.array(WarningResponse).default([]),
+  /** The reviewer's own words on the PR as a whole, for the review's text. */
+  summary: z.string().optional(),
+  github: GitHubSync.default({ comments: [], submitted: [] }),
 });
 export type ReviewAnswers = z.infer<typeof ReviewAnswers>;

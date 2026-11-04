@@ -4,6 +4,7 @@ import type { Step } from "../model/path";
 import type { DiffMode } from "../model/preferences";
 import type { ReviewModel } from "../model/review-model";
 import type { SeenState } from "../model/viewed";
+import type { GitHubStatus } from "./useGitHubReview";
 
 /**
  * Syncing viewed files with GitHub: not offered by the host, working, or failing (and why). Files
@@ -43,6 +44,10 @@ export interface ReviewContextValue {
   /** Whether a group counts as seen, and how: marked here, or all its files viewed on GitHub. */
   seen: (groupId: string) => SeenState | undefined;
   sync: SyncStatus;
+  /** The review on GitHub: the PR's conversations, the pending review, and submitting it. */
+  github: GitHubStatus;
+  /** Sets the reviewer's own words on the PR as a whole, for the review's text. */
+  setSummary: (text: string) => void;
   setLayer: (layer: LayerId, state: "done" | "stopped" | null, note?: string) => void;
   /** Records what the reviewer did with a warning; null opens it again. */
   respondToWarning: (
