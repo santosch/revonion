@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
-import { Fragment, Suspense, use, useMemo, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { tokenize, tokenizeDiff, type FileSources, type Token } from "../highlight/highlighter";
+import { Fragment, useMemo, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { tokenize, tokenizeDiff, type FileSources, type Token, type Tokens } from "../highlight/highlighter";
+import { useOnScreen, useTokens, type HighlightRequest } from "../highlight/useTokens";
 import { codeWidth, lineKey, toSplitRows, type CodeLine } from "../model/diff";
 import type { Language } from "../model/language";
 import { linePlaces, rangeLines, type LinePlace, type LineSlot, type Side } from "../model/line-comments";
@@ -8,6 +9,7 @@ import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
 import type { DiffItem } from "./items";
 import { LineCommentForm, LineCommentView } from "./LineComments";
+import { RowBlocks } from "./RowBlock";
 import { WarningView } from "./WarningView";
 import {
   LINE_NUMBER,
@@ -20,11 +22,12 @@ import {
 import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
 
 // Code is laid out as one grid: every row shares the same columns, so the two halves of a
-// side-by-side diff stay aligned across the whole file. Lines never wrap. Each code column shows
-// what fits and scrolls sideways, all columns together, while line numbers stay in place; the
-// scrollbars stick to the bottom of the screen while the code is in view. Full-width rows (hidden
-// lines, changes shown elsewhere) sit between the lines. Every line can be commented on, as on
-// GitHub: a "+" appears beside the line number on hover, and comments show under their last line.
+// side-by-side diff stay aligned across the whole file (in blocks of rows, see RowBlock.tsx). Lines
+// never wrap. Each code column shows what fits and scrolls sideways, all columns together, while
+// line numbers stay in place; the scrollbars stick to the bottom of the screen while the code is in
+// view. Full-width rows (hidden lines, changes shown elsewhere) sit between the lines. Every line
+// can be commented on, as on GitHub: a "+" appears beside the line number on hover, and comments
+// show under their last line.
 
 /** "plain" is code that isn't a diff (a snippet): one line number, no signs. */
 export type CodeViewMode = DiffMode | "plain";
@@ -245,7 +248,7 @@ function runs(items: DiffItem[]) {
 
 interface RowsProps {
   items: DiffItem[];
-  tokens: Token[][] | null;
+  tokens: Tokens;
   mode: CodeViewMode;
   width: number;
   scroll: ReturnType<typeof useLinkedScroll>;
@@ -384,36 +387,39 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
     );
   };
 
+  const rows = runs(items).flatMap((run) => {
+    if (run.kind === "row") return [<FullRow key={run.key} row={run} />];
+    if (mode === "split") {
+      return toSplitRows(run.lines.map((l) => l.line)).map((row) => {
+        const left = row.left === undefined ? undefined : run.lines[row.left];
+        const right = row.right === undefined ? undefined : run.lines[row.right];
+        const leftPlaces = left ? linePlaces("left", left.line) : [];
+        const rightPlaces = right ? linePlaces("right", right.line) : [];
+        return (
+          <Fragment key={`${left ? lineKey(left.line) : ""}/${right ? lineKey(right.line) : ""}`}>
+            {left ? lineCells(left.line, left.index, leftPlaces, "left") : <EmptyHalf divider={false} />}
+            {right ? lineCells(right.line, right.index, rightPlaces, "right") : <EmptyHalf divider />}
+            {commentRows(leftPlaces)}
+            {commentRows(rightPlaces)}
+          </Fragment>
+        );
+      });
+    }
+    return run.lines.map(({ line, index }) => {
+      const places = linePlaces(slot, line);
+      return (
+        <Fragment key={lineKey(line)}>
+          {lineCells(line, index, places)}
+          {commentRows(places)}
+        </Fragment>
+      );
+    });
+  });
+
+  // The scrollbars stay outside the blocks of rows, so they stick to the bottom of the whole view.
   return (
     <div data-comment-grid className="or:grid or:w-full" style={{ gridTemplateColumns: layout.columns }}>
-      {runs(items).map((run) => {
-        if (run.kind === "row") return <FullRow key={run.key} row={run} />;
-        if (mode === "split") {
-          return toSplitRows(run.lines.map((l) => l.line)).map((row) => {
-            const left = row.left === undefined ? undefined : run.lines[row.left];
-            const right = row.right === undefined ? undefined : run.lines[row.right];
-            const leftPlaces = left ? linePlaces("left", left.line) : [];
-            const rightPlaces = right ? linePlaces("right", right.line) : [];
-            return (
-              <Fragment key={`${left ? lineKey(left.line) : ""}/${right ? lineKey(right.line) : ""}`}>
-                {left ? lineCells(left.line, left.index, leftPlaces, "left") : <EmptyHalf divider={false} />}
-                {right ? lineCells(right.line, right.index, rightPlaces, "right") : <EmptyHalf divider />}
-                {commentRows(leftPlaces)}
-                {commentRows(rightPlaces)}
-              </Fragment>
-            );
-          });
-        }
-        return run.lines.map(({ line, index }) => {
-          const places = linePlaces(slot, line);
-          return (
-            <Fragment key={lineKey(line)}>
-              {lineCells(line, index, places)}
-              {commentRows(places)}
-            </Fragment>
-          );
-        });
-      })}
+      <RowBlocks rows={rows} columns={layout.columns} />
       {layout.code.map((column) => (
         <div
           key={column}
@@ -429,16 +435,6 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
   );
 }
 
-function Highlighted({
-  lines,
-  lang,
-  file,
-  ...rows
-}: Omit<RowsProps, "tokens"> & { lines: CodeLine[]; lang: Language; file: FileSources | undefined }) {
-  const tokens = use(file ? tokenizeDiff(file, lines, lang) : tokenize(lines.map((l) => l.text).join("\n"), lang));
-  return <Rows {...rows} tokens={tokens} />;
-}
-
 /** Side by side only helps when there are two sides: a new or deleted file reads better in one column. */
 const isOneSided = (lines: CodeLine[]) => lines.every((l) => l.kind === "add") || lines.every((l) => l.kind === "del");
 
@@ -446,7 +442,7 @@ const isOneSided = (lines: CodeLine[]) => lines.every((l) => l.kind === "add") |
  * Code as a side-by-side or unified diff, or as plain code. Lines never wrap: code that's wider
  * than its column scrolls sideways, both halves of a side-by-side diff together. One-sided changes
  * (like a new file) show in one column. With `file`, lines are highlighted in the context of the
- * whole file; plain text shows until highlighting is ready.
+ * whole file. Plain text shows until highlighting is ready; views on screen are highlighted first.
  */
 export function DiffView({
   items,
@@ -470,16 +466,24 @@ export function DiffView({
   const lines = useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items]);
   const width = useMemo(() => codeWidth(lines), [lines]);
   const shown: CodeViewMode = mode === "split" && isOneSided(lines) ? "unified" : mode;
-  const rows = { items, mode: shown, width, scroll, commenting, plainSide };
+  const highlight = useMemo<HighlightRequest | null>(() => {
+    if (!lang) return null;
+    if (file) return (onScreen) => tokenizeDiff(file, lines, lang, onScreen);
+    const code = lines.map((l) => l.text).join("\n");
+    return (onScreen) => tokenize(code, lang, onScreen);
+  }, [file, lines, lang]);
+  const tokens = useTokens(highlight, useOnScreen(scroll.view));
   return (
     <div ref={scroll.view} className="or:font-mono or:text-[12.5px] or:leading-5">
-      {lang ? (
-        <Suspense fallback={<Rows {...rows} tokens={null} />}>
-          <Highlighted {...rows} lines={lines} lang={lang} file={file} />
-        </Suspense>
-      ) : (
-        <Rows {...rows} tokens={null} />
-      )}
+      <Rows
+        items={items}
+        tokens={tokens}
+        mode={shown}
+        width={width}
+        scroll={scroll}
+        commenting={commenting}
+        plainSide={plainSide}
+      />
     </div>
   );
 }

@@ -1,87 +1,42 @@
-import type { HighlighterCore, LanguageRegistration } from "shiki/core";
 import type { CodeLine } from "../model/diff";
 import type { Language } from "../model/language";
+import type { Token } from "./tokenizer";
+import { hurry, tokenizeInWorker } from "./worker-client";
 
-// Syntax highlighting with Shiki's JavaScript regex engine (no WASM). Languages load on demand,
-// so a review only pays for the languages it contains.
+export type { Token } from "./tokenizer";
 
-type LangModule = Promise<{ default: LanguageRegistration[] }>;
+// Highlighted code for the views. Tokenizing runs in a worker (worker-client.ts), so code shows as
+// plain text first and gets its colours when they're ready. Results are kept while the page is
+// open: code shown again has its colours at once.
 
-const LOADERS: Record<Language, () => LangModule> = {
-  typescript: () => import("shiki/langs/typescript.mjs"),
-  tsx: () => import("shiki/langs/tsx.mjs"),
-  javascript: () => import("shiki/langs/javascript.mjs"),
-  jsx: () => import("shiki/langs/jsx.mjs"),
-  json: () => import("shiki/langs/json.mjs"),
-  css: () => import("shiki/langs/css.mjs"),
-  html: () => import("shiki/langs/html.mjs"),
-  markdown: () => import("shiki/langs/markdown.mjs"),
-  yaml: () => import("shiki/langs/yaml.mjs"),
-  sql: () => import("shiki/langs/sql.mjs"),
-  python: () => import("shiki/langs/python.mjs"),
-  go: () => import("shiki/langs/go.mjs"),
-  rust: () => import("shiki/langs/rust.mjs"),
-  java: () => import("shiki/langs/java.mjs"),
-  kotlin: () => import("shiki/langs/kotlin.mjs"),
-  shellscript: () => import("shiki/langs/shellscript.mjs"),
-  prisma: () => import("shiki/langs/prisma.mjs"),
-  graphql: () => import("shiki/langs/graphql.mjs"),
-};
+export type Tokens = Token[][] | null;
 
-export interface Token {
-  content: string;
-  offset: number;
-  style?: Record<string, string>;
+const settled = new WeakMap<Promise<Tokens>, Tokens>();
+
+function track(promise: Promise<Tokens>): Promise<Tokens> {
+  void promise.then((tokens) => settled.set(promise, tokens));
+  return promise;
 }
 
-let highlighter: Promise<HighlighterCore> | null = null;
+/** The tokens of a promise from this module once it has settled; undefined before. */
+export const settledTokens = (promise: Promise<Tokens>): Tokens | undefined => settled.get(promise);
 
-function getHighlighter(): Promise<HighlighterCore> {
-  highlighter ??= (async () => {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }, light, dark] = await Promise.all([
-      import("shiki/core"),
-      import("shiki/engine/javascript"),
-      import("shiki/themes/github-light.mjs"),
-      import("shiki/themes/github-dark.mjs"),
-    ]);
-    return createHighlighterCore({
-      themes: [light.default, dark.default],
-      langs: [],
-      engine: createJavaScriptRegexEngine(),
-    });
-  })();
-  return highlighter;
-}
-
-const cache = new Map<string, Promise<Token[][] | null>>();
+const cache = new Map<string, Promise<Tokens>>();
 
 /**
- * Tokenizes code into lines of tokens. Each token carries both theme colours as CSS variables;
- * the stylesheet picks one. Results are cached, so the same promise can be passed to `use()`.
+ * Tokenizes code into lines of tokens (null when it can't). Each token carries both theme colours
+ * as CSS variables; the stylesheet picks one. The same code gets the same promise; `onScreen`
+ * moves it ahead of code that isn't.
  */
-export function tokenize(code: string, lang: Language): Promise<Token[][] | null> {
+export function tokenize(code: string, lang: Language, onScreen = false): Promise<Tokens> {
   const key = `${lang}\u0000${code}`;
-  let result = cache.get(key);
-  if (!result) {
-    result = (async () => {
-      const load = LOADERS[lang];
-      try {
-        const shiki = await getHighlighter();
-        if (!shiki.getLoadedLanguages().includes(lang)) await shiki.loadLanguage((await load()).default);
-        const { tokens } = shiki.codeToTokens(code, {
-          lang,
-          themes: { light: "github-light", dark: "github-dark" },
-          defaultColor: false,
-        });
-        return tokens.map((line) =>
-          line.map((t) => ({ content: t.content, offset: t.offset, ...(t.htmlStyle ? { style: t.htmlStyle } : {}) }))
-        );
-      } catch {
-        return null; // Highlighting is a nicety; plain code is always fine.
-      }
-    })();
-    cache.set(key, result);
+  const cached = cache.get(key);
+  if (cached) {
+    if (onScreen) hurry(code, lang);
+    return cached;
   }
+  const result = track(tokenizeInWorker(code, lang, onScreen));
+  cache.set(key, result);
   return result;
 }
 
@@ -91,47 +46,60 @@ export interface FileSources {
   headContent?: string | undefined;
 }
 
-const diffCache = new WeakMap<FileSources, Map<string, Promise<Token[][] | null>>>();
+const diffCache = new WeakMap<FileSources, Map<string, Promise<Tokens>>>();
 
 const lineText = (tokens: Token[] | undefined) => tokens?.map((t) => t.content).join("");
+
+/** Each side of a hunk as code of its own: the old side (context and removed lines), and the new. */
+function sides(lines: CodeLine[]) {
+  const old = lines.flatMap((l, i) => (l.kind === "add" ? [] : [i]));
+  const now = lines.flatMap((l, i) => (l.kind === "del" ? [] : [i]));
+  const text = (indexes: number[]) => indexes.map((i) => lines[i]!.text).join("\n");
+  return { old, now, oldText: text(old), newText: text(now) };
+}
 
 /**
  * Tokenizes diff lines in the context of their whole file, so a hunk that starts inside a comment
  * or string is still highlighted correctly: added and context lines come from the new file,
  * removed lines from the old one. Lines the file can't provide (no content in the bundle, or it
- * doesn't match) are tokenized from the hunk, each side on its own. Cached per file and line range, so the same
- * promise can be passed to `use()`.
+ * doesn't match) are tokenized from the hunk, each side on its own. Cached per file and line
+ * range; `onScreen` as for `tokenize`.
  */
-export function tokenizeDiff(file: FileSources, lines: CodeLine[], lang: Language): Promise<Token[][] | null> {
+export function tokenizeDiff(file: FileSources, lines: CodeLine[], lang: Language, onScreen = false): Promise<Tokens> {
+  const base = file.baseContent === undefined ? null : tokenize(file.baseContent, lang, onScreen);
+  const head = file.headContent === undefined ? null : tokenize(file.headContent, lang, onScreen);
+  // Without a version of the file, its lines come from the hunk: ask for them now, at this urgency.
+  const fromHunk =
+    (!head && lines.some((l) => l.kind !== "del")) || (!base && lines.some((l) => l.kind !== "add"))
+      ? sides(lines)
+      : null;
+  if (fromHunk) {
+    void tokenize(fromHunk.oldText, lang, onScreen);
+    void tokenize(fromHunk.newText, lang, onScreen);
+  }
+
   let perFile = diffCache.get(file);
-  if (!perFile) diffCache.set(file, (perFile = new Map<string, Promise<Token[][] | null>>()));
+  if (!perFile) diffCache.set(file, (perFile = new Map<string, Promise<Tokens>>()));
   const key = `${lang}\u0000${lines.map((l) => `${l.kind}:${l.oldNo ?? ""}:${l.newNo ?? ""}`).join(",")}`;
   let result = perFile.get(key);
   if (!result) {
-    result = (async () => {
-      const [base, head] = await Promise.all([
-        file.baseContent === undefined ? null : tokenize(file.baseContent, lang),
-        file.headContent === undefined ? null : tokenize(file.headContent, lang),
-      ]);
-      const fromFile = lines.map((line) => {
-        const tokens = line.kind === "del" ? base?.[line.oldNo! - 1] : head?.[(line.newNo ?? 0) - 1];
-        return lineText(tokens) === line.text ? tokens : undefined;
-      });
-      if (fromFile.every(Boolean)) return fromFile as Token[][];
-      // Without the file, each side of the hunk is still valid code on its own: tokenize the old
-      // side (context and removed lines) and the new side (context and added lines) separately.
-      const oldSide = lines.flatMap((l, i) => (l.kind === "add" ? [] : [i]));
-      const newSide = lines.flatMap((l, i) => (l.kind === "del" ? [] : [i]));
-      const [oldTokens, newTokens] = await Promise.all([
-        tokenize(oldSide.map((i) => lines[i]!.text).join("\n"), lang),
-        tokenize(newSide.map((i) => lines[i]!.text).join("\n"), lang),
-      ]);
-      if (!oldTokens || !newTokens) return null;
-      const bySide = new Map<number, Token[]>();
-      oldSide.forEach((line, k) => bySide.set(line, oldTokens[k] ?? []));
-      newSide.forEach((line, k) => bySide.set(line, newTokens[k] ?? []));
-      return fromFile.map((tokens, i) => tokens ?? bySide.get(i) ?? []);
-    })();
+    result = track(
+      (async () => {
+        const [baseTokens, headTokens] = await Promise.all([base, head]);
+        const fromFile = lines.map((line) => {
+          const tokens = line.kind === "del" ? baseTokens?.[line.oldNo! - 1] : headTokens?.[(line.newNo ?? 0) - 1];
+          return lineText(tokens) === line.text ? tokens : undefined;
+        });
+        if (fromFile.every(Boolean)) return fromFile as Token[][];
+        const { old, now, oldText, newText } = fromHunk ?? sides(lines);
+        const [oldTokens, newTokens] = await Promise.all([tokenize(oldText, lang), tokenize(newText, lang)]);
+        if (!oldTokens || !newTokens) return null;
+        const bySide = new Map<number, Token[]>();
+        old.forEach((line, k) => bySide.set(line, oldTokens[k] ?? []));
+        now.forEach((line, k) => bySide.set(line, newTokens[k] ?? []));
+        return fromFile.map((tokens, i) => tokens ?? bySide.get(i) ?? []);
+      })()
+    );
     perFile.set(key, result);
   }
   return result;

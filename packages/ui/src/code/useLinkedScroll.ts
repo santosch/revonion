@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 /** The property the code cells shift by: how far the code is scrolled sideways. */
 export const SCROLL_X = "--or-scroll-x";
@@ -7,17 +7,20 @@ export const SCROLL_X = "--or-scroll-x";
  * Sideways scrolling shared by every code column of a view: each column has its own scrollbar,
  * they all move together, and the code cells follow via `SCROLL_X`. Horizontal wheel and trackpad
  * gestures over the code scroll it too. Line numbers stay in place.
+ *
+ * Nothing here reads or sets a scroll position while the view renders: that would make the browser
+ * lay out the page on the spot, once per view.
  */
 export function useLinkedScroll() {
   const view = useRef<HTMLDivElement>(null);
   const scrollers = useRef(new Set<HTMLDivElement>());
   const position = useRef(0);
 
-  const scrollTo = (x: number) => {
+  const scrollTo = useCallback((x: number) => {
     position.current = x;
     view.current?.style.setProperty(SCROLL_X, `${x}px`);
     for (const scroller of scrollers.current) if (scroller.scrollLeft !== x) scroller.scrollLeft = x;
-  };
+  }, []);
 
   useEffect(() => {
     const element = view.current;
@@ -36,14 +39,14 @@ export function useLinkedScroll() {
   }, []);
 
   /** Ref callback for a column's scrollbar; a new one starts where the others are. */
-  const scroller = (element: HTMLDivElement | null) => {
+  const scroller = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
     scrollers.current.add(element);
-    element.scrollLeft = position.current;
+    if (position.current !== 0) element.scrollLeft = position.current;
     return () => {
       scrollers.current.delete(element);
     };
-  };
+  }, []);
 
   return { view, scroller, scrollTo };
 }

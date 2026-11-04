@@ -7,6 +7,10 @@ import { defaultClientConditions, defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { conditions: ["source", ...defaultClientConditions] },
+  // The highlighting worker is a file of its own next to index.js, found relative to it; as a
+  // module, it loads each language only when a review needs it.
+  base: "./",
+  worker: { format: "es" },
   build: {
     lib: {
       entry: { index: "src/index.ts", demo: "demo/demo-bundle.ts" },

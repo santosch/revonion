@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { tokenize, tokenizeDiff, type Token } from "../src/highlight/highlighter";
+import { tokenizeCode } from "../src/highlight/tokenizer";
 import { parsePatch } from "../src/model/diff";
+
+// Tests have no Web Worker: the worker's work runs here.
+vi.mock("../src/highlight/worker-client", () => ({
+  tokenizeInWorker: (code: string, lang: Parameters<typeof tokenizeCode>[1]) => tokenizeCode(code, lang),
+  hurry: () => undefined,
+}));
 
 // A hunk that starts in the middle of a JSDoc comment: on its own, the highlighter can't know
 // a comment is open and colours words like "this", "of" and "in" as keywords.
