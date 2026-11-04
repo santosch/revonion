@@ -1,11 +1,12 @@
 import { join } from "node:path";
-import { findReferenceProblems, type Evidence, type PullRequest } from "@revonion/schema";
+import { writeFileSync } from "node:fs";
+import { findReferenceProblems, SCHEMA_VERSION, type Evidence, type PullRequest } from "@revonion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aiAnalyzer, type Pass } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
-import type { EditOutput, InvestigateOutput, MapOutput, PolishOutput } from "../src/ai/schemas.ts";
+import type { EditOutput, FeedbackOutput, InvestigateOutput, MapOutput, PolishOutput } from "../src/ai/schemas.ts";
 import { generate } from "../src/generate.ts";
-import type { GitHubSource } from "../src/github.ts";
+import type { GitHubSource, ReviewThread } from "../src/github.ts";
 import { TestRepo } from "./helpers.ts";
 
 /** The hunk ids the map prompt shows, per file, as the model would read them. */
@@ -22,9 +23,10 @@ function hunksIn(prompt: string): Map<string, string[]> {
 }
 
 type Script = {
-  map: (hunks: Map<string, string[]>) => MapOutput;
+  map?: (hunks: Map<string, string[]>) => MapOutput;
   investigate?: (request: ModelRequest) => InvestigateOutput;
   edit?: (request: ModelRequest) => EditOutput;
+  feedback?: (request: ModelRequest) => FeedbackOutput;
   polish?: (request: ModelRequest) => PolishOutput;
 };
 
@@ -71,6 +73,20 @@ const emptyInvestigation = (patch: Partial<InvestigateOutput> = {}): Investigate
   ...patch,
 });
 
+/** A conversation on a line of the invoice route, written on `commit`. */
+const threadBase = (commit: string): ReviewThread => ({
+  id: "PRRT",
+  url: "https://github.com/acme/shop/pull/7#discussion_r2",
+  path: "src/api/invoice.ts",
+  side: "new",
+  startLine: 1,
+  endLine: 1,
+  commit,
+  resolved: false,
+  outdated: false,
+  comments: [{ author: "reviewer", body: "Rename it?", createdAt: "2026-11-02T10:00:00Z" }],
+});
+
 /** The candidates the edit prompt shows: id, title, layer. */
 function candidatesIn(prompt: string) {
   return [...prompt.matchAll(/^### (c\d+): (.*)\n\w+, ([\w-]+) layer/gm)].map(([, id, title, layer]) => ({
@@ -114,8 +130,10 @@ const NO_EDIT: EditOutput = {
 describe("the AI analyzer", () => {
   let repo: TestRepo;
   let pr: PullRequest;
+  let threads: ReviewThread[];
 
   beforeEach(() => {
+    threads = [];
     repo = new TestRepo();
     repo.git("remote", "add", "origin", "https://github.com/acme/shop.git");
     repo.write({
@@ -158,6 +176,7 @@ describe("the AI analyzer", () => {
     checks: async (): Promise<Evidence[]> => [
       { id: "check-1", kind: "ci-check", title: "test", status: "pass", groupIds: [] },
     ],
+    reviewThreads: async () => threads,
   };
   const run = (runtime: Runtime, maxCostUsd?: number) =>
     generate({
@@ -684,5 +703,158 @@ describe("the AI analyzer", () => {
       edges: [{ from: "ui", to: "route", label: "GET" }],
     });
     expect(findReferenceProblems(bundle)).toEqual([]);
+  });
+
+  describe("in a later round", () => {
+    const invoiceQuestion = emptyInvestigation({
+      questions: [
+        {
+          kind: "risk",
+          layer: "details",
+          category: "auth",
+          title: "Invoice route isn't behind withAuth",
+          context: "Other routes wrap their handler in `withAuth`.",
+          question: "Should the invoice route require a signed-in customer?",
+          options: options(["Public on purpose", "Wrap it in withAuth"]),
+          anchors: [{ path: "src/api/invoice.ts", side: "new", startLine: 1, endLine: 3 }],
+          priority: 90,
+          related: [],
+          evidenceIds: [],
+        },
+      ],
+    });
+    const roundOne = () =>
+      scripted({ map: (hunks) => map(hunks), investigate: () => invoiceQuestion, edit: (request) => keeping(request) });
+
+    /** Commits a change and makes it the PR's head. */
+    const push = (files: Record<string, string>, message: string) => {
+      repo.write(files);
+      pr = { ...pr, headSha: repo.commit(message) };
+    };
+
+    /** The reviewer's answers to a round, saved where the app keeps them. */
+    const answer = (round: number, questionId: string, optionId: string) =>
+      writeFileSync(
+        join(repo.dir, ".onion-review", "acme", "shop", "7", `round-${round}.answers.json`),
+        JSON.stringify({
+          schemaVersion: SCHEMA_VERSION,
+          pr: { owner: "acme", repo: "shop", number: 7 },
+          round,
+          headSha: pr.headSha,
+          answers: [{ questionId, optionId, answeredAt: "2026-11-04T10:00:00.000Z" }],
+        })
+      );
+
+    it("keeps the groups whose code didn't change and analyses only the rest", async () => {
+      const first = await run(roundOne().runtime);
+      const [asked] = first.bundle.questions;
+      answer(1, asked!.id, "o2");
+
+      push({ "src/util/format.ts": "export const money = (cents) => (cents / 100).toFixed(2);\n" }, "Simpler money");
+      const { runtime, requests } = scripted({
+        map: (hunks) => {
+          // Only the changed file is grouped again.
+          expect([...hunks.keys()]).toEqual(["src/util/format.ts"]);
+          return map(hunks, { groups: map(hunks).groups.slice(1) });
+        },
+        edit: (request) => {
+          expect(request.prompt).toContain("Decisions the reviewer made in earlier rounds");
+          expect(request.prompt).toContain("Wrap it in withAuth");
+          return keeping(request);
+        },
+      });
+      const { bundle } = await run(runtime);
+
+      expect(requests.map((r) => r.pass)).toEqual(["map", "edit"]);
+      expect(requests[0]!.prompt).toContain('key "g-invoice-route": Invoice route');
+      expect(bundle.round).toMatchObject({ number: 2, previous: { number: 1 } });
+      expect(bundle.groups.map((g) => [g.id, g.sinceLastRound])).toEqual([
+        ["g-money-format", "changed"],
+        ["g-invoice-route", "unchanged"],
+        ["g-proof-lockfile-only", undefined],
+      ]);
+      // Answered last round, on code that didn't change: not asked again.
+      expect(bundle.questions).toEqual([]);
+      expect(findReferenceProblems(bundle)).toEqual([]);
+    });
+
+    it("asks a decision of an unchanged group again while it's unanswered", async () => {
+      await run(roundOne().runtime);
+      push({ "src/util/format.ts": "export const money = (cents) => (cents / 100).toFixed(2);\n" }, "Simpler money");
+      const { runtime } = scripted({
+        map: (hunks) => map(hunks, { groups: map(hunks).groups.slice(1) }),
+        edit: (request) => keeping(request),
+      });
+      const { bundle } = await run(runtime);
+      expect(bundle.questions.map((q) => [q.title, q.groupId])).toEqual([
+        ["Invoice route isn't behind withAuth", "g-invoice-route"],
+      ]);
+    });
+
+    it("asks the model nothing when no code changed, but checks earlier feedback against the code", async () => {
+      const first = await run(roundOne().runtime);
+      repo.git("commit", "--quiet", "--allow-empty", "-m", "Nothing");
+      pr = { ...pr, headSha: repo.git("rev-parse", "HEAD").trim() };
+      threads = [
+        {
+          id: "PRRT_1",
+          url: "https://github.com/acme/shop/pull/7#discussion_r1",
+          path: "src/api/invoice.ts",
+          side: "new",
+          startLine: 2,
+          endLine: 2,
+          commit: first.bundle.pr.headSha,
+          resolved: false,
+          outdated: false,
+          comments: [
+            { author: "reviewer", body: "Check the order belongs to the caller.", createdAt: "2026-11-03T10:00:00Z" },
+            { author: "a-colleague", body: "Done.", createdAt: "2026-11-03T11:00:00Z" },
+          ],
+        },
+        // Resolved, or on the reviewed commit: nothing to check.
+        { ...threadBase(first.bundle.pr.headSha), id: "PRRT_2", resolved: true },
+        { ...threadBase(pr.headSha), id: "PRRT_3" },
+      ];
+      const { runtime, requests } = scripted({
+        feedback: (request) => {
+          expect(request.prompt).toContain("### t1: src/api/invoice.ts, lines 2-2 on commit");
+          expect(request.prompt).toContain("Done.");
+          expect(request.prompt).toContain("The file didn't change since.");
+          return {
+            checks: [
+              {
+                thread: "t1",
+                verdict: "not-addressed",
+                title: "Ownership check",
+                explanation: "`invoice` still renders any id.",
+                askAgain: "Check that the order belongs to the caller, as asked",
+                anchors: [{ path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 2 }],
+              },
+            ],
+          };
+        },
+      });
+      const { bundle } = await run(runtime);
+
+      expect(requests.map((r) => r.pass)).toEqual(["feedback"]);
+      expect(bundle.groups.map((g) => g.sinceLastRound)).toEqual(["unchanged", "unchanged", undefined]);
+      expect(bundle.layers.bigPicture.explanation).toBe(first.bundle.layers.bigPicture.explanation);
+      const [check] = bundle.feedbackChecks;
+      expect(check).toMatchObject({
+        verdict: "not-addressed",
+        thread: { author: "reviewer", before: { code: "  return render(req.params.id);", startLine: 2 } },
+        anchors: [{ path: "src/api/invoice.ts", startLine: 2, endLine: 2 }],
+      });
+      const feedback = bundle.questions.find((q) => q.kind === "feedback");
+      expect(feedback).toMatchObject({
+        feedbackCheckId: check!.id,
+        groupId: "g-invoice-route",
+        options: [
+          { outcome: "fine" },
+          { label: "Check that the order belongs to the caller, as asked", outcome: "change" },
+        ],
+      });
+      expect(findReferenceProblems(bundle)).toEqual([]);
+    });
   });
 });

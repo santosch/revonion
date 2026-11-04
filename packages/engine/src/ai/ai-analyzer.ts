@@ -8,6 +8,7 @@ import {
   type Hunk,
   type ModelRun,
   type OutlineEntry,
+  type FeedbackCheck,
   type Question,
   type QuestionOption,
   type Warning,
@@ -25,19 +26,23 @@ import {
 } from "../analyzer.ts";
 import { Git } from "../git.ts";
 import { resolveAnchor, resolveSnippet, SourceFiles, type RawAnchor } from "./anchors.ts";
+import { briefOf, feedbackCheck, feedbackDecision, threadsToCheck, THREADS_PER_CALL } from "./feedback.ts";
 import {
   editPrompt,
   investigatePrompt,
   mapPrompt,
   polishPrompt,
   systemPrompts,
+  feedbackPrompt,
   type Candidate,
+  type EarlierDecisions,
   type GroupBrief,
 } from "./prompts.ts";
 import { DEFAULT_STYLE, styleProblems } from "./style.ts";
 import { ModelError, type Effort, type ModelRequest, type Runtime } from "./runtime.ts";
 import {
   EditOutputSchema,
+  FeedbackOutputSchema,
   InvestigateOutputSchema,
   jsonSchema,
   MapOutputSchema,
@@ -51,11 +56,17 @@ import {
 // (reading the repository), then edit the questions into one review. The model only points at
 // code; every pointer is checked against the code before it goes into the review.
 
-export type Pass = "map" | "investigate" | "edit" | "polish";
+export type Pass = "map" | "investigate" | "feedback" | "edit" | "polish";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
-const EFFORT: Record<Pass, Effort> = { map: "medium", investigate: "high", edit: "medium", polish: "low" };
+const EFFORT: Record<Pass, Effort> = {
+  map: "medium",
+  investigate: "high",
+  feedback: "medium",
+  edit: "medium",
+  polish: "low",
+};
 
 /** Texts the polish pass rewrites at most, in one call. */
 const MAX_POLISH = 80;
@@ -124,9 +135,15 @@ const byKey = (drafts: Draft[]) => {
 
 /**
  * The groups the map proposes, made whole: every hunk in exactly one group, every file placed.
- * `reserved` are group ids already taken (the proven-harmless groups).
+ * `reserved` are group ids already taken (the proven-harmless groups, the kept ones); `known` are
+ * keys of kept groups that `dependsOn` may name.
  */
-function buildGroups(map: MapOutput, toGroup: FileChange[], reserved: Iterable<string>): Draft[] {
+function buildGroups(
+  map: MapOutput,
+  toGroup: FileChange[],
+  reserved: Iterable<string>,
+  known: ReadonlyMap<string, string> = new Map()
+): Draft[] {
   const fileOfHunk = new Map(toGroup.flatMap((file) => file.hunks.map((hunk) => [hunk.id, { file, hunk }] as const)));
   const hunkless = new Set(toGroup.filter((f) => f.hunks.length === 0).map((f) => f.path));
   const claimed = new Set<string>();
@@ -174,7 +191,7 @@ function buildGroups(map: MapOutput, toGroup: FileChange[], reserved: Iterable<s
     });
   }
 
-  const idOfKey = new Map<string, string>();
+  const idOfKey = new Map<string, string>(known);
   for (const d of drafts) if (!idOfKey.has(d.proposed.key)) idOfKey.set(d.proposed.key, d.id);
   return drafts.map(({ proposed, hunkIds, paths, id }, order) => {
     const byFile = new Map<FileChange, Hunk[]>();
@@ -204,6 +221,69 @@ function buildGroups(map: MapOutput, toGroup: FileChange[], reserved: Iterable<s
         contentHash: contentHash(toGroup, new Set(hunkIds)),
       },
     };
+  });
+}
+
+/** What the last round leaves standing: its groups whose code didn't change, and their decisions. */
+interface Kept {
+  groups: Group[];
+  /** Their decisions the reviewer didn't answer yet: asked again as they are. */
+  questions: Question[];
+  warnings: Warning[];
+  /** Decisions the reviewer answered, so they aren't asked again. */
+  answered: EarlierDecisions["answered"];
+}
+
+/**
+ * The groups of the last round whose hunks are all still there, unchanged (same ids: same file,
+ * lines and content): their analysis holds, so they're kept without asking the model again. Only
+ * for a new commit: generating the same one again analyses everything anew.
+ */
+export function keptFromLastRound(input: AnalysisInput, toGroup: FileChange[]): Kept {
+  const { previous, previousAnswers } = input;
+  // Generating the same commit again is asking for a new analysis.
+  if (!previous || previous.pr.headSha === input.pr.headSha) {
+    return { groups: [], questions: [], warnings: [], answered: [] };
+  }
+  const hunks = new Set(toGroup.flatMap((f) => f.hunks.map((h) => h.id)));
+  const hunkless = new Set(toGroup.filter((f) => f.hunks.length === 0).map((f) => f.path));
+  const groups = previous.groups
+    .filter(
+      (g) =>
+        g.triage.level !== "verified-harmless" &&
+        g.hunkIds.length + g.paths.length > 0 &&
+        g.hunkIds.every((id) => hunks.has(id)) &&
+        g.paths.every((path) => hunkless.has(path))
+    )
+    .map((g) => ({ ...g, sinceLastRound: "unchanged" as const }));
+  const ids = new Set(groups.map((g) => g.id));
+  const answerOf = (q: Question) => {
+    const a = previousAnswers?.answers.find((x) => x.questionId === q.id);
+    if (!a || (!a.optionId && !a.comment?.trim())) return null;
+    const option = q.options.find((o) => o.id === a.optionId);
+    return [option?.label, a.comment?.trim()].filter(Boolean).join(". ");
+  };
+  // Earlier feedback is checked anew each round; its decisions don't carry over.
+  const asked = previous.questions.filter((q) => q.kind !== "feedback");
+  return {
+    groups,
+    questions: asked.filter((q) => q.groupId && ids.has(q.groupId) && answerOf(q) === null),
+    warnings: previous.warnings.filter((w) => ids.has(w.groupId)),
+    answered: asked.flatMap((q) => {
+      const answer = answerOf(q);
+      return answer === null ? [] : [{ title: q.title, question: q.question, answer }];
+    }),
+  };
+}
+
+/** The files with the hunks (and hunkless files) that kept groups don't hold. */
+function notKept(toGroup: FileChange[], kept: Group[]): FileChange[] {
+  const hunks = new Set(kept.flatMap((g) => g.hunkIds));
+  const paths = new Set(kept.flatMap((g) => g.paths));
+  return toGroup.flatMap((file) => {
+    if (file.hunks.length === 0) return paths.has(file.path) ? [] : [file];
+    const left = file.hunks.filter((h) => !hunks.has(h.id));
+    return left.length === 0 ? [] : [{ ...file, hunks: left }];
   });
 }
 
@@ -351,15 +431,39 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         };
       }
 
-      // 1 · Map
-      progress(`Mapping the PR with ${modelFor("map")} (limit ${dollars(cap)})…`);
+      // Round 2 on: groups whose code didn't change keep their analysis; only the rest is analysed.
+      const kept = keptFromLastRound(input, toGroup);
+      const fresh = notKept(toGroup, kept.groups);
+      const keptBriefs: GroupBrief[] = kept.groups.map((g) => ({
+        key: g.id,
+        title: g.title,
+        summary: g.summary,
+        triageReason: g.triage.reason,
+      }));
+      const { previous } = input;
+      if (previous && kept.groups.length > 0) {
+        progress(`  ${kept.groups.length} group(s) unchanged since round ${previous.round.number}, kept as they were`);
+      }
+
+      // 1 · Map (when nothing changed since the last round, its big picture holds)
       let map: MapOutput;
       try {
-        map = await call("map", MapOutputSchema, {
-          system: system.map,
-          prompt: mapPrompt(input, toGroup),
-          explore: false,
-        });
+        if (fresh.length === 0 && kept.groups.length > 0 && previous) {
+          const { explanation, statedIntent, delivered, scopeNotes } = previous.layers.bigPicture;
+          map = {
+            groups: [],
+            diagrams: [],
+            scopeQuestions: [],
+            bigPicture: { explanation, statedIntent, delivered, scopeNotes },
+          };
+        } else {
+          progress(`Mapping the PR with ${modelFor("map")} (limit ${dollars(cap)})…`);
+          map = await call("map", MapOutputSchema, {
+            system: system.map,
+            prompt: mapPrompt(input, fresh, keptBriefs),
+            explore: false,
+          });
+        }
       } catch (error) {
         if (options.fallBack === false || options.signal?.aborted) throw error;
         const basic = await basicAnalyzer.analyze(input);
@@ -371,13 +475,16 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         };
       }
       const proven = provenGroups(input, 0);
-      const drafts = buildGroups(
-        map,
-        toGroup,
-        proven.map((g) => g.id)
-      );
-      const groupIdOfKey = byKey(drafts);
-      progress(`  ${drafts.length} group(s), ${dollars(spent())} so far`);
+      const keptIds = new Map(kept.groups.map((g) => [g.id, g.id]));
+      const drafts = buildGroups(map, fresh, [...proven.map((g) => g.id), ...keptIds.keys()], keptIds);
+      if (previous) {
+        const before = new Set(previous.files.map((f) => f.path));
+        for (const d of drafts) {
+          d.group.sinceLastRound = d.files.some(({ file }) => before.has(file.path)) ? "changed" : "new";
+        }
+      }
+      const groupIdOfKey = new Map([...keptIds, ...byKey(drafts)]);
+      progress(`  ${drafts.length} group(s) to analyse, ${dollars(spent())} so far`);
 
       // 2 · Investigate every group that needs a human, a few at a time.
       const toInvestigate = drafts.filter((d) => d.group.triage.level === "needs-you");
@@ -385,7 +492,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       let open = toInvestigate.length;
       const findings = await inBatches(toInvestigate, options.concurrency ?? 4, async (draft) => {
         try {
-          const others = drafts.filter((d) => d !== draft).map((d) => d.brief);
+          const others = [...drafts.filter((d) => d !== draft).map((d) => d.brief), ...keptBriefs];
           const found = await call(
             "investigate",
             InvestigateOutputSchema,
@@ -408,12 +515,54 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       });
 
-      const code = new SourceFiles(
-        new Git(input.root),
-        input.pr.mergeBaseSha ?? input.pr.baseSha,
-        input.pr.headSha,
-        input.files
+      // Feedback: open conversations written on older commits, checked against the code now.
+      const git = new Git(input.root);
+      const toCheck = threadsToCheck(input.threads ?? [], input.pr.headSha);
+      const briefed = (
+        await Promise.all(
+          toCheck.map(async (thread, i) => {
+            const made = await briefOf(git, thread, `t${i + 1}`, input.pr.headSha).catch(() => null);
+            return made ? [{ thread, ...made }] : [];
+          })
+        )
+      ).flat();
+      const batches = Array.from({ length: Math.ceil(briefed.length / THREADS_PER_CALL) }, (_, i) =>
+        briefed.slice(i * THREADS_PER_CALL, (i + 1) * THREADS_PER_CALL)
       );
+      if (briefed.length > 0) progress(`Checking ${briefed.length} earlier comment(s) with ${modelFor("feedback")}…`);
+      let unchecked = batches.length;
+      const checked = (
+        await inBatches(batches, options.concurrency ?? 4, async (batch) => {
+          try {
+            const found = await call(
+              "feedback",
+              FeedbackOutputSchema,
+              {
+                label: `${batch.length} earlier comment(s)`,
+                system: system.feedback,
+                prompt: feedbackPrompt(
+                  input,
+                  batch.map((b) => b.brief)
+                ),
+                explore: false,
+              },
+              Math.max(1, unchecked)
+            );
+            return found.checks.flatMap((output) => {
+              const item = batch.find((b) => b.brief.id === output.thread);
+              return item ? [{ ...item, output }] : [];
+            });
+          } catch (error) {
+            options.signal?.throwIfAborted();
+            warnings.push(`Couldn't check ${batch.length} earlier comment(s): ${(error as Error).message}`);
+            return [];
+          } finally {
+            unchecked--;
+          }
+        })
+      ).flat();
+
+      const code = new SourceFiles(git, input.pr.mergeBaseSha ?? input.pr.baseSha, input.pr.headSha, input.files);
       const resolveAll = async (raw: RawAnchor[]) =>
         (await Promise.all(raw.map((a) => resolveAnchor(a, code)))).filter((a): a is Anchor => a !== null);
 
@@ -460,26 +609,42 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         options: question.options.map((o) => `${o.label} (${o.outcome})`),
         priority: question.priority,
       }));
-      progress(`Editing ${candidates.length} candidate question(s) with ${modelFor("edit")}…`);
       let edit: EditOutput;
       try {
-        edit = await call("edit", EditOutputSchema, {
-          system: system.edit,
-          prompt: editPrompt(
-            input,
-            map.bigPicture.delivered,
-            map.bigPicture.scopeNotes,
-            drafts.map((d) => ({ title: d.group.title, summary: d.group.summary, triage: d.group.triage.level })),
-            candidates,
-            warningCandidates.map(({ id, draft, warning: { text, anchor } }) => ({
-              id,
-              group: draft.group.title,
-              text,
-              at: `${anchor.path}:${anchor.startLine}-${anchor.endLine}`,
-            }))
-          ),
-          explore: false,
-        });
+        if (fresh.length === 0 && kept.groups.length > 0 && previous) {
+          // Nothing new to edit: the last round's architecture and scope notes hold.
+          edit = {
+            choices: [],
+            questions: [],
+            warnings: [],
+            scopeNotes: previous.layers.bigPicture.scopeNotes,
+            architectureExplanation: previous.layers.architecture.explanation,
+          };
+        } else {
+          progress(`Editing ${candidates.length} candidate question(s) with ${modelFor("edit")}…`);
+          edit = await call("edit", EditOutputSchema, {
+            system: system.edit,
+            prompt: editPrompt(
+              input,
+              map.bigPicture.delivered,
+              map.bigPicture.scopeNotes,
+              [...drafts.map((d) => d.group), ...kept.groups].map((g) => ({
+                title: g.title,
+                summary: g.summary,
+                triage: g.triage.level,
+              })),
+              candidates,
+              warningCandidates.map(({ id, draft, warning: { text, anchor } }) => ({
+                id,
+                group: draft.group.title,
+                text,
+                at: `${anchor.path}:${anchor.startLine}-${anchor.endLine}`,
+              })),
+              { kept: kept.questions.map((q) => ({ title: q.title, question: q.question })), answered: kept.answered }
+            ),
+            explore: false,
+          });
+        }
       } catch (error) {
         options.signal?.throwIfAborted();
         warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
@@ -577,8 +742,22 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       }
       if (dropped > 0) warnings.push(`${dropped} question(s) dropped: the code they pointed at wasn't there.`);
-      // The same question twice (same kind, group, title) is asked once.
-      const unique = questions.filter((q, i) => questions.findIndex((o) => o.id === q.id) === i);
+      // Earlier feedback: a check for each conversation, a decision where it isn't clearly addressed.
+      const hunkPath = new Map(toGroup.flatMap((f) => f.hunks.map((h) => [h.id, f.path] as const)));
+      const groupWith = (path: string) =>
+        drafts.find((d) => d.files.some(({ file }) => file.path === path))?.group.id ??
+        kept.groups.find((g) => g.hunkIds.some((id) => hunkPath.get(id) === path))?.id;
+      const feedbackChecks: FeedbackCheck[] = [];
+      for (const { thread, before, output } of checked) {
+        const check = feedbackCheck(thread, `fc-${hash(thread.id)}`, output, await resolveAll(output.anchors), before);
+        feedbackChecks.push(check);
+        const decision = feedbackDecision(check, output, groupWith(check.anchors[0]?.path ?? thread.path));
+        if (decision) questions.push(decision);
+      }
+
+      // The same question twice (same kind, group, title) is asked once; kept ones come too.
+      const all = [...questions, ...kept.questions];
+      const unique = all.filter((q, i) => all.findIndex((o) => o.id === q.id) === i);
 
       // Warnings next to the code: made of candidate warnings, and of candidate questions no
       // decision took up (still in byCandidate); each at the first of their lines that is there.
@@ -613,7 +792,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         codeWarnings.push({ id, groupId, anchor, text: made.text.trim(), comment: made.comment.trim() });
       }
 
-      const groups = [...drafts.map((d) => d.group), ...proven.map((g, i) => ({ ...g, order: drafts.length + i }))];
+      // What changed since the last round first: that's what the reviewer hasn't seen.
+      const groups = [...drafts.map((d) => d.group), ...kept.groups, ...proven].map((g, order) => ({ ...g, order }));
       const analysis: Analysis = {
         model: modelFor("investigate"),
         style,
@@ -627,14 +807,19 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             statedIntent: map.bigPicture.statedIntent || input.pr.body.trim() || "_The PR has no description._",
             delivered: map.bigPicture.delivered,
             scopeNotes: edit.scopeNotes,
-            visuals: [...input.screenshots, ...buildDiagrams(map, groupIdOfKey)],
+            visuals: [
+              ...input.screenshots,
+              ...(fresh.length === 0 && kept.groups.length > 0 && previous
+                ? previous.layers.bigPicture.visuals.filter((v) => v.kind !== "screenshot")
+                : buildDiagrams(map, groupIdOfKey)),
+            ],
           },
           architecture: { explanation: edit.architectureExplanation, dependencyChanges: input.dependencyChanges },
           details: { explanation: "", blindSpots: [] },
         },
         questions: unique,
-        codeWarnings,
-        feedbackChecks: [],
+        codeWarnings: [...codeWarnings, ...kept.warnings],
+        feedbackChecks,
       };
 
       // 4 · Polish: the texts that break the style's rules are rewritten.

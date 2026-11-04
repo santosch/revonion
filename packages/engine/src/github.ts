@@ -16,6 +16,53 @@ export interface GitHubSource {
    * downloaded are missing from the result.
    */
   images?(owner: string, repo: string, number: number, urls: string[]): Promise<Map<string, ImageFile>>;
+  /** The PR's conversations on lines of its code, for checking whether feedback was addressed. */
+  reviewThreads?(owner: string, repo: string, number: number): Promise<ReviewThread[]>;
+}
+
+/** A conversation on lines of a PR's code, as it was written. */
+export interface ReviewThread {
+  id: string;
+  url: string;
+  path: string;
+  /** The lines it was written on, in the commit it was written on. */
+  side: "old" | "new";
+  startLine: number;
+  endLine: number;
+  commit: string;
+  resolved: boolean;
+  /** Its lines changed since it was written. */
+  outdated: boolean;
+  comments: { author: string; body: string; createdAt: string }[];
+}
+
+interface ThreadsPage {
+  repository: {
+    pullRequest: {
+      reviewThreads: {
+        nodes: {
+          id: string;
+          path: string;
+          originalLine: number | null;
+          originalStartLine: number | null;
+          diffSide: "LEFT" | "RIGHT";
+          subjectType: "LINE" | "FILE";
+          isResolved: boolean;
+          isOutdated: boolean;
+          comments: {
+            nodes: {
+              url: string;
+              body: string;
+              createdAt: string;
+              author: { login: string } | null;
+              originalCommit: { oid: string } | null;
+            }[];
+          };
+        }[];
+        pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      };
+    } | null;
+  };
 }
 
 export interface ImageFile {
@@ -272,6 +319,54 @@ export function octokitSource(token: string): GitHubSource {
         files.set(url, file);
       }
       return files;
+    },
+
+    async reviewThreads(owner, repo, number) {
+      const threads: ReviewThread[] = [];
+      let after: string | null = null;
+      do {
+        const page: ThreadsPage = await gql<ThreadsPage>(
+          `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+            repository(owner: $owner, name: $repo) {
+              pullRequest(number: $number) {
+                reviewThreads(first: 50, after: $after) {
+                  nodes {
+                    id path originalLine originalStartLine diffSide subjectType isResolved isOutdated
+                    comments(first: 50) { nodes { url body createdAt author { login } originalCommit { oid } } }
+                  }
+                  pageInfo { hasNextPage endCursor }
+                }
+              }
+            }
+          }`,
+          { owner, repo, number, after }
+        );
+        const found = page.repository.pullRequest?.reviewThreads;
+        if (!found) break;
+        for (const t of found.nodes) {
+          const first = t.comments.nodes[0];
+          // Only conversations on lines: those have code to compare.
+          if (t.subjectType !== "LINE" || t.originalLine === null || !first?.originalCommit) continue;
+          threads.push({
+            id: t.id,
+            url: first.url,
+            path: t.path,
+            side: t.diffSide === "LEFT" ? "old" : "new",
+            startLine: t.originalStartLine ?? t.originalLine,
+            endLine: t.originalLine,
+            commit: first.originalCommit.oid,
+            resolved: t.isResolved,
+            outdated: t.isOutdated,
+            comments: t.comments.nodes.map((c) => ({
+              author: c.author?.login ?? "ghost",
+              body: c.body,
+              createdAt: c.createdAt,
+            })),
+          });
+        }
+        after = found.pageInfo.hasNextPage ? found.pageInfo.endCursor : null;
+      } while (after);
+      return threads;
     },
 
     async checks(owner, repo, sha) {

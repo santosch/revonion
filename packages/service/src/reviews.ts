@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { StateDir } from "@revonion/engine";
 import { parseAnswers, type PrRef, type ReviewAnswers, type ReviewBundle, type ReviewSummary } from "@revonion/schema";
 
@@ -38,7 +37,7 @@ export class Reviews {
   }
 
   answersPath(pr: PrRef, round: number): string {
-    return join(this.state.prDir(pr), `round-${round}.answers.json`);
+    return this.state.answersPath(pr, round);
   }
 
   /** The answers given in a round; null if there are none yet. Answers that can't be read are kept aside. */

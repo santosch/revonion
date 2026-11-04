@@ -9,6 +9,7 @@ import type {
   OmittedFile,
   PullRequest,
   Question,
+  ReviewAnswers,
   ReviewBundle,
   ReviewBundleInput,
   Visual,
@@ -16,6 +17,7 @@ import type {
   WritingStyle,
 } from "@revonion/schema";
 import type { DependencyChange } from "./dependencies.ts";
+import type { ReviewThread } from "./github.ts";
 
 /** Everything known about a PR before any judgment: the facts an analyzer works from. */
 export interface AnalysisInput {
@@ -31,6 +33,10 @@ export interface AnalysisInput {
   root: string;
   /** The previous round's bundle, if there is one. */
   previous?: ReviewBundle;
+  /** The reviewer's answers to the previous round, if there are any. */
+  previousAnswers?: ReviewAnswers;
+  /** The PR's conversations on lines of its code, for checking whether feedback was addressed. */
+  threads?: ReviewThread[];
   /** Tells the user what's happening, for long analyses. */
   progress?: (message: string) => void;
 }

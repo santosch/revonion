@@ -206,6 +206,38 @@ export const EditOutputSchema = z.object({
 });
 export type EditOutput = z.infer<typeof EditOutputSchema>;
 
+export const VERDICTS = [
+  "addressed",
+  "partially-addressed",
+  "not-addressed",
+  "addressed-differently",
+  "unclear",
+] as const;
+
+export const FeedbackOutputSchema = z.object({
+  checks: z.array(
+    z.object({
+      thread: z.string().describe("The conversation's id, as given"),
+      verdict: z
+        .enum(VERDICTS)
+        .describe(
+          '"addressed": the code now does what was asked; "partially-addressed": some of it; "not-addressed": nothing changed for it; "addressed-differently": the concern is solved another way; "unclear": the code does not tell'
+        ),
+      title: z.string().describe("Short label for lists, a few words"),
+      explanation: z.string().describe("Markdown: what changed for it and why that is the verdict"),
+      askAgain: z
+        .string()
+        .describe(
+          "Unless addressed: what to ask the author for now, as an answer that makes sense on its own (e.g. 'Validate id with orderParams, as asked'); else an empty string"
+        ),
+      anchors: z
+        .array(RawAnchorSchema)
+        .describe("Where the code it was about is now: new side, line numbers of the code now; [] if it's gone"),
+    })
+  ),
+});
+export type FeedbackOutput = z.infer<typeof FeedbackOutputSchema>;
+
 export const PolishOutputSchema = z.object({
   texts: z.array(z.object({ id: z.string(), text: z.string().describe("The rewritten text") })),
 });

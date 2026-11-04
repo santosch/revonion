@@ -133,6 +133,14 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   if (missing > 0) {
     warnings.push(`${missing} image(s) of the description couldn't be downloaded; the review links to them on GitHub.`);
   }
+  const previousAnswers = previous ? await state.answers(pr, previous.round.number) : null;
+  const threads =
+    (await github.reviewThreads?.(pr.owner, pr.repo, pr.number).catch((error: unknown) => {
+      warnings.push(
+        `The PR's review conversations couldn't be read, so feedback isn't checked: ${(error as Error).message}`
+      );
+      return [];
+    })) ?? [];
   const analysis = await analyzer.analyze({
     pr,
     files,
@@ -143,6 +151,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     screenshots,
     root,
     ...(previous ? { previous } : {}),
+    ...(previousAnswers ? { previousAnswers } : {}),
+    threads,
     progress,
   });
   warnings.push(...(analysis.warnings ?? []));

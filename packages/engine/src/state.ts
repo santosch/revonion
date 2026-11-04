@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseBundle, type PrRef, type ReviewBundle } from "@revonion/schema";
+import { parseAnswers, parseBundle, type PrRef, type ReviewAnswers, type ReviewBundle } from "@revonion/schema";
 
 // Bundles are kept per PR and round in a state directory: one bundle per PR and round. By default
 // that's revonion's own storage, outside any repository, shared by the CLI and the app.
@@ -127,6 +127,21 @@ export class StateDir {
       }
     }
     return adopted;
+  }
+
+  /** Where the reviewer's answers to a round are kept, next to its bundle. */
+  answersPath(pr: PrRef, round: number): string {
+    return join(this.prDir(pr), `round-${round}.answers.json`);
+  }
+
+  /** The answers given in a round, if there are any that can be read. */
+  async answers(pr: PrRef, round: number): Promise<ReviewAnswers | null> {
+    try {
+      const parsed = parseAnswers(JSON.parse(await readFile(this.answersPath(pr, round), "utf8")));
+      return parsed.ok && samePr(parsed.value.pr, pr) && parsed.value.round === round ? parsed.value : null;
+    } catch {
+      return null;
+    }
   }
 
   roundPath(pr: PrRef, round: number): string {

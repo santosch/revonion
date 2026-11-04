@@ -140,7 +140,7 @@ Screenshots come from the PR description. Images in private repos only load for 
 
 ## 5. Review rounds, caching and feedback checks
 
-> Status: rounds are numbered by commit and saved; the cache, feedback checks, carried-forward answers and the convergence hint are planned.
+> Status: rounds are numbered by commit and saved; unchanged groups are kept and feedback is checked (docs/ai-analyzer.md). Planned: carrying answers into the next round's answers file, the convergence hint.
 
 A review is a **session of rounds** tied to commits:
 
@@ -151,9 +151,9 @@ PR #123
  └─ round 3 @ …
 ```
 
-- **Content-addressed cache.** Each group's analysis is keyed by a hash of its hunks plus the context the analysis used. Unchanged groups reuse explanation, triage and questions without new AI calls. Only changed or new groups are re-analysed. Layer 1 is regenerated only when the PR description or a group's purpose changed.
-- **Feedback checks.** For every review thread from earlier rounds (yours *and* colleagues', read from GitHub), round N+1 shows the comment, the code it was about, what changed there since (round-to-round diff), and a verdict — `addressed`, `partially-addressed`, `not-addressed`, `addressed-differently`, `unclear` — with evidence. The human accepts or rejects. `addressed-differently` is the important one.
-- **Answers carry forward.** Questions whose anchored code didn't change are not asked again. If the code changed, the question returns with the previous answer shown.
+- **Unchanged groups are kept.** A group whose hunks are all still there, unchanged, keeps its explanation, triage, warnings and open decisions without new AI calls. Only changed or new groups are analysed, and they come first. With nothing changed, there are no AI calls but the feedback checks.
+- **Feedback checks.** For every open review thread written on an older commit (yours *and* colleagues', read from GitHub), the next round shows the comment, the code it was about, what changed there since, and a verdict — `addressed`, `partially-addressed`, `not-addressed`, `addressed-differently`, `unclear` — with evidence. The human accepts or rejects. `addressed-differently` is the important one.
+- **Answers carry forward.** Decisions answered in earlier rounds aren't asked again: on unchanged code they're dropped, and the analysis of changed code is told what was decided. (Planned: showing the previous answer when a decision returns.)
 - **New, unrequested code** added since the last round surfaces as new groups.
 - **Convergence.** Round counter visible; after round 3 the UI suggests rethinking the approach (cf. Anthropic's three-round cap).
 

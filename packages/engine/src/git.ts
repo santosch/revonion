@@ -80,6 +80,11 @@ export class Git {
       .map((entry) => entry.slice(3));
   }
 
+  /** The patch of one file between two commits (rename detection off: the path is followed as it is). */
+  async diffFile(from: string, to: string, path: string): Promise<string> {
+    return this.run(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U3", from, to, "--", path]);
+  }
+
   /** A file's content at a commit, or null if it doesn't exist there. */
   async show(ref: string, path: string): Promise<string | null> {
     try {

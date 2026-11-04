@@ -3,7 +3,14 @@ export { basicAnalyzer, type Analysis, type AnalysisInput, type Analyzer } from 
 export { aiAnalyzer, DEFAULT_MODEL, type AiAnalyzerOptions, type Pass } from "./ai/ai-analyzer.ts";
 export { claudeCodeRuntime, type ClaudeCodeOptions } from "./ai/claude-code.ts";
 export { ModelError, type ModelRequest, type ModelResponse, type Runtime } from "./ai/runtime.ts";
-export { octokitSource, resolveToken, parseRemote, type GitHubSource, type ImageFile } from "./github.ts";
+export {
+  octokitSource,
+  resolveToken,
+  parseRemote,
+  type GitHubSource,
+  type ImageFile,
+  type ReviewThread,
+} from "./github.ts";
 export { StateDir, nextRound, revonionHome, defaultStateDir, isPrRef, InvalidPrRef } from "./state.ts";
 export { Git } from "./git.ts";
 export { VERSION } from "./version.ts";

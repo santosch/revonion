@@ -1,6 +1,6 @@
 # AI analyzer
 
-> Status: the **Claude Code runtime** with the map, investigate and edit passes, anchor checks and cost records is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: feedback checks (round ≥ 2), the content-hash cache across rounds, the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: the **Claude Code runtime** with the map, investigate, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
@@ -18,14 +18,14 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 2. **As many questions as the PR needs, no more.** PRs differ in size, and skipping half of what matters helps no one; zero questions is a fine outcome. Noise is still the enemy: the edit pass merges what belongs together and drops what doesn't need a human.
 3. **Neutral framing.** Context states facts and both sides. "Is this fine?" isn't a question; options are concrete ("Add an idempotency key" / "Provider deduplicates").
 4. **Deterministic first.** Anything git or GitHub can answer is already a fact in the input; the model doesn't redo it.
-5. **Cheap rounds** (planned). Unchanged groups (same `contentHash`) reuse last round's analysis without any call.
+5. **Cheap rounds.** Groups whose code didn't change since the last round keep their analysis without any call; decisions the reviewer answered aren't asked again.
 
 ## Pipeline
 
 ```
 facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group, parallel) ─▶ 3 edit ─▶ 4 polish ─▶ bundle
                                ▲
-                 round ≥ 2: 5 feedback checks (planned; per review thread, parallel)
+                 5 feedback checks (open conversations on older commits, batched, parallel)
 ```
 
 ### 1 · Map (one call, no tools)
@@ -71,9 +71,13 @@ The review exists to make a large PR easy to take in, so its own texts must be e
 
 The style is chosen per run (`--style`, the app's settings, the workflow's `style` input) and recorded in the bundle (`generator.style`).
 
-### 5 · Feedback checks (round ≥ 2, planned)
+### 5 · Feedback checks (one call per 8 conversations, no tools)
 
-Per review thread from GitHub (the engine fetches threads and the code they were about, then and now): verdict `addressed / partially-addressed / not-addressed / addressed-differently / unclear` with an explanation. Small and independent, so cheap and parallel.
+For every open conversation on lines of the PR that was written on an older commit (at most 30, the newest first), the engine collects the conversation, the commented code back then (`git show <commit>:<path>`) and how the file changed since (`git diff <commit> <head> -- <path>`, the changes nearest the commented lines first, at most 400 lines). The model judges from the code, not from replies like "done": `addressed / partially-addressed / not-addressed / addressed-differently / unclear`, with an explanation, a short title, where the code is now (checked like every anchor), and, unless addressed, what to ask the author for now. Every check goes into the bundle (`feedbackChecks`); one that isn't clearly addressed also becomes a decision: accept it as it is, or ask again.
+
+### Later rounds
+
+A new commit starts the next round. Groups of the last round whose hunks are all still there, unchanged (same hunk ids: same file, lines and content), are kept as they were: summary, triage, outline, warnings, and their decisions the reviewer didn't answer yet. Only the rest is mapped (the map sees the kept groups by key, so the big picture and diagrams still cover them) and investigated; when nothing changed, there is no map, investigate or edit call at all. Changed and new groups come first (`sinceLastRound`), the kept ones after. Decisions answered in earlier rounds go to the edit pass, so it doesn't ask about the same choice again unless the code changed the facts. Generating the same commit again analyses everything anew.
 
 ## Where the model runs
 
@@ -137,5 +141,4 @@ Following the Anthropic article: **incidents become evals.** Start with ~10 real
 ## Remaining steps
 
 1. Evaluation tool: run real PRs several times and measure overlapping decisions, noise and whether the known issues come up; then tune the prompts.
-2. Content-hash cache across rounds; feedback checks.
-3. API runtime: tool sandbox (path confinement, limits) and our own loop, same passes.
+2. API runtime: tool sandbox (path confinement, limits) and our own loop, same passes.
