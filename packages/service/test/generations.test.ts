@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StateDir, type GitHubSource } from "@revonion/engine";
+import { Git, StateDir, type GitHubSource } from "@revonion/engine";
 import { parseBundle, type Generation, type PullRequest, type ReviewBundle } from "@revonion/schema";
 import { demoBundle } from "@revonion/ui/demo";
 import { strToU8, zipSync } from "fflate";
@@ -95,13 +95,18 @@ describe("generating on this machine", () => {
     expect(bundle?.files.map((f) => f.path).toSorted()).toEqual(["src/a.ts", "src/b.ts"]);
     expect(readdirSync(join(dir, "cache", "worktrees"))).toEqual([]);
 
-    // A second run only fetches.
+    // A second run only fetches, with the current credential helper even in a clone made with another.
+    const clone = new Git(join(dir, "cache", "repos", "acme", "shop.git"));
+    await clone.run(["config", "--replace-all", "credential.helper", "!echo password=$OLD_TOKEN_ENV"]);
     const again = await finished(
       generations,
       generations.start({ pr: { owner: "acme", repo: "shop", number: 7 }, runner: "local", ai: false }).id
     );
     expect(again.state).toBe("done");
     expect(again.log.map((l) => l.message)).not.toContain("Cloning acme/shop (once; later runs only fetch)…");
+    const helpers = (await clone.run(["config", "--get-all", "credential.helper"])).split("\n");
+    expect(helpers).toContain(CREDENTIAL_HELPER);
+    expect(helpers.join("\n")).not.toContain("OLD_TOKEN_ENV");
   });
 
   it("runs one generation per PR at a time and says why one failed", async () => {
