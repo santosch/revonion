@@ -33,12 +33,44 @@ export interface AnalysisInput {
   root: string;
   /** The previous round's bundle, if there is one. */
   previous?: ReviewBundle;
-  /** The reviewer's answers to the previous round, if there are any. */
-  previousAnswers?: ReviewAnswers;
+  /** Decisions the reviewer answered in earlier rounds (the latest answer to each). */
+  decided?: EarlierDecision[];
+  /** Warnings of the previous round the reviewer dismissed or turned into a comment, by id. */
+  handledWarnings?: string[];
   /** The PR's conversations on lines of its code, for checking whether feedback was addressed. */
   threads?: ReviewThread[];
   /** Tells the user what's happening, for long analyses. */
   progress?: (message: string) => void;
+}
+
+/** A decision the reviewer answered in an earlier round. */
+export interface EarlierDecision {
+  questionId: string;
+  title: string;
+  question: string;
+  optionId?: string;
+  /** The chosen option and the reviewer's words. */
+  answer: string;
+}
+
+/** The latest answer to each decision of a PR's rounds. */
+export function decisionsOf(rounds: { bundle: ReviewBundle; answers: ReviewAnswers | null }[]): EarlierDecision[] {
+  const decided = new Map<string, EarlierDecision>();
+  for (const { bundle, answers } of rounds) {
+    for (const q of bundle.questions) {
+      const a = answers?.answers.find((x) => x.questionId === q.id);
+      if (!a || (!a.optionId && !a.comment?.trim())) continue;
+      const option = q.options.find((o) => o.id === a.optionId);
+      decided.set(q.id, {
+        questionId: q.id,
+        title: q.title,
+        question: q.question,
+        ...(a.optionId ? { optionId: a.optionId } : {}),
+        answer: [option?.label, a.comment?.trim()].filter(Boolean).join(". "),
+      });
+    }
+  }
+  return [...decided.values()];
 }
 
 /** The judgment part of a bundle: groups, explanations, questions. */

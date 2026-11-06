@@ -733,7 +733,7 @@ describe("the AI analyzer", () => {
     };
 
     /** The reviewer's answers to a round, saved where the app keeps them. */
-    const answer = (round: number, questionId: string, optionId: string) =>
+    const answer = (round: number, questionId: string, optionId: string, dismissed: string[] = []) =>
       writeFileSync(
         join(repo.dir, ".onion-review", "acme", "shop", "7", `round-${round}.answers.json`),
         JSON.stringify({
@@ -742,8 +742,10 @@ describe("the AI analyzer", () => {
           round,
           headSha: pr.headSha,
           answers: [{ questionId, optionId, answeredAt: "2026-11-04T10:00:00.000Z" }],
+          warnings: dismissed.map((warningId) => ({ warningId, state: "dismissed", at: "2026-11-04T10:00:00.000Z" })),
         })
       );
+    const simplerMoney = { "src/util/format.ts": "export const money = (cents) => (cents / 100).toFixed(2);\n" };
 
     it("keeps the groups whose code didn't change and analyses only the rest", async () => {
       const first = await run(roundOne().runtime);
@@ -755,7 +757,8 @@ describe("the AI analyzer", () => {
         map: (hunks) => {
           // Only the changed file is grouped again.
           expect([...hunks.keys()]).toEqual(["src/util/format.ts"]);
-          return map(hunks, { groups: map(hunks).groups.slice(1) });
+          // Analysed anew under another key, so the kept group's link to it is gone.
+          return map(hunks, { groups: [{ ...map(hunks).groups[1]!, key: "formatting" }] });
         },
         edit: (request) => {
           expect(request.prompt).toContain("Decisions the reviewer made in earlier rounds");
@@ -768,10 +771,10 @@ describe("the AI analyzer", () => {
       expect(requests.map((r) => r.pass)).toEqual(["map", "edit"]);
       expect(requests[0]!.prompt).toContain('key "g-invoice-route": Invoice route');
       expect(bundle.round).toMatchObject({ number: 2, previous: { number: 1 } });
-      expect(bundle.groups.map((g) => [g.id, g.sinceLastRound])).toEqual([
-        ["g-money-format", "changed"],
-        ["g-invoice-route", "unchanged"],
-        ["g-proof-lockfile-only", undefined],
+      expect(bundle.groups.map((g) => [g.id, g.sinceLastRound, g.dependsOn])).toEqual([
+        ["g-formatting", "changed", []],
+        ["g-invoice-route", "unchanged", []],
+        ["g-proof-lockfile-only", undefined, []],
       ]);
       // Answered last round, on code that didn't change: not asked again.
       expect(bundle.questions).toEqual([]);
@@ -855,6 +858,88 @@ describe("the AI analyzer", () => {
         ],
       });
       expect(findReferenceProblems(bundle)).toEqual([]);
+    });
+
+    it("keeps nothing of a round sorted without AI, and labels nothing when the same commit is generated again", async () => {
+      await generate({ cwd: repo.dir, github, stateDir: join(repo.dir, ".onion-review") });
+      push(simplerMoney, "Simpler money");
+      const later = roundOne();
+      const { bundle } = await run(later.runtime);
+      expect(later.requests.map((r) => r.pass)).toEqual(["map", "investigate", "edit"]);
+      expect(bundle.groups.map((g) => g.sinceLastRound)).toEqual(["changed", "changed", undefined]);
+
+      const again = await run(roundOne().runtime);
+      expect(again.bundle.round.number).toBe(2);
+      expect(again.bundle.groups.map((g) => g.sinceLastRound)).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("maps again when a group of the last round is gone, though nothing else changed", async () => {
+      await run(roundOne().runtime);
+      // The money change is taken back: its group is gone, the invoice route is kept.
+      push({ "src/util/format.ts": "export const money = (cents) => `${cents / 100}`;\n" }, "Revert money");
+      const { runtime, requests } = scripted({ map: (hunks) => map(hunks, { groups: [] }), edit: () => NO_EDIT });
+      const { bundle } = await run(runtime);
+      expect(requests.map((r) => r.pass)).toEqual(["map", "edit"]);
+      expect(bundle.groups.map((g) => g.id)).toEqual(["g-invoice-route", "g-proof-lockfile-only"]);
+      expect(findReferenceProblems(bundle)).toEqual([]);
+    });
+
+    it("leaves out kept warnings the reviewer dismissed", async () => {
+      const first = await run(
+        scripted({
+          map: (hunks) => map(hunks),
+          investigate: () =>
+            emptyInvestigation({
+              warnings: [
+                {
+                  text: "No test calls the route without a session.",
+                  comment: "Please add one.",
+                  anchor: { path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 3 },
+                },
+              ],
+            }),
+          edit: (request) => ({
+            ...keeping(request),
+            warnings: [{ from: ["w1"], text: "No test calls the route without a session.", comment: "Add one." }],
+          }),
+        }).runtime
+      );
+      const [warning] = first.bundle.warnings;
+      answer(1, "none", "o1", [warning!.id]);
+      push(simplerMoney, "Simpler money");
+      const { runtime } = scripted({
+        map: (hunks) => map(hunks, { groups: map(hunks).groups.slice(1) }),
+        edit: (request) => keeping(request),
+      });
+      expect((await run(runtime)).bundle.warnings).toEqual([]);
+    });
+
+    it("doesn't ask again about feedback the reviewer accepted", async () => {
+      const first = await run(roundOne().runtime);
+      threads = [{ ...threadBase(first.bundle.pr.headSha), startLine: 2, endLine: 2 }];
+      const feedback = () => ({
+        checks: [
+          {
+            thread: "t1",
+            verdict: "partially-addressed" as const,
+            title: "Rename",
+            explanation: "Half done.",
+            askAgain: "Rename it everywhere",
+            anchors: [],
+          },
+        ],
+      });
+      repo.git("commit", "--quiet", "--allow-empty", "-m", "Nothing");
+      pr = { ...pr, headSha: repo.git("rev-parse", "HEAD").trim() };
+      const second = await run(scripted({ feedback }).runtime);
+      const asked = second.bundle.questions.find((q) => q.kind === "feedback")!;
+      answer(2, asked.id, "accept");
+
+      repo.git("commit", "--quiet", "--allow-empty", "-m", "Still nothing");
+      pr = { ...pr, headSha: repo.git("rev-parse", "HEAD").trim() };
+      const third = await run(scripted({ feedback }).runtime);
+      expect(third.bundle.feedbackChecks).toHaveLength(1);
+      expect(third.bundle.questions.filter((q) => q.kind === "feedback")).toEqual([]);
     });
   });
 });

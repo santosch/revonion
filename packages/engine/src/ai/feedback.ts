@@ -48,21 +48,23 @@ export async function briefOf(
     .slice(0, MAX_SNIPPET_LINES);
   const now = await git.show(headSha, thread.path);
   let since: ThreadBrief["since"] = null;
+  let omitted = 0;
   if (now !== null) {
     // The changes nearest the commented lines first, as many as fit, then in file order.
     const hunks = parseHunks(thread.path, await git.diffFile(thread.commit, headSha, thread.path));
     const near = hunks.toSorted(
       (a, b) => Math.abs(a.oldStart - thread.startLine) - Math.abs(b.oldStart - thread.startLine)
     );
+    // The nearest change always goes in (a long one is cut short when shown).
     let room = MAX_SINCE_LINES;
-    since = near
-      .filter((h) => {
-        const size = h.patch.split("\n").length;
-        if (size > room) return false;
-        room -= size;
-        return true;
-      })
-      .toSorted((a, b) => a.oldStart - b.oldStart);
+    const shown = near.filter((h, index) => {
+      const size = h.patch.split("\n").length;
+      if (index > 0 && size > room) return false;
+      room -= size;
+      return true;
+    });
+    since = shown.toSorted((a, b) => a.oldStart - b.oldStart);
+    omitted = hunks.length - shown.length;
   }
   const brief: ThreadBrief = {
     id,
@@ -71,6 +73,7 @@ export async function briefOf(
     comments: thread.comments,
     before: before && before.length > 0 ? numbered(before, thread.startLine) : null,
     since,
+    omitted,
   };
   return { brief, before: before && before.length > 0 ? before.join("\n") : null };
 }

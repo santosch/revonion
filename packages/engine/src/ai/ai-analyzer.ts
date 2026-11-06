@@ -23,6 +23,7 @@ import {
   type Analysis,
   type AnalysisInput,
   type Analyzer,
+  type EarlierDecision,
 } from "../analyzer.ts";
 import { Git } from "../git.ts";
 import { resolveAnchor, resolveSnippet, SourceFiles, type RawAnchor } from "./anchors.ts";
@@ -35,7 +36,6 @@ import {
   systemPrompts,
   feedbackPrompt,
   type Candidate,
-  type EarlierDecisions,
   type GroupBrief,
 } from "./prompts.ts";
 import { DEFAULT_STYLE, styleProblems } from "./style.ts";
@@ -229,50 +229,50 @@ interface Kept {
   groups: Group[];
   /** Their decisions the reviewer didn't answer yet: asked again as they are. */
   questions: Question[];
+  /** Open decisions about the PR as a whole: asked again when the big picture is kept. */
+  scope: Question[];
+  /** Their warnings the reviewer didn't dismiss or comment on. */
   warnings: Warning[];
-  /** Decisions the reviewer answered, so they aren't asked again. */
-  answered: EarlierDecisions["answered"];
+  /** Decisions the reviewer answered in earlier rounds, so they aren't asked again. */
+  answered: EarlierDecision[];
+  /** Every group the last round analysed is kept: its big picture and architecture hold. */
+  everything: boolean;
 }
 
 /**
  * The groups of the last round whose hunks are all still there, unchanged (same ids: same file,
  * lines and content): their analysis holds, so they're kept without asking the model again. Only
- * for a new commit: generating the same one again analyses everything anew.
+ * for a new commit (generating the same one again analyses everything anew), and only when the
+ * last round was analysed by a model (groups sorted without one were never judged).
  */
 export function keptFromLastRound(input: AnalysisInput, toGroup: FileChange[]): Kept {
-  const { previous, previousAnswers } = input;
-  // Generating the same commit again is asking for a new analysis.
-  if (!previous || previous.pr.headSha === input.pr.headSha) {
-    return { groups: [], questions: [], warnings: [], answered: [] };
-  }
+  const { previous } = input;
+  const decided = input.decided ?? [];
+  const none = { groups: [], questions: [], scope: [], warnings: [], answered: decided, everything: false };
+  if (!previous || previous.pr.headSha === input.pr.headSha) return { ...none, answered: [] };
+  if (!previous.generator.model) return none;
   const hunks = new Set(toGroup.flatMap((f) => f.hunks.map((h) => h.id)));
   const hunkless = new Set(toGroup.filter((f) => f.hunks.length === 0).map((f) => f.path));
-  const groups = previous.groups
+  const analysed = previous.groups.filter((g) => g.triage.level !== "verified-harmless");
+  const groups = analysed
     .filter(
       (g) =>
-        g.triage.level !== "verified-harmless" &&
         g.hunkIds.length + g.paths.length > 0 &&
         g.hunkIds.every((id) => hunks.has(id)) &&
         g.paths.every((path) => hunkless.has(path))
     )
     .map((g) => ({ ...g, sinceLastRound: "unchanged" as const }));
   const ids = new Set(groups.map((g) => g.id));
-  const answerOf = (q: Question) => {
-    const a = previousAnswers?.answers.find((x) => x.questionId === q.id);
-    if (!a || (!a.optionId && !a.comment?.trim())) return null;
-    const option = q.options.find((o) => o.id === a.optionId);
-    return [option?.label, a.comment?.trim()].filter(Boolean).join(". ");
-  };
+  const handled = new Set(input.handledWarnings ?? []);
   // Earlier feedback is checked anew each round; its decisions don't carry over.
-  const asked = previous.questions.filter((q) => q.kind !== "feedback");
+  const open = previous.questions.filter((q) => q.kind !== "feedback" && !decided.some((d) => d.questionId === q.id));
   return {
     groups,
-    questions: asked.filter((q) => q.groupId && ids.has(q.groupId) && answerOf(q) === null),
-    warnings: previous.warnings.filter((w) => ids.has(w.groupId)),
-    answered: asked.flatMap((q) => {
-      const answer = answerOf(q);
-      return answer === null ? [] : [{ title: q.title, question: q.question, answer }];
-    }),
+    questions: open.filter((q) => q.groupId && ids.has(q.groupId)),
+    scope: open.filter((q) => !q.groupId),
+    warnings: previous.warnings.filter((w) => ids.has(w.groupId) && !handled.has(w.id)),
+    answered: decided,
+    everything: groups.length === analysed.length,
   };
 }
 
@@ -434,6 +434,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       // Round 2 on: groups whose code didn't change keep their analysis; only the rest is analysed.
       const kept = keptFromLastRound(input, toGroup);
       const fresh = notKept(toGroup, kept.groups);
+      // Nothing to analyse, and nothing of the last round gone: its big picture and architecture hold.
+      const unchanged = fresh.length === 0 && kept.everything;
       const keptBriefs: GroupBrief[] = kept.groups.map((g) => ({
         key: g.id,
         title: g.title,
@@ -448,7 +450,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       // 1 · Map (when nothing changed since the last round, its big picture holds)
       let map: MapOutput;
       try {
-        if (fresh.length === 0 && kept.groups.length > 0 && previous) {
+        if (unchanged && previous) {
           const { explanation, statedIntent, delivered, scopeNotes } = previous.layers.bigPicture;
           map = {
             groups: [],
@@ -477,7 +479,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const proven = provenGroups(input, 0);
       const keptIds = new Map(kept.groups.map((g) => [g.id, g.id]));
       const drafts = buildGroups(map, fresh, [...proven.map((g) => g.id), ...keptIds.keys()], keptIds);
-      if (previous) {
+      if (previous && previous.pr.headSha !== input.pr.headSha) {
         const before = new Set(previous.files.map((f) => f.path));
         for (const d of drafts) {
           d.group.sinceLastRound = d.files.some(({ file }) => before.has(file.path)) ? "changed" : "new";
@@ -611,7 +613,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       }));
       let edit: EditOutput;
       try {
-        if (fresh.length === 0 && kept.groups.length > 0 && previous) {
+        if (unchanged && previous) {
           // Nothing new to edit: the last round's architecture and scope notes hold.
           edit = {
             choices: [],
@@ -752,11 +754,13 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         const check = feedbackCheck(thread, `fc-${hash(thread.id)}`, output, await resolveAll(output.anchors), before);
         feedbackChecks.push(check);
         const decision = feedbackDecision(check, output, groupWith(check.anchors[0]?.path ?? thread.path));
-        if (decision) questions.push(decision);
+        // Feedback the reviewer accepted before isn't asked about again.
+        const accepted = kept.answered.some((d) => d.questionId === decision?.id && d.optionId === "accept");
+        if (decision && !accepted) questions.push(decision);
       }
 
       // The same question twice (same kind, group, title) is asked once; kept ones come too.
-      const all = [...questions, ...kept.questions];
+      const all = [...questions, ...kept.questions, ...(unchanged ? kept.scope : [])];
       const unique = all.filter((q, i) => all.findIndex((o) => o.id === q.id) === i);
 
       // Warnings next to the code: made of candidate warnings, and of candidate questions no
@@ -793,7 +797,14 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       }
 
       // What changed since the last round first: that's what the reviewer hasn't seen.
-      const groups = [...drafts.map((d) => d.group), ...kept.groups, ...proven].map((g, order) => ({ ...g, order }));
+      const ordered = [...drafts.map((d) => d.group), ...kept.groups, ...proven];
+      // A kept group may build on one of the last round that is gone or analysed anew under another id.
+      const present = new Set(ordered.map((g) => g.id));
+      const groups = ordered.map((g, order) => ({
+        ...g,
+        order,
+        dependsOn: g.dependsOn.filter((id) => present.has(id)),
+      }));
       const analysis: Analysis = {
         model: modelFor("investigate"),
         style,
@@ -809,7 +820,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             scopeNotes: edit.scopeNotes,
             visuals: [
               ...input.screenshots,
-              ...(fresh.length === 0 && kept.groups.length > 0 && previous
+              ...(unchanged && previous
                 ? previous.layers.bigPicture.visuals.filter((v) => v.kind !== "screenshot")
                 : buildDiagrams(map, groupIdOfKey)),
             ],

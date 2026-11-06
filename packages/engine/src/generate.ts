@@ -1,5 +1,5 @@
 import { parseBundle, SCHEMA_VERSION, type ReviewBundle, type ReviewBundleInput } from "@revonion/schema";
-import { basicAnalyzer, type Analyzer } from "./analyzer.ts";
+import { basicAnalyzer, decisionsOf, type Analyzer } from "./analyzer.ts";
 import { proofFor } from "./classify.ts";
 import { collectDependencyChanges } from "./dependencies.ts";
 import { collectDiff, whitespaceOnlyFiles } from "./diff.ts";
@@ -133,7 +133,13 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   if (missing > 0) {
     warnings.push(`${missing} image(s) of the description couldn't be downloaded; the review links to them on GitHub.`);
   }
-  const previousAnswers = previous ? await state.answers(pr, previous.round.number) : null;
+  // What the reviewer decided in every earlier round, and the warnings they handled in the last one.
+  const rounds = [];
+  for (let n = 1; previous && n <= previous.round.number; n++) {
+    const bundle = n === previous.round.number ? previous : await state.round(pr, n);
+    if (bundle) rounds.push({ bundle, answers: await state.answers(pr, n) });
+  }
+  const handledWarnings = rounds.at(-1)?.answers?.warnings.map((w) => w.warningId) ?? [];
   const threads =
     (await github.reviewThreads?.(pr.owner, pr.repo, pr.number).catch((error: unknown) => {
       warnings.push(
@@ -151,7 +157,8 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     screenshots,
     root,
     ...(previous ? { previous } : {}),
-    ...(previousAnswers ? { previousAnswers } : {}),
+    decided: decisionsOf(rounds),
+    handledWarnings,
     threads,
     progress,
   });

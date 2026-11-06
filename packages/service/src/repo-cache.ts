@@ -103,10 +103,14 @@ export class RepoCache {
         await rename(partial, repoDir);
       }
       const repo = new Git(repoDir, signal);
-      // Only this helper for the clone's own requests (fetches, file contents on demand). Set on
-      // every run, so a clone made by an earlier version uses the current one.
-      await repo.run(["config", "--replace-all", "credential.helper", ""]);
-      await repo.run(["config", "--add", "credential.helper", CREDENTIAL_HELPER]);
+      // Only this helper for the clone's own requests (fetches, file contents on demand). A clone
+      // made by an earlier version gets the current one; one that has it is left alone, so other
+      // runs using the clone right now never see it without a helper.
+      const helpers = await repo.run(["config", "--local", "--get-all", "credential.helper"]).catch(() => "");
+      if (helpers !== `\n${CREDENTIAL_HELPER}\n`) {
+        await repo.run(["config", "--replace-all", "credential.helper", ""]);
+        await repo.run(["config", "--add", "credential.helper", CREDENTIAL_HELPER]);
+      }
       await repo.run(["check-ref-format", "--branch", pr.baseRef]);
       progress(`Fetching #${pr.number} and ${pr.baseRef}…`);
       await repo.run([

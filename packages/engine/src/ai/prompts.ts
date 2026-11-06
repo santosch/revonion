@@ -319,6 +319,8 @@ export interface ThreadBrief {
   before: string | null;
   /** How the file changed since, hunk by hunk; empty when it didn't change, null when it's gone. */
   since: Pick<Hunk, "oldStart" | "newStart" | "patch">[] | null;
+  /** Changes of the file left out, far from the commented lines. */
+  omitted: number;
 }
 
 /** The feedback pass: conversations written on older commits, and how their code changed since. */
@@ -342,6 +344,7 @@ export function feedbackPrompt(input: AnalysisInput, threads: ThreadBrief[]): st
           : [
               "How the file changed since (each line: old number, new number, sign, text; new numbers are the code now):",
               ...t.since.flatMap((h, i) => [...(i > 0 ? ["…"] : []), ...numberedLines(h)]),
+              ...(t.omitted > 0 ? [`(${t.omitted} more change(s) further away in the file not shown)`] : []),
             ].join("\n"),
     ]),
   ].join("\n");
