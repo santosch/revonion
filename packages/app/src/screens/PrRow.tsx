@@ -51,42 +51,52 @@ function Signals({ listing }: { listing: PrListing }) {
   );
 }
 
-function GenerationStatus({ generation }: { generation: Generation }) {
-  const [showLog, setShowLog] = useState(false);
+/** Where generating stands, in one line, with the toggle for its log. */
+function GenerationStatus({
+  generation,
+  showLog,
+  onToggleLog,
+}: {
+  generation: Generation;
+  showLog: boolean;
+  onToggleLog: () => void;
+}) {
   const last = generation.log.at(-1)?.message;
   return (
-    <div className="min-w-0 flex-1 space-y-2">
-      <p className="flex min-w-0 items-center gap-1.5 text-[13px]">
-        {generation.state === "running" ? (
-          <>
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin text-(--orv-accent)" aria-hidden />
-            <span className="truncate text-(--orv-muted)">
-              Generating {WHERE[generation.runner]}
-              {last ? `: ${last}` : "…"}
-            </span>
-          </>
-        ) : generation.state === "cancelled" ? (
-          <span className="truncate text-(--orv-muted)">Generating was cancelled.</span>
-        ) : (
-          <span className="truncate text-(--orv-needs-text)">Generating failed: {generation.error}</span>
-        )}
-        {generation.log.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowLog((shown) => !shown)}
-            aria-expanded={showLog}
-            className="shrink-0 text-(--orv-muted) underline-offset-2 hover:text-(--orv-fg) hover:underline"
-          >
-            {showLog ? "Hide log" : "Log"}
-          </button>
-        )}
-      </p>
-      {showLog && (
-        <pre className="max-h-48 overflow-auto rounded-md bg-(--orv-sunken) px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-(--orv-muted)">
-          {generation.log.map((line) => `${time(line.at)}  ${line.message}`).join("\n")}
-        </pre>
+    <p className="flex min-w-0 flex-1 items-center gap-1.5">
+      {generation.state === "running" ? (
+        <>
+          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-(--orv-accent)" aria-hidden />
+          <span className="truncate text-(--orv-muted)">
+            Generating {WHERE[generation.runner]}
+            {last ? `: ${last}` : "…"}
+          </span>
+        </>
+      ) : generation.state === "cancelled" ? (
+        <span className="truncate text-(--orv-muted)">Generating was cancelled.</span>
+      ) : (
+        <span className="truncate text-(--orv-needs-text)">Generating failed: {generation.error}</span>
       )}
-    </div>
+      {generation.log.length > 0 && (
+        <button
+          type="button"
+          onClick={onToggleLog}
+          aria-expanded={showLog}
+          className="shrink-0 text-(--orv-muted) underline-offset-2 hover:text-(--orv-fg) hover:underline"
+        >
+          {showLog ? "Hide log" : "Log"}
+        </button>
+      )}
+    </p>
+  );
+}
+
+/** A generation's log, under the PR across its whole width. */
+function GenerationLog({ generation }: { generation: Generation }) {
+  return (
+    <pre className="max-h-48 overflow-auto rounded-md bg-(--orv-sunken) px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-(--orv-muted)">
+      {generation.log.map((line) => `${time(line.at)}  ${line.message}`).join("\n")}
+    </pre>
   );
 }
 
@@ -127,12 +137,51 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
   const url = listing?.url ?? review?.pr.url;
   const author = listing?.author ?? (review ? { login: review.pr.author, avatarUrl: "" } : undefined);
   const draft = listing?.isDraft ?? review?.pr.isDraft;
+  const [showLog, setShowLog] = useState(false);
+
+  const actions = (
+    <div className="flex shrink-0 items-center gap-2">
+      {review && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onOpen(pr)}
+          aria-label={`Open the review of ${row.key}`}
+          className={button("primary", "sm")}
+        >
+          {opening ? "Opening…" : "Open"}
+        </button>
+      )}
+      {view.generating && view.generation ? (
+        <button
+          type="button"
+          onClick={() => onCancel(view.generation!)}
+          aria-label={`Cancel generating ${row.key}`}
+          className={button("secondary", "sm")}
+        >
+          Cancel
+        </button>
+      ) : (
+        view.generate && (
+          <button
+            type="button"
+            onClick={() => onGenerate(pr)}
+            aria-label={`${GENERATE[view.generate]}: ${row.key}`}
+            className={button("secondary", "sm")}
+          >
+            {GENERATE[view.generate]}
+          </button>
+        )
+      )}
+    </div>
+  );
 
   return (
     <li className="flex items-start gap-3.5 py-4">
       {author ? <Avatar who={author} size={32} /> : <span className="size-8 shrink-0" />}
       <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex min-w-0 items-center gap-2">
+        {/* Title, its state on GitHub and what to do, centred on one line. */}
+        <div className="flex min-h-8 min-w-0 items-center gap-2">
           <a
             href={url}
             target="_blank"
@@ -148,6 +197,7 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
           )}
           <span className="ml-auto" />
           {listing && <Signals listing={listing} />}
+          {actions}
         </div>
         <p className="truncate text-[13px] text-(--orv-muted)">
           {row.key}
@@ -171,42 +221,17 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             {view.generation ? STATE_SPOKEN[view.generation.state] : ""}
           </span>
           {listing && <Reviewers reviewers={listing.reviewers} />}
-          {view.generation ? <GenerationStatus generation={view.generation} /> : <ReviewStatus row={row} />}
+          {view.generation ? (
+            <GenerationStatus
+              generation={view.generation}
+              showLog={showLog}
+              onToggleLog={() => setShowLog((shown) => !shown)}
+            />
+          ) : (
+            <ReviewStatus row={row} />
+          )}
         </div>
-      </div>
-      <div className="flex shrink-0 gap-2 pt-0.5">
-        {review && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onOpen(pr)}
-            aria-label={`Open the review of ${row.key}`}
-            className={button("primary", "sm")}
-          >
-            {opening ? "Opening…" : "Open"}
-          </button>
-        )}
-        {view.generating && view.generation ? (
-          <button
-            type="button"
-            onClick={() => onCancel(view.generation!)}
-            aria-label={`Cancel generating ${row.key}`}
-            className={button("secondary", "sm")}
-          >
-            Cancel
-          </button>
-        ) : (
-          view.generate && (
-            <button
-              type="button"
-              onClick={() => onGenerate(pr)}
-              aria-label={`${GENERATE[view.generate]}: ${row.key}`}
-              className={button("secondary", "sm")}
-            >
-              {GENERATE[view.generate]}
-            </button>
-          )
-        )}
+        {showLog && view.generation && <GenerationLog generation={view.generation} />}
       </div>
     </li>
   );
