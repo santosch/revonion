@@ -23,7 +23,7 @@ export function Screen({
         {controls}
         <ThemeToggle theme={theme} onChange={onThemeChange} />
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+      <main className="relative min-h-0 flex-1 overflow-y-auto">{children}</main>
     </div>
   );
 }

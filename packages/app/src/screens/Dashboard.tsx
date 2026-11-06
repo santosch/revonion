@@ -258,7 +258,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
       </header>
 
       {/* The scrollbar's room on both sides, so the list lines up with the header. */}
-      <main className="min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto">
+      <main className="relative min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto">
         <div className="mx-auto max-w-4xl space-y-10 px-6 pt-8 pb-20">
           {notices.map((notice) => (
             <Notice key={notice.text} text={notice.text} onDismiss={notice.dismiss} />
