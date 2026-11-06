@@ -75,7 +75,7 @@ function GenerationStatus({
       ) : generation.state === "cancelled" ? (
         <span className="truncate text-(--orv-muted)">Generating was cancelled.</span>
       ) : (
-        <span className="truncate text-(--orv-needs-text)">Generating failed: {generation.error}</span>
+        <span className="truncate text-(--orv-needs-text)">Generating failed. See the log.</span>
       )}
       {generation.log.length > 0 && (
         <button
@@ -95,7 +95,11 @@ function GenerationStatus({
 function GenerationLog({ generation }: { generation: Generation }) {
   return (
     <pre className="max-h-48 overflow-auto rounded-md bg-(--orv-sunken) px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-(--orv-muted)">
-      {generation.log.map((line) => `${time(line.at)}  ${line.message}`).join("\n")}
+      {generation.log.map((line) => (
+        <span key={`${line.at}${line.message}`} className={line.error ? "block text-(--orv-needs-text)" : "block"}>
+          {`${time(line.at)}  ${line.message}`}
+        </span>
+      ))}
     </pre>
   );
 }

@@ -83,7 +83,8 @@ export class Generations {
     };
     this.#all.set(generation.id, generation);
     this.#forgetOld();
-    const log = (message: string) => generation.log.push({ at: now().toISOString(), message });
+    const log = (message: string, error = false) =>
+      generation.log.push({ at: now().toISOString(), message, ...(error ? { error: true as const } : {}) });
     const stop = new AbortController();
     this.#stops.set(generation.id, stop);
     const work =
@@ -108,6 +109,7 @@ export class Generations {
           }
           generation.state = "failed";
           generation.error = error instanceof Error ? error.message : String(error);
+          log(generation.error, true);
         }
       )
       .finally(() => this.#stops.delete(generation.id));

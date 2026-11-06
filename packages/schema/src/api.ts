@@ -51,7 +51,8 @@ export interface Generation {
   runner: Runner;
   ai: boolean;
   state: "running" | "done" | "failed" | "cancelled";
-  log: { at: string; message: string }[];
+  /** What happened, in order; the error that ended a failed one is marked. */
+  log: { at: string; message: string; error?: true }[];
   startedAt: string;
   finishedAt?: string;
   /** The round it made. */
