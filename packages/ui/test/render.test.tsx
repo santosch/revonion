@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { Revonion } from "../src/Revonion";
+import { Markdown } from "../src/primitives/Markdown";
 
 // Rendering on the server is a cheap smoke test: every component of the first screen renders
 // without a browser, and nothing reaches for window or document during render.
@@ -34,5 +35,21 @@ describe("Revonion", () => {
     // the footer
     expect(html).toContain("Stop");
     expect(html).toContain("Next");
+  });
+});
+
+describe("Markdown", () => {
+  it("puts an image's paragraph in a block, since the image's full-screen dialog can't be inside a <p>", () => {
+    const html = renderToString(
+      <Markdown>
+        {
+          "Before ![shot](https://example.com/a.png) after\n\n[![linked](https://example.com/b.png)](https://example.com)\n\nPlain text."
+        }
+      </Markdown>
+    );
+    expect(html.match(/<dialog/g)).toHaveLength(2);
+    // No <dialog> between a <p> and its end.
+    expect(html).not.toMatch(/<p>(?:(?!<\/p>)[\s\S])*<dialog/);
+    expect(html).toContain("<p>Plain text.</p>");
   });
 });

@@ -21,7 +21,19 @@ function Image({ src, alt }: ComponentProps<"img"> & ExtraProps) {
   return typeof src === "string" && src ? <ZoomableImage src={src} alt={alt ?? ""} /> : null;
 }
 
-const COMPONENTS = { a: Link, img: Image };
+type Node = NonNullable<ExtraProps["node"]>["children"][number];
+const isImage = (child: Node): boolean =>
+  child.type === "element" && (child.tagName === "img" || (child.tagName === "a" && child.children.some(isImage)));
+
+/**
+ * A paragraph with an image in it is a block: the image opens full screen in a dialog, and a
+ * dialog (like any block) can't be inside a paragraph.
+ */
+function Paragraph({ node, ...props }: ComponentProps<"p"> & ExtraProps) {
+  return node?.children.some(isImage) ? <div {...props} /> : <p {...props} />;
+}
+
+const COMPONENTS = { a: Link, img: Image, p: Paragraph };
 
 /** Images may be embedded as data URLs (downloaded with the review); links may not. */
 const EMBEDDED_IMAGE = /^data:image\/[a-z0-9.+-]+[;,]/i;
