@@ -99,6 +99,16 @@ export interface AiAnalyzerOptions {
    * with a warning; false fails, so a caller can say why and try again (default: true).
    */
   fallBack?: boolean;
+  /** Hears every pass's answer as it arrives, e.g. to see where an evaluation's findings come from. */
+  onPass?: (answer: PassAnswer) => void;
+}
+
+/** One pass's answer, as the model gave it (after checking its shape). */
+export interface PassAnswer {
+  pass: Pass;
+  /** What the run was about, e.g. the group it investigated. */
+  label?: string;
+  output: unknown;
 }
 
 /** A group as the AI analyzer builds it, with what the passes need along the way. */
@@ -484,6 +494,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           runs.push(run);
           const parsed = schema.safeParse(output);
           if (!parsed.success) throw new ModelError(`the ${pass} answer doesn't have the expected shape`);
+          options.onPass?.({ pass, ...(request.label ? { label: request.label } : {}), output: parsed.data });
           return parsed.data;
         } catch (error) {
           if (error instanceof ModelError && error.run) runs.push(error.run);

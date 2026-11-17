@@ -9,7 +9,7 @@ import {
   type Question,
 } from "@revonion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aiAnalyzer, needingYou, sectioned, type Pass } from "../src/ai/ai-analyzer.ts";
+import { aiAnalyzer, needingYou, sectioned, type Pass, type PassAnswer } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
 import type { EditOutput, FeedbackOutput, InvestigateOutput, MapOutput, PolishOutput } from "../src/ai/schemas.ts";
 import { generate } from "../src/generate.ts";
@@ -185,13 +185,22 @@ describe("the AI analyzer", () => {
     ],
     reviewThreads: async () => threads,
   };
-  const run = (runtime: Runtime, maxCostUsd?: number) =>
-    generate({
+  /** Every pass's answer the analyzer reported, for the last run. */
+  let answers: PassAnswer[] = [];
+  const run = (runtime: Runtime, maxCostUsd?: number) => {
+    answers = [];
+    return generate({
       cwd: repo.dir,
       github,
       stateDir: join(repo.dir, ".onion-review"),
-      analyzer: aiAnalyzer({ runtime, model: "test-model", ...(maxCostUsd ? { maxCostUsd } : {}) }),
+      analyzer: aiAnalyzer({
+        runtime,
+        model: "test-model",
+        ...(maxCostUsd ? { maxCostUsd } : {}),
+        onPass: (answer) => answers.push(answer),
+      }),
     });
+  };
 
   const map = (hunks: Map<string, string[]>, patch: Partial<MapOutput> = {}): MapOutput => ({
     groups: [
@@ -330,6 +339,12 @@ describe("the AI analyzer", () => {
       name: "invoice",
       anchor: { hunkId: expect.stringMatching(/^h-/) },
     });
+    // Each pass's answer is reported as it arrives, investigations with their group.
+    expect(answers.map((a) => [a.pass, a.label])).toEqual([
+      ["map", undefined],
+      ["investigate", "Invoice route"],
+      ["edit", undefined],
+    ]);
     // A routine group isn't investigated: its structure comes from the map.
     expect(bundle.groups[1]!.outline.map((e) => e.name)).toEqual(["money"]);
 

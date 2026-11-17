@@ -10,6 +10,7 @@ import {
   resolveToken,
   revonionHome,
   type GitHubSource,
+  type PassAnswer,
 } from "@revonion/engine";
 import { parseBundle, type PrRef, type WritingStyle } from "@revonion/schema";
 import { RepoCache, TOKEN_ENV } from "@revonion/service";
@@ -85,6 +86,8 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
     }
     const log = (message: string) => options.log(`run ${run}: ${message}`);
     const started = Date.now();
+    // Every pass's answer, so a finding can be traced: never found, or dropped by the edit pass.
+    const passes: PassAnswer[] = [];
     const checkout = await cache.checkout(
       { owner, repo, number, headSha: head, baseRef: pr.baseRef },
       log,
@@ -102,6 +105,7 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
           model: options.model ?? DEFAULT_MODEL,
           ...(options.style ? { style: options.style } : {}),
           fallBack: false,
+          onPass: (answer) => passes.push(answer),
           ...(options.signal ? { signal: options.signal } : {}),
         }),
         onProgress: log,
@@ -110,6 +114,7 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
       const durationMs = Date.now() - started;
       await writeFile(join(dir, "bundle.json"), JSON.stringify(result.bundle));
       await writeFile(join(dir, "meta.json"), JSON.stringify({ durationMs, warnings: result.warnings }, null, 2));
+      await writeFile(join(dir, "passes.json"), JSON.stringify(passes, null, 2));
       return { run, bundle: result.bundle, durationMs };
     } finally {
       await checkout.dispose().catch(() => undefined);

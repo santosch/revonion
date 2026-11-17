@@ -39,7 +39,7 @@ Most of the big picture needs only the diff, which is why this pass doesn't expl
 
 ### 2 · Investigate (one agent loop per `needs-you` group, in parallel)
 
-The only place the model explores the repository. Per group it answers:
+The only place the model explores the repository. It works through a fixed order, so runs look at the same things: read the group's changed code in full; look for bugs in it (edge values, error and retry paths, values two sides must agree on, state used before it is ready, concurrency, text shown to users); follow what the change starts beyond the diff (where data it adds or makes sensitive ends up, who can reach what it exposes, which callers depend on it, how the repository does the same elsewhere); and check what the tests prove. A bug with a failure it can name is always a warning or a question; advice without one isn't. Per group it answers:
 - What could go wrong here (risk), with which category?
 - Does this introduce a pattern others will copy, and how is it done elsewhere (find the existing code)?
 - What is atypical compared to the repository's conventions (find the typical code)?
@@ -55,7 +55,7 @@ Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. O
 | `list_files(dir)` | Tracked files under a directory | 300 entries |
 | `file_history(path)` | Last commits touching a file (`git log --oneline`) | 15 commits |
 
-On Claude Code, each investigation may spend an equal share of what's left of the cost limit (`--max-budget-usd`); on the API runtime, a group will get at most ~20 tool calls. The answer is structured output: questions with anchors as `{path, startLine, endLine}`, existing/typical code as anchors too (the engine turns them into snippets).
+On Claude Code, each investigation may spend an equal share of what's left of the cost limit (`--max-budget-usd`); on the API runtime, a group will get at most ~30 tool calls. The answer is structured output: questions with anchors as `{path, startLine, endLine}`, existing/typical code as anchors too (the engine turns them into snippets).
 
 ### 3 · Edit (one call, no tools)
 
