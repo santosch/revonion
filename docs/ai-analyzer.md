@@ -116,7 +116,7 @@ Today the Claude Code runtime runs from the CLI (`generate --ai`), locally or in
 
 ### Both runtimes
 
-- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map and edit, `low` for polish.
+- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map, hunt and edit, `low` for polish.
 - **Cost recorded per run:** model, tokens and cost of every pass go into the round's state, so real runs answer the cost question. Claude Code's `total_cost_usd` is an estimate from a price table, not the bill (and may mean little on a subscription); the API runtime computes it from `usage`.
 - **Cost limit:** every analysis is capped by `--max-cost` (default $5 per 1,000 changed lines, proven-harmless files not counted, at least $2). Claude Code gets each run's share of what's left as `--max-budget-usd`; past the limit, remaining passes are skipped with a warning.
 

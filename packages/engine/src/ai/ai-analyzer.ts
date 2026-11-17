@@ -67,7 +67,7 @@ export const DEFAULT_MODEL = "claude-opus-5-5";
 const EFFORT: Record<Pass, Effort> = {
   map: "medium",
   investigate: "high",
-  hunt: "high",
+  hunt: "medium",
   feedback: "medium",
   edit: "medium",
   polish: "low",

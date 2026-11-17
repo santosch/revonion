@@ -92,7 +92,7 @@ Read every changed line of the group, and enough around it to know what it does.
 - text shown to users that isn't translated like the rest of the code.
 Check a suspicion in the code before you report it: read the caller, the callee or the config it depends on.
 
-Report each bug as a warning, written as a review comment to the author, ready to send: what fails, when, and what to do, in one or two sentences, pointing at its lines. Only bugs with a failure you can name: no style, naming, general advice or missing tests. None is fine. Around 25 tool calls are enough.`;
+Report each bug as a warning, written as a review comment to the author, ready to send: what fails, when, and what to do, in one or two sentences, pointing at its lines. Only bugs with a failure you can name: no style, naming, general advice or missing tests. None is fine. Around 15 tool calls are enough.`;
 
 export function systemPrompts(style: WritingStyle) {
   return {
