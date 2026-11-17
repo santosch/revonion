@@ -451,7 +451,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
           ref={scroll.scroller}
           onScroll={(event) => scroll.scrollTo(event.currentTarget.scrollLeft)}
           style={{ gridColumn: column }}
-          className="or:sticky or:bottom-0 or:z-10 or:[scrollbar-width:thin] or:[scrollbar-color:var(--orv-line-strong)_transparent] or:overflow-x-auto or:bg-surface"
+          className="or:sticky or:bottom-0 or:z-10 or:overflow-x-auto or:bg-surface"
         >
           <div aria-hidden className="or:h-px" style={{ width: `${width + CODE_PADDING}ch` }} />
         </div>

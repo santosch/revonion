@@ -103,6 +103,45 @@
   color-scheme: dark;
 }
 
+/*
+ * Scrollbars: thin and quiet, a 4 px thumb in the hairline colour on a transparent track, darker
+ * while hovered or dragged. The 8 px bar keeps it easy to grab. Chromium ignores the
+ * ::-webkit-scrollbar rules on any element that sets scrollbar-width or scrollbar-color, so those
+ * standard properties are only set in Firefox, which has no pseudo-elements.
+ */
+.or-root::-webkit-scrollbar,
+.or-root ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.or-root::-webkit-scrollbar-track,
+.or-root ::-webkit-scrollbar-track,
+.or-root::-webkit-scrollbar-corner,
+.or-root ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.or-root::-webkit-scrollbar-thumb,
+.or-root ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: var(--orv-line-strong) padding-box;
+}
+.or-root::-webkit-scrollbar-thumb:hover,
+.or-root ::-webkit-scrollbar-thumb:hover,
+.or-root ::-webkit-scrollbar-thumb:active {
+  background-color: var(--orv-subtle);
+}
+.or-root ::-webkit-scrollbar-button {
+  display: none;
+}
+@supports (-moz-appearance: none) {
+  .or-root,
+  .or-root * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--orv-line-strong) transparent;
+  }
+}
+
 /* ─── Scoped base (instead of Tailwind's global preflight) ─────────────────── */
 
 @layer base {
