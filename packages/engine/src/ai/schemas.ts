@@ -148,6 +148,14 @@ const RISK_CATEGORIES = [
   "other",
 ] as const;
 
+/** Something a reviewer should see at its lines, written as the comment to the author. */
+const WarningSchema = z.object({
+  text: z
+    .string()
+    .describe("A review comment to the author, ready to send: what is wrong and what to do, 1-2 sentences"),
+  anchor: RawAnchorSchema.describe("The lines it is about"),
+});
+
 export const InvestigateOutputSchema = z.object({
   triage: z.enum(["routine", "needs-you"]),
   triageReason: z.string(),
@@ -167,16 +175,14 @@ export const InvestigateOutputSchema = z.object({
     })
   ),
   warnings: z
-    .array(
-      z.object({
-        text: z
-          .string()
-          .describe("A review comment to the author, ready to send: what is wrong and what to do, 1-2 sentences"),
-        anchor: RawAnchorSchema.describe("The lines it is about"),
-      })
-    )
+    .array(WarningSchema)
     .describe("Risks, small bugs and what tests and CI won't catch, next to the code; no decision needed"),
 });
+
+export const HuntOutputSchema = z.object({
+  warnings: z.array(WarningSchema).describe("Bugs with a failure you can name, each at its lines; [] when none"),
+});
+export type HuntOutput = z.infer<typeof HuntOutputSchema>;
 export type InvestigateOutput = z.infer<typeof InvestigateOutputSchema>;
 
 export const EditOutputSchema = z.object({

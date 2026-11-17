@@ -31,6 +31,7 @@ import { resolveAnchor, resolveSnippet, SourceFiles, type RawAnchor } from "./an
 import { briefOf, feedbackCheck, feedbackDecision, threadsToCheck, THREADS_PER_CALL } from "./feedback.ts";
 import {
   editPrompt,
+  huntPrompt,
   investigatePrompt,
   mapPrompt,
   polishPrompt,
@@ -44,6 +45,7 @@ import { ModelError, type Effort, type ModelRequest, type Runtime } from "./runt
 import {
   EditOutputSchema,
   FeedbackOutputSchema,
+  HuntOutputSchema,
   InvestigateOutputSchema,
   jsonSchema,
   MapOutputSchema,
@@ -58,13 +60,14 @@ import {
 // (reading the repository), then edit the questions into one review. The model only points at
 // code; every pointer is checked against the code before it goes into the review.
 
-export type Pass = "map" | "investigate" | "feedback" | "edit" | "polish";
+export type Pass = "map" | "investigate" | "hunt" | "feedback" | "edit" | "polish";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 const EFFORT: Record<Pass, Effort> = {
   map: "medium",
   investigate: "high",
+  hunt: "high",
   feedback: "medium",
   edit: "medium",
   polish: "low",
@@ -244,24 +247,31 @@ function buildGroups(
 
 /**
  * A routine group that ends up with a decision of its own (one the edit pass put there, or earlier
- * feedback about its code) needs the reviewer after all. Big-picture decisions don't count: they
- * are asked up front, about the PR as a whole.
+ * feedback about its code), or with a warning (a bug the hunt found), needs the reviewer after all.
+ * Big-picture decisions don't count: they are asked up front, about the PR as a whole.
  */
-export function needingYou(groups: Group[], questions: Question[]): Group[] {
-  const decided = new Map<string, number>();
-  for (const q of questions) {
-    if (q.groupId && q.layer !== "big-picture") decided.set(q.groupId, (decided.get(q.groupId) ?? 0) + 1);
-  }
+export function needingYou(groups: Group[], questions: Question[], warnings: Warning[] = []): Group[] {
+  const count = (ids: (string | undefined)[]) => {
+    const counts = new Map<string, number>();
+    for (const id of ids) if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+  };
+  const decided = count(questions.filter((q) => q.layer !== "big-picture").map((q) => q.groupId));
+  const warned = count(warnings.map((w) => w.groupId));
   return groups.map((g) => {
-    const count = decided.get(g.id) ?? 0;
-    if (g.triage.level !== "routine" || count === 0) return g;
-    return {
-      ...g,
-      triage: {
-        level: "needs-you",
-        reason: count === 1 ? "A decision about it follows." : `${count} decisions about it follow.`,
-      },
-    };
+    if (g.triage.level !== "routine") return g;
+    const decisions = decided.get(g.id) ?? 0;
+    const bugs = warned.get(g.id) ?? 0;
+    if (decisions === 0 && bugs === 0) return g;
+    const reason =
+      decisions > 0
+        ? decisions === 1
+          ? "A decision about it follows."
+          : `${decisions} decisions about it follow.`
+        : bugs === 1
+          ? "A problem in its code to look at."
+          : `${bugs} problems in its code to look at.`;
+    return { ...g, triage: { level: "needs-you", reason } };
   });
 }
 
@@ -574,13 +584,35 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const budgets: Budgets = budgetsFor({ changedLines, groups: drafts.length + kept.groups.length }, style);
       progress(`  ${drafts.length} group(s) to analyse, ${dollars(spent())} so far`);
 
-      // 2 · Investigate every group that needs a human, a few at a time.
+      // 2 · Investigate every group that needs a human, and hunt for bugs in every group the
+      // tooling didn't prove harmless (routine ones too), a few at a time.
       const toInvestigate = drafts.filter((d) => d.group.triage.level === "needs-you");
-      progress(`Investigating ${toInvestigate.length} group(s) with ${modelFor("investigate")}…`);
-      let open = toInvestigate.length;
-      const findings = await inBatches(toInvestigate, options.concurrency ?? 4, async (draft) => {
+      progress(
+        `Investigating ${toInvestigate.length} group(s) and checking ${drafts.length} for bugs with ${modelFor("investigate")}…`
+      );
+      const tasks = [
+        ...toInvestigate.map((draft) => ({ pass: "investigate" as const, draft })),
+        ...drafts.map((draft) => ({ pass: "hunt" as const, draft })),
+      ];
+      let open = tasks.length;
+      const done = await inBatches(tasks, options.concurrency ?? 4, async ({ pass, draft }) => {
+        const others = [...drafts.filter((d) => d !== draft).map((d) => d.brief), ...keptBriefs];
         try {
-          const others = [...drafts.filter((d) => d !== draft).map((d) => d.brief), ...keptBriefs];
+          if (pass === "hunt") {
+            const hunted = await call(
+              "hunt",
+              HuntOutputSchema,
+              {
+                label: draft.group.title,
+                system: system.hunt,
+                prompt: huntPrompt(input, draft.brief, draft.files, others, map.bigPicture.explanation, budgets),
+                explore: true,
+              },
+              Math.max(1, open)
+            );
+            progress(`  ${draft.group.title}: ${hunted.warnings.length} bug(s)`);
+            return { pass, draft, hunted };
+          }
           const found = await call(
             "investigate",
             InvestigateOutputSchema,
@@ -593,15 +625,20 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             Math.max(1, open)
           );
           progress(`  ${draft.group.title}: ${found.questions.length} question(s)`);
-          return { draft, found };
+          return { pass, draft, found };
         } catch (error) {
           options.signal?.throwIfAborted();
-          warnings.push(`Couldn't investigate "${draft.group.title}": ${(error as Error).message}`);
-          return { draft, found: undefined };
+          const what = pass === "hunt" ? "check for bugs" : "investigate";
+          warnings.push(`Couldn't ${what} "${draft.group.title}": ${(error as Error).message}`);
+          return { pass, draft };
         } finally {
           open--;
         }
       });
+      const findings = done.flatMap((d) => (d.pass === "investigate" ? [{ draft: d.draft, found: d.found }] : []));
+      const bugs = done.flatMap((d) =>
+        d.pass === "hunt" ? (d.hunted?.warnings ?? []).map((warning) => ({ draft: d.draft, warning })) : []
+      );
 
       // Feedback: open conversations written on older commits, checked against the code now.
       const git = new Git(input.root);
@@ -690,9 +727,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           .flatMap(({ draft, found }) => (found?.questions ?? []).map((question) => ({ draft, question })))
           .map((p, i) => ({ ...p, candidateId: `c${map.scopeQuestions.length + i + 1}` })),
       ];
-      const warningCandidates = findings
-        .flatMap(({ draft, found }) => (found?.warnings ?? []).map((warning) => ({ draft, warning })))
-        .map((c, i) => ({ ...c, id: `w${i + 1}` }));
+      const warningCandidates = [
+        ...findings.flatMap(({ draft, found }) => (found?.warnings ?? []).map((warning) => ({ draft, warning }))),
+        ...bugs,
+      ].map((c, i) => ({ ...c, id: `w${i + 1}` }));
       const candidates: Candidate[] = pending.map(({ candidateId, draft, question }) => ({
         id: candidateId,
         kind: question.kind,
@@ -891,7 +929,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const ordered = [...drafts.map((d) => d.group), ...kept.groups, ...proven];
       // A kept group may build on one of the last round that is gone or analysed anew under another id.
       const present = new Set(ordered.map((g) => g.id));
-      const groups = needingYou(sectioned(ordered), unique).map((g, order) => ({
+      const groups = needingYou(sectioned(ordered), unique, codeWarnings).map((g, order) => ({
         ...g,
         order,
         dependsOn: g.dependsOn.filter((id) => present.has(id)),

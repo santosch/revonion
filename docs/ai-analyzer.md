@@ -1,6 +1,6 @@
 # AI analyzer
 
-> Status: the **Claude Code runtime** with the map, investigate, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: the **Claude Code runtime** with the map, investigate, hunt, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
@@ -25,7 +25,7 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 ## Pipeline
 
 ```
-facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group, parallel) ─▶ 3 edit ─▶ 4 polish ─▶ bundle
+facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group) + hunt (per group, routine ones too), in parallel ─▶ 3 edit ─▶ 4 polish ─▶ bundle
                                ▲
                  5 feedback checks (open conversations on older commits, batched, parallel)
 ```
@@ -56,6 +56,10 @@ Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. O
 | `file_history(path)` | Last commits touching a file (`git log --oneline`) | 15 commits |
 
 On Claude Code, each investigation may spend an equal share of what's left of the cost limit (`--max-budget-usd`); on the API runtime, a group will get at most ~30 tool calls. The answer is structured output: questions with anchors as `{path, startLine, endLine}`, existing/typical code as anchors too (the engine turns them into snippets).
+
+### 2b · Hunt (one agent loop per group that isn't proven harmless, alongside the investigations)
+
+A second look at each group, with one job: code that is wrong. The investigation weighs design and risk and finds only some of a group's bugs, and a different subset each run; routine groups aren't investigated at all. The hunt reads every changed line and asks what input, state or timing makes it fail: values two sides must agree on (limits, fields, units between client and server, caller and callee, code and config), inputs taken but never used, state used before it is ready, error, retry and cleanup paths, edge values, concurrency, secrets ending up in logs or other services, untranslated text. It checks a suspicion in the code before reporting it. Each bug becomes a candidate warning, written as the comment to the author, for the edit pass; no style, advice or missing tests. A routine group that ends up with a warning needs the reviewer after all ("A problem in its code to look at"). It shares the investigations' budget and concurrency, with the same read-only tools.
 
 ### 3 · Edit (one call, no tools)
 
