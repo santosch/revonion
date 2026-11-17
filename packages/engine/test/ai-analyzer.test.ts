@@ -1,8 +1,15 @@
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { findReferenceProblems, SCHEMA_VERSION, type Evidence, type Group, type PullRequest } from "@revonion/schema";
+import {
+  findReferenceProblems,
+  SCHEMA_VERSION,
+  type Evidence,
+  type Group,
+  type PullRequest,
+  type Question,
+} from "@revonion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aiAnalyzer, sectioned, type Pass } from "../src/ai/ai-analyzer.ts";
+import { aiAnalyzer, needingYou, sectioned, type Pass } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
 import type { EditOutput, FeedbackOutput, InvestigateOutput, MapOutput, PolishOutput } from "../src/ai/schemas.ts";
 import { generate } from "../src/generate.ts";
@@ -1002,5 +1009,33 @@ describe("sections of groups", () => {
     // A single group between two runs of the same section joins them: one section again.
     const split = Array.from({ length: 11 }, (_, i) => group(i, i === 5 ? "B" : "A"));
     expect(sectioned(split).every((g) => !g.section)).toBe(true);
+  });
+});
+
+describe("needingYou", () => {
+  const routine = (id: string): Group => ({
+    id,
+    title: id,
+    summary: "…",
+    order: 0,
+    triage: { level: "routine", reason: "A formatting fix." },
+    hunkIds: [],
+    paths: [],
+    outline: [],
+    dependsOn: [],
+    contentHash: "x",
+  });
+  const question = (id: string, groupId: string, layer: Question["layer"]) =>
+    ({ id, groupId, layer }) as unknown as Question;
+
+  it("makes a routine group with a decision of its own need the reviewer; big-picture decisions don't count", () => {
+    const groups = needingYou(
+      [routine("g-a"), routine("g-b")],
+      [question("q1", "g-a", "details"), question("q2", "g-b", "big-picture")]
+    );
+    expect(groups.map((g) => [g.id, g.triage.level])).toEqual([
+      ["g-a", "needs-you"],
+      ["g-b", "routine"],
+    ]);
   });
 });

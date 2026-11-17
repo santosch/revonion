@@ -232,6 +232,29 @@ function buildGroups(
   });
 }
 
+/**
+ * A routine group that ends up with a decision of its own (one the edit pass put there, or earlier
+ * feedback about its code) needs the reviewer after all. Big-picture decisions don't count: they
+ * are asked up front, about the PR as a whole.
+ */
+export function needingYou(groups: Group[], questions: Question[]): Group[] {
+  const decided = new Map<string, number>();
+  for (const q of questions) {
+    if (q.groupId && q.layer !== "big-picture") decided.set(q.groupId, (decided.get(q.groupId) ?? 0) + 1);
+  }
+  return groups.map((g) => {
+    const count = decided.get(g.id) ?? 0;
+    if (g.triage.level !== "routine" || count === 0) return g;
+    return {
+      ...g,
+      triage: {
+        level: "needs-you",
+        reason: count === 1 ? "A decision about it follows." : `${count} decisions about it follow.`,
+      },
+    };
+  });
+}
+
 /** Groups from which a PR's groups are put into sections. */
 export const SECTIONS_FROM = 10;
 
@@ -857,7 +880,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const ordered = [...drafts.map((d) => d.group), ...kept.groups, ...proven];
       // A kept group may build on one of the last round that is gone or analysed anew under another id.
       const present = new Set(ordered.map((g) => g.id));
-      const groups = sectioned(ordered).map((g, order) => ({
+      const groups = needingYou(sectioned(ordered), unique).map((g, order) => ({
         ...g,
         order,
         dependsOn: g.dependsOn.filter((id) => present.has(id)),
