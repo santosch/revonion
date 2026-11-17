@@ -1,5 +1,5 @@
 import type { FileChange, Hunk } from "@revonion/schema";
-import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2 } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch } from "../model/diff";
 import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
@@ -124,6 +124,7 @@ export function FileDiff({
     <CodeBlock
       framed={false}
       title={title}
+      {...(onCollapse ? { onFold: onCollapse } : {})}
       meta={STATUS[file.status]}
       action={
         <>
@@ -140,17 +141,6 @@ export function FileDiff({
               className="or:-m-1.5 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-surface or:hover:text-accent"
             >
               <Maximize2 className="or:size-4" aria-hidden />
-            </button>
-          )}
-          {onCollapse && (
-            <button
-              type="button"
-              onClick={onCollapse}
-              aria-label="Fold the code away"
-              title="Fold the code away"
-              className="or:-m-1.5 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-surface or:hover:text-accent"
-            >
-              <Minimize2 className="or:size-4" aria-hidden />
             </button>
           )}
         </>

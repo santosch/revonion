@@ -14,9 +14,9 @@ export function DetailsPage({ groupId }: { groupId: string }) {
   const open = warnings.filter((w) => warningState(answers, w) === "open").length;
   return (
     <Page>
-      <PageHeader title="Details">
+      <PageHeader title="Code">
         <p className="or:text-[13px] or:text-muted">
-          The code of “{group.title}”
+          “{group.title}”
           {warnings.length > 0 && (
             <>
               {" · "}

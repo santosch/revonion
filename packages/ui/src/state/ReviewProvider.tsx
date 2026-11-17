@@ -226,10 +226,10 @@ export function ReviewProvider({
     goToSummary: () => go(stepForKind(path, "summary")),
     seenHere: seenHere(),
     markSeenAndNext: () => {
-      const here = seenHere();
-      if (!here) return;
-      update((a) => here.groupIds.reduce((acc, id) => visitGroup(acc, id, here.state, new Date()), a));
-      go(position.index + 1);
+      const target = seenHere();
+      if (!target) return;
+      update((a) => target.groupIds.reduce((acc, id) => visitGroup(acc, id, target.state, new Date()), a));
+      go(here + 1);
     },
     stop: (note) => {
       const where = trail(model, path, here)

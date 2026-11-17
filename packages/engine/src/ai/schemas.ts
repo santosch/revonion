@@ -65,6 +65,29 @@ const DiagramSchema = z.object({
     .describe("Edges (flow) or messages in order (sequence)"),
 });
 
+const OUTLINE_KINDS = [
+  "module",
+  "class",
+  "interface",
+  "type",
+  "function",
+  "method",
+  "component",
+  "route",
+  "table",
+  "config",
+  "other",
+] as const;
+
+/** One entry of a group's structure: a module, class, function, route, table… anchored at its declaration. */
+export const OutlineEntrySchema = z.object({
+  kind: z.enum(OUTLINE_KINDS),
+  name: z.string(),
+  signature: z.string().describe("e.g. 'enqueue(job: Job): Promise<Result>', or an empty string"),
+  change: z.enum(["added", "modified", "removed"]),
+  anchor: RawAnchorSchema,
+});
+
 export const MapOutputSchema = z.object({
   groups: z.array(
     z.object({
@@ -76,6 +99,12 @@ export const MapOutputSchema = z.object({
       triage: z.enum(["routine", "needs-you"]),
       triageReason: z.string().describe("needs-you: why, in about 15 words; routine: a few words"),
       dependsOn: z.array(z.string()).describe("Keys of groups this one builds on"),
+      outline: z
+        .array(OutlineEntrySchema)
+        .default([])
+        .describe(
+          "Routine groups only: the structure the group adds or changes, one entry each, anchored at its declaration; [] for needs-you groups"
+        ),
       section: z
         .string()
         .describe(
@@ -106,20 +135,6 @@ export const MapOutputSchema = z.object({
 });
 export type MapOutput = z.infer<typeof MapOutputSchema>;
 
-const OUTLINE_KINDS = [
-  "module",
-  "class",
-  "interface",
-  "type",
-  "function",
-  "method",
-  "component",
-  "route",
-  "table",
-  "config",
-  "other",
-] as const;
-
 const RISK_CATEGORIES = [
   "security",
   "auth",
@@ -136,15 +151,7 @@ const RISK_CATEGORIES = [
 export const InvestigateOutputSchema = z.object({
   triage: z.enum(["routine", "needs-you"]),
   triageReason: z.string(),
-  outline: z.array(
-    z.object({
-      kind: z.enum(OUTLINE_KINDS),
-      name: z.string(),
-      signature: z.string().describe("e.g. 'enqueue(job: Job): Promise<Result>', or an empty string"),
-      change: z.enum(["added", "modified", "removed"]),
-      anchor: RawAnchorSchema,
-    })
-  ),
+  outline: z.array(OutlineEntrySchema),
   questions: z.array(
     z.object({
       kind: z.enum(["risk", "pattern", "atypical", "evidence"]),
@@ -273,3 +280,4 @@ export type PolishOutput = z.infer<typeof PolishOutputSchema>;
 /** The JSON Schema a pass's answer must match. */
 export const jsonSchema = (schema: z.ZodType) =>
   z.toJSONSchema(schema, { target: "draft-7", io: "output" }) as Record<string, unknown>;
+export type RawOutlineEntry = z.infer<typeof OutlineEntrySchema>;

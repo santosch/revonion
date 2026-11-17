@@ -197,6 +197,7 @@ describe("the AI analyzer", () => {
         triage: "needs-you",
         triageReason: "New endpoint.",
         dependsOn: ["money-format"],
+        outline: [],
         section: "",
       },
       {
@@ -208,6 +209,15 @@ describe("the AI analyzer", () => {
         triage: "routine",
         triageReason: "A formatting fix.",
         dependsOn: [],
+        outline: [
+          {
+            kind: "function",
+            name: "money",
+            signature: "",
+            change: "modified",
+            anchor: { path: "src/util/format.ts", side: "new", startLine: 1, endLine: 1 },
+          },
+        ],
         section: "",
       },
     ],
@@ -313,6 +323,8 @@ describe("the AI analyzer", () => {
       name: "invoice",
       anchor: { hunkId: expect.stringMatching(/^h-/) },
     });
+    // A routine group isn't investigated: its structure comes from the map.
+    expect(bundle.groups[1]!.outline.map((e) => e.name)).toEqual(["money"]);
 
     const [risk, atypical] = bundle.questions;
     expect(risk).toMatchObject({ kind: "risk", category: "auth", groupId: "g-invoice-route", priority: 90 });

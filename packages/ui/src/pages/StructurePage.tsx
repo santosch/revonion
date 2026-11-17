@@ -1,3 +1,4 @@
+import type { Group } from "@revonion/schema";
 import { ArrowRight } from "lucide-react";
 import { sectionOf, walkedGroups } from "../model/path";
 import { groupStats } from "../model/review-model";
@@ -14,6 +15,14 @@ export function StructurePage() {
   const { model, goToGroup } = useReview();
   const { architecture } = model.bundle.layers;
   const groups = walkedGroups(model);
+  // The groups in runs under their section's heading; one run without a heading below ten groups.
+  const runs: { section: string | undefined; groups: Group[] }[] = [];
+  for (const group of groups) {
+    const section = sectionOf(model, group);
+    const last = runs.at(-1);
+    if (last && last.section === section) last.groups.push(group);
+    else runs.push({ section, groups: [group] });
+  }
   return (
     <Page>
       <PageHeader title="Structure">
@@ -44,35 +53,34 @@ export function StructurePage() {
       )}
       <section className="or:space-y-3">
         <SectionTitle>{plural(groups.length, "group")}, in reading order</SectionTitle>
-        <RowList ordered>
-          {groups.map((group, index) => {
-            const stats = groupStats(model, group);
-            const section = sectionOf(model, group);
-            const startsSection =
-              section !== undefined && (index === 0 || section !== sectionOf(model, groups[index - 1]!));
-            return (
-              <RowButton key={group.id} onClick={() => goToGroup(group.id)} className="or:gap-3 or:py-2.5">
-                <TriageDot triage={group.triage} />
-                <span className="or:min-w-0 or:flex-1 or:truncate">
-                  {startsSection && (
-                    <span className="or:mr-2 or:text-[11px] or:font-semibold or:tracking-wider or:text-subtle or:uppercase">
-                      {section}
+        {runs.map((run) => (
+          <div key={run.groups[0]!.id} className="or:space-y-1.5">
+            {run.section && (
+              <p className="or:pt-3 or:text-[11px] or:font-semibold or:tracking-wider or:text-subtle or:uppercase">
+                {run.section}
+              </p>
+            )}
+            <RowList ordered>
+              {run.groups.map((group) => {
+                const stats = groupStats(model, group);
+                return (
+                  <RowButton key={group.id} onClick={() => goToGroup(group.id)} className="or:gap-3 or:py-2.5">
+                    <TriageDot triage={group.triage} />
+                    <span className="or:min-w-0 or:flex-1 or:truncate">{group.title}</span>
+                    <span className="or:hidden or:shrink-0 or:text-xs or:text-subtle or:sm:block">
+                      {plural(stats.files, "file")}
                     </span>
-                  )}
-                  {group.title}
-                </span>
-                <span className="or:hidden or:shrink-0 or:text-xs or:text-subtle or:sm:block">
-                  {plural(stats.files, "file")}
-                </span>
-                <span className="or:hidden or:w-20 or:shrink-0 or:text-right or:font-mono or:text-xs or:sm:block">
-                  <span className="or:text-add">+{stats.additions}</span>{" "}
-                  <span className="or:text-del">−{stats.deletions}</span>
-                </span>
-                <ArrowRight className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />
-              </RowButton>
-            );
-          })}
-        </RowList>
+                    <span className="or:hidden or:w-20 or:shrink-0 or:text-right or:font-mono or:text-xs or:sm:block">
+                      <span className="or:text-add">+{stats.additions}</span>{" "}
+                      <span className="or:text-del">−{stats.deletions}</span>
+                    </span>
+                    <ArrowRight className="or:size-4 or:shrink-0 or:text-subtle" aria-hidden />
+                  </RowButton>
+                );
+              })}
+            </RowList>
+          </div>
+        ))}
       </section>
     </Page>
   );

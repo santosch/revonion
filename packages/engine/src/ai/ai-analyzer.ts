@@ -51,6 +51,7 @@ import {
   type EditOutput,
   type InvestigateOutput,
   type MapOutput,
+  type RawOutlineEntry,
 } from "./schemas.ts";
 
 // The AI analyzer: map the PR (groups, big picture), investigate every group that needs a human
@@ -106,6 +107,8 @@ interface Draft {
   key: string;
   brief: GroupBrief;
   files: { file: FileChange; hunks: Hunk[] }[];
+  /** The structure the map gave a routine group (a needs-you group gets its own from the investigation). */
+  mapOutline: RawOutlineEntry[];
 }
 
 const hash = (...parts: string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 12);
@@ -185,6 +188,7 @@ function buildGroups(
         triage: "needs-you",
         triageReason: "Not sorted by the analysis, so nothing here was judged.",
         dependsOn: [],
+        outline: [],
         section: "",
       },
       hunkIds: leftover,
@@ -207,6 +211,7 @@ function buildGroups(
       key: proposed.key,
       brief: { key: proposed.key, title: proposed.title, summary: proposed.summary, triageReason: reason },
       files,
+      mapOutline: proposed.outline,
       group: {
         id,
         title: proposed.title,
@@ -616,12 +621,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const resolveAll = async (raw: RawAnchor[]) =>
         (await Promise.all(raw.map((a) => resolveAnchor(a, code)))).filter((a): a is Anchor => a !== null);
 
-      // What each investigation says about its group: triage, outline.
-      for (const { draft, found } of findings) {
-        if (!found) continue;
-        draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
+      /** A group's structure, with the anchors that match the code. */
+      const outlineOf = async (raw: RawOutlineEntry[]) => {
         const outline: OutlineEntry[] = [];
-        for (const entry of found.outline) {
+        for (const entry of raw) {
           const anchor = await resolveAnchor(entry.anchor, code);
           if (!anchor) continue;
           outline.push({
@@ -632,7 +635,15 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             ...(entry.signature.trim() ? { signature: entry.signature } : {}),
           });
         }
-        draft.group.outline = outline;
+        return outline;
+      };
+      // Routine groups keep the structure the map gave them; an investigation gives its group's.
+      for (const draft of drafts) draft.group.outline = await outlineOf(draft.mapOutline);
+      // What each investigation says about its group: triage, outline.
+      for (const { draft, found } of findings) {
+        if (!found) continue;
+        draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
+        draft.group.outline = await outlineOf(found.outline);
       }
 
       // 3 · Edit: one review out of all candidate questions.

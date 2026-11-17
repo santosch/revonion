@@ -64,9 +64,12 @@ export function waitsAsHarmless(model: ReviewModel, group: Group): boolean {
   return group.triage.level === "verified-harmless" && ownDecisions(model, group).length === 0;
 }
 
-/** Whether a group gets a details page: when it needs the reviewer, or has decisions about its code. */
-export function hasDetails(model: ReviewModel, group: Group): boolean {
-  return group.triage.level === "needs-you" || groupQuestions(model, group.id, "details").length > 0;
+/**
+ * Whether a group gets a page of its code: when it needs the reviewer. Other groups show their code
+ * folded on their own page, and decisions about it follow that page.
+ */
+export function hasDetails(group: Group): boolean {
+  return group.triage.level === "needs-you";
 }
 
 /** The groups walked one by one, in story order. */
@@ -104,10 +107,8 @@ export function buildPath(model: ReviewModel): Step[] {
   for (const group of walkedGroups(model)) {
     steps.push({ kind: "group", groupId: group.id });
     for (const question of groupQuestions(model, group.id, "architecture")) steps.push(decision(question, group.id));
-    if (hasDetails(model, group)) {
-      steps.push({ kind: "details", groupId: group.id });
-      for (const question of groupQuestions(model, group.id, "details")) steps.push(decision(question, group.id));
-    }
+    if (hasDetails(group)) steps.push({ kind: "details", groupId: group.id });
+    for (const question of groupQuestions(model, group.id, "details")) steps.push(decision(question, group.id));
   }
   for (const question of layerQuestions(model, "details")) steps.push(decision(question));
   if (model.groups.some((g) => waitsAsHarmless(model, g))) steps.push({ kind: "harmless" });
@@ -152,7 +153,8 @@ export function parentOf(path: Step[], index: number): number | undefined {
     return step?.kind === "details" ? stepOf(path, "group", step.groupId) : undefined;
   if (step.layer === "big-picture") return stepForKind(path, "big-picture");
   if (!step.groupId) return step.layer === "architecture" ? stepForKind(path, "structure") : undefined;
-  return step.layer === "details" ? stepOf(path, "details", step.groupId) : stepOf(path, "group", step.groupId);
+  const page = step.layer === "details" ? stepOf(path, "details", step.groupId) : undefined;
+  return page ?? stepOf(path, "group", step.groupId);
 }
 
 function stepOf(path: Step[], kind: "group" | "details", groupId: string): number | undefined {
@@ -168,7 +170,7 @@ export function stepLabel(model: ReviewModel, step: Step): string {
     case "structure":
       return "Structure";
     case "details":
-      return "Details";
+      return "Code";
     case "harmless":
       return "Proven harmless";
     case "summary":

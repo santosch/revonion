@@ -65,9 +65,25 @@ describe("buildPath", () => {
     expect(parentOf(path, at("group:g-job"))).toBeUndefined();
     expect(trail(model, path, at("decision:q-atypical-errors")).map((c) => c.label)).toEqual([
       "Background job renders invoice PDFs",
-      "Details",
+      "Code",
       model.questionById.get("q-atypical-errors")!.title,
     ]);
+  });
+
+  it("asks a routine group's code decisions right after its page, which has no code page", () => {
+    const bundle = demo();
+    const moved = {
+      ...bundle,
+      questions: bundle.questions.map((q) => (q.id === "q-risk-auth" ? { ...q, groupId: "g-ui" } : q)),
+    };
+    const path = buildPath(buildModel(moved));
+    const keys = path.map(stepKey);
+    expect(keys.slice(keys.indexOf("group:g-ui"), keys.indexOf("group:g-ui") + 2)).toEqual([
+      "group:g-ui",
+      "decision:q-risk-auth",
+    ]);
+    expect(keys).not.toContain("details:g-ui");
+    expect(parentOf(path, keys.indexOf("decision:q-risk-auth"))).toBe(keys.indexOf("group:g-ui"));
   });
 
   it("puts a section before the group in the breadcrumbs once a PR has many groups", () => {
