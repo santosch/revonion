@@ -27,13 +27,13 @@ const VERDICT: Record<ReviewEvent, string> = {
 
 export function SubmitOnGitHub() {
   const { model, answers, github, setSummary } = useReview();
-  // A stopped review asks for changes, unless the reviewer picks otherwise.
-  const [picked, setPicked] = useState<ReviewEvent>(answers.stop ? "REQUEST_CHANGES" : "COMMENT");
+  const [picked, setPicked] = useState<ReviewEvent | undefined>();
   const [state, setState] = useState<{ submitting: boolean; error?: string }>({ submitting: false });
   const { review } = github;
   const own = review !== null && review.viewer.login === model.bundle.pr.author;
   // On one's own PR there's only commenting, whatever was picked before that was known.
-  const event = own ? "COMMENT" : picked;
+  // A stopped review asks for changes, unless the reviewer picks otherwise.
+  const event = own ? "COMMENT" : (picked ?? (answers.stop ? "REQUEST_CHANGES" : "COMMENT"));
   const pending = review?.threads.flatMap((t) => t.comments).filter((c) => c.mine && c.pending).length ?? 0;
   const text = useMemo(() => reviewText(model, answers), [model, answers]);
   // What the text says besides the reviewer's own words: the stop, comments without a place.

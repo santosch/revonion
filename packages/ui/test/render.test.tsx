@@ -28,6 +28,8 @@ describe("Revonion", () => {
     // the page: the description, the mismatches and the diagrams
     expect(html).toContain("Not in the description");
     expect(html).toContain("Closes #311.");
+    // the description's image is the copy downloaded with the review
+    expect(html).toContain('src="data:image/svg+xml');
     expect(html).toContain("Where the pieces sit");
     // the footer
     expect(html).toContain("Stop");

@@ -202,7 +202,9 @@ export function trail(model: ReviewModel, path: Step[], index: number): { label:
 }
 
 /** A line of the sidebar: a heading between groups, or a page at its depth. */
-export type SidebarLine = { kind: "heading"; label: string } | { kind: "page"; index: number; depth: number };
+export type SidebarLine =
+  /** `before`: the page it stands before (a section's name may come back later). */
+  { kind: "heading"; label: string; before: number } | { kind: "page"; index: number; depth: number };
 
 /** The top-level row a page is under (itself, if it is one). */
 export function rootOf(path: Step[], index: number): number {
@@ -228,8 +230,9 @@ export function sidebarLines(model: ReviewModel, path: Step[], current: number):
     if (step.kind === "group") {
       const group = model.groupById.get(step.groupId);
       const section = group ? sectionOf(model, group) : undefined;
-      if (sectioned && section && section !== lastSection) lines.push({ kind: "heading", label: section });
-      if (!sectioned && !groupsStarted) lines.push({ kind: "heading", label: "Groups" });
+      if (sectioned && section && section !== lastSection)
+        lines.push({ kind: "heading", label: section, before: index });
+      if (!sectioned && !groupsStarted) lines.push({ kind: "heading", label: "Groups", before: index });
       lastSection = section;
       groupsStarted = true;
     }

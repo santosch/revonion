@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import ReactMarkdown, { type ExtraProps } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cx } from "../util";
 import { ZoomableImage } from "./ZoomableImage";
@@ -23,10 +23,15 @@ function Image({ src, alt }: ComponentProps<"img"> & ExtraProps) {
 
 const COMPONENTS = { a: Link, img: Image };
 
+/** Images may be embedded as data URLs (downloaded with the review); links may not. */
+const EMBEDDED_IMAGE = /^data:image\/[a-z0-9.+-]+[;,]/i;
+const urlTransform = (url: string, key: string) =>
+  key === "src" && EMBEDDED_IMAGE.test(url) ? url : defaultUrlTransform(url);
+
 export function Markdown({ children, className }: { children: string; className?: string }) {
   return (
     <div className={cx("or-prose", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS} urlTransform={urlTransform}>
         {children}
       </ReactMarkdown>
     </div>

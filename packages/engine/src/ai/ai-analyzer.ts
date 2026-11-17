@@ -263,7 +263,11 @@ export function sectioned(groups: Group[]): Group[] {
       i = -1;
     }
   }
-  if (runs.length < 2) return [...reviewed.map(strip), ...rest];
+  // Neighbours that now share a title are one run; one title over everything is no section.
+  for (let i = runs.length - 1; i > 0; i--) {
+    if (runs[i]!.title === runs[i - 1]!.title) runs[i - 1]!.groups.push(...runs.splice(i, 1)[0]!.groups);
+  }
+  if (new Set(runs.map((run) => run.title)).size < 2) return [...reviewed.map(strip), ...rest];
   return [...runs.flatMap((run) => run.groups.map((g) => ({ ...g, section: run.title }))), ...rest];
 }
 

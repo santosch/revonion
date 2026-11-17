@@ -170,7 +170,9 @@ export function ReviewProvider({
       ? { state: "failed", error: (markError ?? readError)!, changedSince: [...changedSince] }
       : { state: "ok", changedSince: [...changedSince] };
 
-  const step = path[Math.min(position.index, path.length - 1)]!;
+  // A shorter path (a new bundle) can leave the position past its end.
+  const here = Math.min(position.index, path.length - 1);
+  const step = path[here]!;
 
   useEffect(() => {
     savePosition(reviewKey, stepKey(step));
@@ -230,7 +232,7 @@ export function ReviewProvider({
       go(position.index + 1);
     },
     stop: (note) => {
-      const where = trail(model, path, position.index)
+      const where = trail(model, path, here)
         .map((crumb) => crumb.label)
         .join(" › ");
       update((a) => setStop(a, { where, ...(note ? { note } : {}) }, new Date()));
@@ -327,10 +329,10 @@ export function ReviewProvider({
       case "previous-item":
       case "next-item": {
         // The top-level row this page is under, then the one before or after it.
-        let row = position.index;
+        let row = here;
         for (let up = parentOf(path, row); up !== undefined; up = parentOf(path, row)) row = up;
         const at = topLevel.indexOf(row);
-        const target = action.type === "next-item" ? topLevel[at + 1] : row !== position.index ? row : topLevel[at - 1];
+        const target = action.type === "next-item" ? topLevel[at + 1] : row !== here ? row : topLevel[at - 1];
         if (target === undefined) return false;
         go(target);
         return true;

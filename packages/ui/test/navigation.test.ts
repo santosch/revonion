@@ -1,6 +1,7 @@
 import { parseBundle, type ReviewBundle } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
+import { descriptionMarkdown } from "../src/model/description";
 import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
 import { buildPath, groupDecisionSteps, parentOf, stepForQuestion, stepKey, trail } from "../src/model/path";
 import { buildModel } from "../src/model/review-model";
@@ -144,5 +145,26 @@ describe("resolveShortcut", () => {
   it("ignores keys with modifiers, so browser shortcuts keep working", () => {
     expect(key("ArrowLeft", { altKey: true })).toBeNull();
     expect(key("r", { ctrlKey: true })).toBeNull();
+  });
+});
+
+describe("descriptionMarkdown", () => {
+  const withBody = (body: string) => {
+    const bundle = demo();
+    return { ...bundle, pr: { ...bundle.pr, body } };
+  };
+  const src = "https://github.com/user-attachments/assets/demo-screenshot.png";
+
+  it("turns HTML images into Markdown, swaps in the downloaded copy and leaves code alone", () => {
+    const md = descriptionMarkdown(
+      withBody(`<img width='10' alt='Shot' src='${src}' />\n\n![b](${src} "title")\n\n\`<img src="x">\``)
+    );
+    expect(md).toContain("![Shot](data:image/svg+xml");
+    expect(md).toContain("![b](data:image/svg+xml");
+    expect(md).toContain('`<img src="x">`');
+  });
+
+  it("reads src, not data-src", () => {
+    expect(descriptionMarkdown(withBody(`<img data-src="nope" src="${src}">`))).toContain("data:image/svg+xml");
   });
 });

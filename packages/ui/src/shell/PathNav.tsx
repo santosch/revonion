@@ -148,7 +148,7 @@ export function PathNav() {
         <ol className="or:border-b or:border-line">
           {lines.map((line) =>
             line.kind === "heading" ? (
-              <Heading key={`heading:${line.label}`}>{line.label}</Heading>
+              <Heading key={`heading:${line.before}`}>{line.label}</Heading>
             ) : (
               <Row key={stepKey(path[line.index]!)} step={path[line.index]!} index={line.index} depth={line.depth} />
             )

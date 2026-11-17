@@ -987,5 +987,8 @@ describe("sections of groups", () => {
 
   it("are dropped when one section would hold everything", () => {
     expect(sectioned(Array.from({ length: 12 }, (_, i) => group(i, "All"))).every((g) => !g.section)).toBe(true);
+    // A single group between two runs of the same section joins them: one section again.
+    const split = Array.from({ length: 11 }, (_, i) => group(i, i === 5 ? "B" : "A"));
+    expect(sectioned(split).every((g) => !g.section)).toBe(true);
   });
 });
