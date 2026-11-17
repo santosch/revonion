@@ -18,14 +18,18 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
 
-  // A new page starts at its top. Focus on the old page (or none) moves to the new one, so the
-  // keyboard keeps working when the control that led here leaves with its page.
+  // A new page starts at its top and has the focus, so the arrow keys scroll it (the browser's own
+  // scrolling), whatever led here: a key, the sidebar, the breadcrumbs or the bottom bar. Only a
+  // field outside the page being typed in, or an open dialog, keeps the focus where it is (a field
+  // on the old page leaves with it).
   useEffect(() => {
     const page = main.current;
     if (!page) return;
     page.scrollTo({ top: 0 });
     const active = document.activeElement;
-    if (!active || active === document.body || page.contains(active)) page.focus({ preventScroll: true });
+    const typing = active instanceof HTMLElement && active.matches("input, textarea, select, [contenteditable]");
+    const stay = Boolean(active?.closest("dialog[open]")) || (typing && !page.contains(active));
+    if (!stay) page.focus({ preventScroll: true });
   }, [position.index]);
 
   return (
