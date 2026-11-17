@@ -86,22 +86,23 @@ describe("buildPath", () => {
     expect(parentOf(path, keys.indexOf("decision:q-risk-auth"))).toBe(keys.indexOf("group:g-ui"));
   });
 
-  it("puts a section before the group in the breadcrumbs once a PR has many groups", () => {
+  it("puts a section before the group in the breadcrumbs from six groups on", () => {
     const bundle = demo();
-    const many = {
-      ...bundle,
-      groups: bundle.groups.map((g) => ({ ...g, section: "Invoices" })),
-    };
-    const model = buildModel(many);
-    const path = buildPath(model);
-    // Five groups are walked here: too few for sections.
-    expect(
-      trail(
+    const sectioned = (groups: typeof bundle.groups) => {
+      const model = buildModel({ ...bundle, groups: groups.map((g) => ({ ...g, section: "Invoices" })) });
+      const path = buildPath(model);
+      return trail(
         model,
         path,
         path.findIndex((s) => stepKey(s) === "group:g-job")
-      )[0]!.label
-    ).not.toBe("Invoices");
+      )[0]!.label;
+    };
+    // Four groups are walked in the demo (two are proven harmless): too few for sections.
+    expect(sectioned(bundle.groups)).not.toBe("Invoices");
+    const ui = bundle.groups.find((g) => g.id === "g-ui")!;
+    const extra = (n: number) => ({ ...ui, id: `g-extra-${n}`, order: 10 + n });
+    expect(sectioned([...bundle.groups, extra(1)])).not.toBe("Invoices");
+    expect(sectioned([...bundle.groups, extra(1), extra(2)])).toBe("Invoices");
   });
 });
 

@@ -9,7 +9,7 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 - **Groups**: hunks sorted into meaningful slices across files, tests with their code, in an order that tells the story. Each group with a summary, an outline (layer 2), and triage `routine` or `needs-you` (never `verified-harmless`: only the engine proves that).
 - **Big picture**: a short explanation (the reviewer reads the PR's description itself next to it), the **mismatches** between the description and the code (`unstated`: the code does it, the description doesn't say; `missing`: promised, not done; `different`: done otherwise), each one sentence linked to its groups, and flow/sequence diagrams.
 - **Structure**: only what spans groups (new packages or modules, patterns, how the parts connect); empty when the groups say it all, always empty with one group.
-- **Sections**: from 10 groups to go through, runs of consecutive groups get a section title (at least two groups each), shown as headings between the groups.
+- **Sections**: from 6 groups to go through, runs of consecutive groups get a section title (at least two groups each), shown as headings between the groups.
 - **Warnings** next to the code: risks, small bugs and what tests and CI won't catch, each anchored at its lines and written as the review comment to the author, so the reviewer reads exactly what would be sent. They need no decision; the reviewer dismisses them or sends them.
 - **Questions**: scope, risk, pattern, atypical, evidence, feedback, each with neutral context, concrete options, and anchors into the code. Each option says what it means for the output: `fine` (nothing to tell the author) or `change` (becomes a review comment).
 - **Feedback checks** (round ≥ 2): for each earlier review thread, whether and how it was addressed.
@@ -33,7 +33,7 @@ facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group, parallel)
 ### 1 · Map (one call, no tools)
 
 Input: PR description, linked issues, file list with proofs, the full diff (proven-harmless files only listed, not shown), dependency changes, CI results.
-Output (structured): groups with their hunk ids and reading order, first-guess triage per group, big picture (explanation and mismatches), section titles from 10 groups, diagrams as nodes/edges with group links, and scope questions.
+Output (structured): groups with their hunk ids and reading order, first-guess triage per group, big picture (explanation and mismatches), section titles from 6 groups, diagrams as nodes/edges with group links, and scope questions.
 
 Most of the big picture needs only the diff, which is why this pass doesn't explore. The engine puts every hunk in exactly one group: hunks the map leaves out join the group with the rest of their file, else an "Other changes" group; a hunk claimed twice stays with its first group. If the map fails, the review is sorted without AI, with a warning.
 

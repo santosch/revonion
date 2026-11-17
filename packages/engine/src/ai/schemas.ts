@@ -108,7 +108,7 @@ export const MapOutputSchema = z.object({
       section: z
         .string()
         .describe(
-          "With 10 or more groups: a section title of a few words, shared by a run of at least two consecutive groups; else an empty string"
+          "With 6 or more groups: a section title of a few words, shared by a run of at least two consecutive groups; else an empty string"
         ),
     })
   ),

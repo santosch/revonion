@@ -183,7 +183,7 @@ export function stepLabel(model: ReviewModel, step: Step): string {
 }
 
 /** Sections need enough groups to be worth a heading; below that the groups have one heading. */
-export const MIN_GROUPS_FOR_SECTIONS = 10;
+export const MIN_GROUPS_FOR_SECTIONS = 6;
 
 /** The heading a group's row starts under in the sidebar, when it starts a new one. */
 export function sectionOf(model: ReviewModel, group: Group): string | undefined {

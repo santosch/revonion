@@ -15,7 +15,7 @@ export function StructurePage() {
   const { model, goToGroup } = useReview();
   const { architecture } = model.bundle.layers;
   const groups = walkedGroups(model);
-  // The groups in runs under their section's heading; one run without a heading below ten groups.
+  // The groups in runs under their section's heading; one run without a heading below six groups.
   const runs: { section: string | undefined; groups: Group[] }[] = [];
   for (const group of groups) {
     const section = sectionOf(model, group);

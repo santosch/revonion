@@ -256,7 +256,7 @@ export function needingYou(groups: Group[], questions: Question[]): Group[] {
 }
 
 /** Groups from which a PR's groups are put into sections. */
-export const SECTIONS_FROM = 10;
+export const SECTIONS_FROM = 6;
 
 /**
  * The groups with their sections made whole: only from SECTIONS_FROM groups the reviewer goes

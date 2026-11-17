@@ -981,8 +981,8 @@ describe("sections of groups", () => {
   });
   const sections = (groups: Group[]) => sectioned(groups).map((g) => [g.id, g.section]);
 
-  it("are dropped below ten groups to go through", () => {
-    const groups = [...Array.from({ length: 9 }, (_, i) => group(i, "A")), group(9, "B", "verified-harmless")];
+  it("are dropped below six groups to go through", () => {
+    const groups = [...Array.from({ length: 5 }, (_, i) => group(i, "A")), group(5, "B", "verified-harmless")];
     expect(sectioned(groups).every((g) => g.section === undefined)).toBe(true);
   });
 
