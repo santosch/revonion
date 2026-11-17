@@ -29,7 +29,7 @@ Within each layer: **explain the layer → ask that layer's questions → move o
 
 Warnings need no decision and don't keep a group from being done. The reviewer dismisses a warning, or writes a comment from the one it suggests; that comment is a normal line comment and goes out with the review.
 
-The UI makes this a **path of pages**, one job per page and **one decision per page**, fully keyboard-driven: per layer an overview, then each group's page followed by its decisions, the layer's other decisions, and a checkpoint where you continue or stop; at the end the summary. Design rules and components: [docs/design.md](./docs/design.md).
+The UI makes this a **path of pages**, one job per page and **one decision per page**, fully keyboard-driven: the big picture with its decisions, the structure with its decisions, then group by group its page, its decisions, its details and the decisions about its code, the proven-harmless groups, and at the end the summary. Stop is always one click away. Design rules and components: [docs/design.md](./docs/design.md).
 
 ### Triage per group
 

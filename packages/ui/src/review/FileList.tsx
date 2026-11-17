@@ -63,8 +63,8 @@ function OutlineRow({ entry }: { entry: OutlineEntry }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         className={cx(
-          "or:flex or:w-full or:items-baseline or:gap-3 or:py-1.5 or:pl-11 or:text-left or:transition-colors or:hover:text-accent",
-          CODE_INSET
+          // Indented under the file's name: past its chevron and icon.
+          "or:flex or:w-full or:items-baseline or:gap-3 or:py-1.5 or:pr-(--or-code-inset) or:pl-[calc(var(--or-code-inset)+3.25rem)] or:text-left or:transition-colors or:hover:text-accent"
         )}
       >
         <ChevronRight
