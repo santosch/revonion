@@ -97,7 +97,7 @@
   "groups": [
     {
       "id": "g-rename",
-      "title": "Rename OrderDTO → OrderRecord",
+      "title": "Rename OrderDTO \u2192 OrderRecord",
       "summary": "Mechanical rename of the order type.",
       "order": 0,
       "triage": {
@@ -139,9 +139,6 @@
   "layers": {
     "bigPicture": {
       "explanation": "Checkout used to fail when a card charge failed transiently. Now a background worker retries the charge.",
-      "statedIntent": "Retry failed card charges instead of failing checkout (#98).",
-      "delivered": "A retry worker plus an unrelated rename of the order type.",
-      "scopeNotes": ["The OrderDTO rename is not mentioned in #98."],
       "visuals": [
         {
           "kind": "screenshot",
@@ -197,15 +194,18 @@
             }
           ]
         }
+      ],
+      "mismatches": [
+        {
+          "kind": "unstated",
+          "text": "The OrderDTO rename is not mentioned in #98.",
+          "groupIds": []
+        }
       ]
     },
     "architecture": {
       "explanation": "Introduces the first background worker in the payments module.",
       "dependencyChanges": []
-    },
-    "details": {
-      "explanation": "The retry loop is the only code that needs close reading.",
-      "blindSpots": ["Tests mock the payment client, so double charges cannot show up in CI."]
     }
   },
   "questions": [

@@ -517,7 +517,7 @@ export const demoBundle: ReviewBundleInput = {
     number: 482,
     url: "https://github.com/acme/shop/pull/482",
     title: "Download invoices as PDF",
-    body: "Closes #311.\n\nAdds a download button to the order page. PDFs are rendered in the background so downloads are instant.\n\n![Order page with download button](demo-screenshot.png)",
+    body: "Closes #311.\n\nAdds a download button to the order page. PDFs are rendered in the background so downloads are instant.\n\n![Order page with download button](https://github.com/user-attachments/assets/demo-screenshot.png)",
     author: "a-colleague",
     isDraft: false,
     baseRef: "main",
@@ -673,13 +673,17 @@ export const demoBundle: ReviewBundleInput = {
     bigPicture: {
       explanation:
         "Customers can download a PDF invoice from the order page. The PDFs aren't rendered when someone clicks: a background job renders them ahead of time for every order marked `pending` and stores them in S3. Two new columns on `orders` track this.",
-      statedIntent:
-        "Closes **#311**: customers want to download their invoice as a PDF from the order page.\n\nFrom the description: *“PDFs are rendered in the background so downloads are instant.”*",
-      delivered:
-        "- A download link on the order page, shown once the invoice is ready\n- An endpoint that redirects to a signed S3 URL\n- A job inside the web server that renders pending invoices every 30 s\n- Two new columns on `orders` and a migration\n- An unrelated rename: `OrderDTO` → `OrderRecord`",
-      scopeNotes: [
-        "The `OrderDTO` → `OrderRecord` rename isn't mentioned in #311 or the PR description.",
-        "#311 doesn't ask for invoices of past orders, but the migration marks every existing order as pending.",
+      mismatches: [
+        {
+          kind: "unstated",
+          text: "The `OrderDTO` → `OrderRecord` rename isn't mentioned in #311 or the description.",
+          groupIds: ["g-rename"],
+        },
+        {
+          kind: "different",
+          text: "#311 asks for invoices of new orders, but the migration marks every existing order as pending.",
+          groupIds: ["g-model"],
+        },
       ],
       visuals: [
         {
@@ -687,6 +691,7 @@ export const demoBundle: ReviewBundleInput = {
           id: "v-screenshot",
           url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(SCREENSHOT_SVG)}`,
           alt: "Order page with a Download invoice button",
+          source: "https://github.com/user-attachments/assets/demo-screenshot.png",
           caption: "From the PR description: the order page with the new button.",
         },
         {
@@ -737,37 +742,31 @@ export const demoBundle: ReviewBundleInput = {
         "Three new building blocks: a background job inside the web server, a file endpoint, and invoice state on the `orders` table. One new dependency. Two of these set patterns that others will copy.",
       dependencyChanges: [{ name: "pdf-lib", ecosystem: "npm", change: "added", to: "1.17.1", license: "MIT" }],
     },
-    details: { explanation: "" },
   },
   warnings: [
     {
       id: "w-route-other-customer",
       groupId: "g-api",
       anchor: anchor("src/api/orders/invoice.ts", 9, 9, "h-api"),
-      text: "No test calls this route as another customer. CI can't show a missing access check.",
-      comment: "Please add a test that asks for another customer's invoice and expects a 403 or 404.",
+      text: "No test calls this route as another customer. Please add one that expects a 403 or 404.",
     },
     {
       id: "w-pdf-unchecked",
       groupId: "g-job",
       anchor: anchor("src/invoices/render-job.ts", 15, 15, "h-job"),
-      text: "No test checks the rendered PDF. Layout, amounts and VAT are not tested.",
-      comment: "Can we add a test that renders one invoice and checks its amounts and VAT?",
+      text: "No test checks the rendered PDF. Can we add one that renders an invoice and checks its amounts and VAT?",
     },
     {
       id: "w-job-instances",
       groupId: "g-job",
       anchor: anchor("src/invoices/render-job.ts", 9, 10, "h-job"),
-      text: "Every server instance starts this job. No test covers two instances that render the same order.",
-      comment:
-        "What happens when two instances pick up the same pending order? A lock or a status update first would prevent double work.",
+      text: "Every server instance starts this job. What happens when two pick up the same pending order? A lock or a status update first would prevent double work.",
     },
     {
       id: "w-job-error-log",
       groupId: "g-job",
       anchor: anchor("src/invoices/render-job.ts", 19, 21, "h-job"),
-      text: "A failed render only goes to the log. The order stays pending, and the job tries again every 30 seconds.",
-      comment: "Should a failed order get a failed status, so it isn't retried forever?",
+      text: "A failed render only goes to the log, and the job retries the order every 30 seconds. Should it get a failed status?",
     },
   ],
   questions: [

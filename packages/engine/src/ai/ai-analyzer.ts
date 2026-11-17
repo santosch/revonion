@@ -9,6 +9,7 @@ import {
   type ModelRun,
   type OutlineEntry,
   type FeedbackCheck,
+  type Mismatch,
   type Question,
   type QuestionOption,
   type Warning,
@@ -38,7 +39,7 @@ import {
   type Candidate,
   type GroupBrief,
 } from "./prompts.ts";
-import { DEFAULT_STYLE, styleProblems } from "./style.ts";
+import { budgetsFor, DEFAULT_STYLE, styleProblems, type Budgets } from "./style.ts";
 import { ModelError, type Effort, type ModelRequest, type Runtime } from "./runtime.ts";
 import {
   EditOutputSchema,
@@ -184,6 +185,7 @@ function buildGroups(
         triage: "needs-you",
         triageReason: "Not sorted by the analysis, so nothing here was judged.",
         dependsOn: [],
+        section: "",
       },
       hunkIds: leftover,
       paths: leftoverPaths,
@@ -209,6 +211,7 @@ function buildGroups(
         id,
         title: proposed.title,
         summary: proposed.summary,
+        ...(proposed.section.trim() ? { section: proposed.section.trim() } : {}),
         order,
         triage: { level: proposed.triage, reason },
         hunkIds,
@@ -222,6 +225,46 @@ function buildGroups(
       },
     };
   });
+}
+
+/** Groups from which a PR's groups are put into sections. */
+export const SECTIONS_FROM = 10;
+
+/**
+ * The groups with their sections made whole: only from SECTIONS_FROM groups the reviewer goes
+ * through (proven-harmless ones come last and have no section). A section is a run of consecutive
+ * groups with the same title; a group without one joins the run before it, and a run of one group
+ * joins its neighbour. One section over everything says nothing, so then there are none.
+ */
+export function sectioned(groups: Group[]): Group[] {
+  const strip = (g: Group): Group => {
+    const { section: _, ...rest } = g;
+    return rest;
+  };
+  const reviewed = groups.filter((g) => g.triage.level !== "verified-harmless");
+  const rest = groups.filter((g) => g.triage.level === "verified-harmless").map(strip);
+  if (reviewed.length < SECTIONS_FROM) return [...reviewed.map(strip), ...rest];
+  // Runs of consecutive groups with the same title.
+  const runs: { title: string; groups: Group[] }[] = [];
+  for (const group of reviewed) {
+    const title = group.section?.trim() ?? "";
+    const last = runs.at(-1);
+    if (last && (title === "" || title === last.title)) last.groups.push(group);
+    else runs.push({ title, groups: [group] });
+  }
+  // A first run without a title, or a run of one group, joins its neighbour.
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i]!;
+    if (runs.length > 1 && (run.groups.length < 2 || run.title === "")) {
+      const into = i > 0 ? runs[i - 1]! : runs[i + 1]!;
+      if (i > 0) into.groups.push(...run.groups);
+      else into.groups.unshift(...run.groups);
+      runs.splice(i, 1);
+      i = -1;
+    }
+  }
+  if (runs.length < 2) return [...reviewed.map(strip), ...rest];
+  return [...runs.flatMap((run) => run.groups.map((g) => ({ ...g, section: run.title }))), ...rest];
 }
 
 /** What the last round leaves standing: its groups whose code didn't change, and their decisions. */
@@ -422,12 +465,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         const all = "Everything in this PR is proven harmless by the tooling; there was nothing for the AI to judge.";
         return {
           ...basic,
-          layers: {
-            ...basic.layers,
-            bigPicture: { ...basic.layers.bigPicture, explanation: all },
-            architecture: { ...basic.layers.architecture, explanation: all },
-            details: { ...basic.layers.details, explanation: all },
-          },
+          layers: { ...basic.layers, bigPicture: { ...basic.layers.bigPicture, explanation: all } },
         };
       }
 
@@ -451,18 +489,22 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       let map: MapOutput;
       try {
         if (unchanged && previous) {
-          const { explanation, statedIntent, delivered, scopeNotes } = previous.layers.bigPicture;
+          const { explanation, mismatches } = previous.layers.bigPicture;
           map = {
             groups: [],
             diagrams: [],
             scopeQuestions: [],
-            bigPicture: { explanation, statedIntent, delivered, scopeNotes },
+            bigPicture: {
+              explanation,
+              mismatches: mismatches.map((m) => ({ kind: m.kind, text: m.text, groupKeys: m.groupIds })),
+            },
           };
         } else {
           progress(`Mapping the PR with ${modelFor("map")} (limit ${dollars(cap)})…`);
           map = await call("map", MapOutputSchema, {
             system: system.map,
-            prompt: mapPrompt(input, fresh, keptBriefs),
+            // The map makes the groups, so it gets the budgets of a PR with a few.
+            prompt: mapPrompt(input, fresh, budgetsFor({ changedLines, groups: 2 }, style), keptBriefs),
             explore: false,
           });
         }
@@ -486,6 +528,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       }
       const groupIdOfKey = new Map([...keptIds, ...byKey(drafts)]);
+      const budgets: Budgets = budgetsFor({ changedLines, groups: drafts.length + kept.groups.length }, style);
       progress(`  ${drafts.length} group(s) to analyse, ${dollars(spent())} so far`);
 
       // 2 · Investigate every group that needs a human, a few at a time.
@@ -501,7 +544,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             {
               label: draft.group.title,
               system: system.investigate,
-              prompt: investigatePrompt(input, draft.brief, draft.files, others, map.bigPicture.delivered),
+              prompt: investigatePrompt(input, draft.brief, draft.files, others, map.bigPicture.explanation, budgets),
               explore: true,
             },
             Math.max(1, open)
@@ -544,7 +587,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
                 system: system.feedback,
                 prompt: feedbackPrompt(
                   input,
-                  batch.map((b) => b.brief)
+                  batch.map((b) => b.brief),
+                  budgets
                 ),
                 explore: false,
               },
@@ -611,15 +655,16 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         options: question.options.map((o) => `${o.label} (${o.outcome})`),
         priority: question.priority,
       }));
+      const mismatchBriefs = map.bigPicture.mismatches.map((m, i) => ({ id: `m${i + 1}`, kind: m.kind, text: m.text }));
       let edit: EditOutput;
       try {
         if (unchanged && previous) {
-          // Nothing new to edit: the last round's architecture and scope notes hold.
+          // Nothing new to edit: the last round's structure and mismatches hold.
           edit = {
             choices: [],
             questions: [],
             warnings: [],
-            scopeNotes: previous.layers.bigPicture.scopeNotes,
+            mismatches: mismatchBriefs.map((m) => m.id),
             architectureExplanation: previous.layers.architecture.explanation,
           };
         } else {
@@ -628,8 +673,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             system: system.edit,
             prompt: editPrompt(
               input,
-              map.bigPicture.delivered,
-              map.bigPicture.scopeNotes,
+              map.bigPicture.explanation,
+              mismatchBriefs,
               [...drafts.map((d) => d.group), ...kept.groups].map((g) => ({
                 title: g.title,
                 summary: g.summary,
@@ -642,6 +687,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
                 text,
                 at: `${anchor.path}:${anchor.startLine}-${anchor.endLine}`,
               })),
+              budgets,
               { kept: kept.questions.map((q) => ({ title: q.title, question: q.question })), answered: kept.answered }
             ),
             explore: false,
@@ -652,11 +698,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         warnings.push(`Couldn't edit the questions, so all of them are kept: ${(error as Error).message}`);
         edit = {
           choices: [],
-          warnings: warningCandidates.map(({ id, warning }) => ({
-            from: [id],
-            text: warning.text,
-            comment: warning.comment,
-          })),
+          warnings: warningCandidates.map(({ id, warning }) => ({ from: [id], text: warning.text })),
           questions: pending.map(({ candidateId, question }) => ({
             from: [candidateId],
             layer: question.layer,
@@ -666,8 +708,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             options: question.options,
             priority: question.priority,
           })),
-          scopeNotes: map.bigPicture.scopeNotes,
-          architectureExplanation: drafts.map((d) => `- **${d.group.title}**: ${d.group.summary}`).join("\n"),
+          mismatches: mismatchBriefs.map((m) => m.id),
+          architectureExplanation: "",
         };
       }
 
@@ -793,18 +835,29 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         const id = `w-${hash(groupId, made.text)}`;
         if (count >= MAX_WARNINGS || codeWarnings.some((w) => w.id === id)) continue;
         perGroup.set(groupId, count + 1);
-        codeWarnings.push({ id, groupId, anchor, text: made.text.trim(), comment: made.comment.trim() });
+        codeWarnings.push({ id, groupId, anchor, text: made.text.trim() });
       }
 
       // What changed since the last round first: that's what the reviewer hasn't seen.
       const ordered = [...drafts.map((d) => d.group), ...kept.groups, ...proven];
       // A kept group may build on one of the last round that is gone or analysed anew under another id.
       const present = new Set(ordered.map((g) => g.id));
-      const groups = ordered.map((g, order) => ({
+      const groups = sectioned(ordered).map((g, order) => ({
         ...g,
         order,
         dependsOn: g.dependsOn.filter((id) => present.has(id)),
       }));
+      // The mismatches no decision covers, linked to their groups.
+      const keptMismatches = new Set(edit.mismatches);
+      const mismatches: Mismatch[] = map.bigPicture.mismatches.flatMap((m, i) => {
+        if (!keptMismatches.has(`m${i + 1}`) || !m.text.trim()) return [];
+        const groupIds = [...new Set(m.groupKeys.flatMap((key) => groupIdOfKey.get(key) ?? []))].filter((id) =>
+          present.has(id)
+        );
+        return [{ kind: m.kind, text: m.text.trim(), groupIds }];
+      });
+      // With one group to go through, nothing spans groups.
+      const reviewed = groups.filter((g) => g.triage.level !== "verified-harmless").length;
       const analysis: Analysis = {
         model: modelFor("investigate"),
         style,
@@ -815,9 +868,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         layers: {
           bigPicture: {
             explanation: map.bigPicture.explanation,
-            statedIntent: map.bigPicture.statedIntent || input.pr.body.trim() || "_The PR has no description._",
-            delivered: map.bigPicture.delivered,
-            scopeNotes: edit.scopeNotes,
+            mismatches,
             visuals: [
               ...input.screenshots,
               ...(unchanged && previous
@@ -825,8 +876,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
                 : buildDiagrams(map, groupIdOfKey)),
             ],
           },
-          architecture: { explanation: edit.architectureExplanation, dependencyChanges: input.dependencyChanges },
-          details: { explanation: "", blindSpots: [] },
+          architecture: {
+            explanation: reviewed > 1 ? edit.architectureExplanation.trim() : "",
+            dependencyChanges: input.dependencyChanges,
+          },
         },
         questions: unique,
         codeWarnings: [...codeWarnings, ...kept.warnings],
@@ -834,8 +887,8 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       };
 
       // 4 · Polish: the texts that break the style's rules are rewritten.
-      const breaking = proseOf(analysis)
-        .map((item, i) => ({ ...item, id: `t${i + 1}`, problems: styleProblems(item.get(), style) }))
+      const breaking = proseOf(analysis, budgets)
+        .map((item, i) => ({ ...item, id: `t${i + 1}`, problems: styleProblems(item.get(), style, item.budget) }))
         .filter((item) => item.problems.length > 0);
       const texts = breaking.slice(0, MAX_POLISH);
       if (breaking.length > texts.length) {
@@ -870,36 +923,37 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
 interface Prose {
   get(): string;
   set(text: string): void;
+  /** Its word budget, when it has one. */
+  budget?: number;
 }
 
 /** Every longer text of the analysis a reviewer reads (titles and labels are short already). */
-export function proseOf(analysis: Analysis): Prose[] {
-  const field = <T extends object, K extends keyof T & string>(owner: T, key: K): Prose => ({
+export function proseOf(analysis: Analysis, budgets?: Budgets): Prose[] {
+  const field = <T extends object, K extends keyof T & string>(owner: T, key: K, budget?: number): Prose => ({
     get: () => String(owner[key] ?? ""),
     set: (text) => {
       (owner as Record<string, unknown>)[key] = text;
     },
+    ...(budget !== undefined ? { budget } : {}),
   });
-  const items = (list: string[]): Prose[] =>
-    list.map((_, i) => ({ get: () => list[i]!, set: (text) => (list[i] = text) }));
-  const { bigPicture, architecture, details } = analysis.layers;
+  const { bigPicture, architecture } = analysis.layers;
   return [
-    field(bigPicture, "explanation"),
-    field(bigPicture, "delivered"),
-    ...items(bigPicture.scopeNotes ?? []),
-    ...(bigPicture.visuals ?? []).flatMap((v) => (v.kind !== "screenshot" && v.caption ? [field(v, "caption")] : [])),
-    field(architecture, "explanation"),
-    field(details, "explanation"),
-    ...items(details.blindSpots ?? []),
+    field(bigPicture, "explanation", budgets?.explanation),
+    ...(bigPicture.mismatches ?? []).map((m) => field(m, "text", budgets?.mismatch)),
+    ...(bigPicture.visuals ?? []).flatMap((v) =>
+      v.kind !== "screenshot" && v.caption ? [field(v, "caption", budgets?.caption)] : []
+    ),
+    field(architecture, "explanation", budgets?.structure),
     // Proven-harmless groups are described by the engine, in its own words.
     ...analysis.groups
       .filter((g) => g.triage.level !== "verified-harmless")
-      .flatMap((g) => [field(g, "summary"), field(g.triage, "reason")]),
+      .flatMap((g) => [field(g, "summary", budgets?.summary), field(g.triage, "reason", budgets?.reason)]),
     ...analysis.questions.flatMap((q) => [
-      field(q, "context"),
+      field(q, "context", budgets?.context),
       field(q, "question"),
-      ...q.options.flatMap((o) => (o.description ? [field(o, "description")] : [])),
+      ...q.options.flatMap((o) => (o.description ? [field(o, "description", budgets?.option)] : [])),
     ]),
-    ...(analysis.codeWarnings ?? []).flatMap((w) => [field(w, "text"), field(w, "comment")]),
+    ...(analysis.feedbackChecks ?? []).map((c) => field(c, "explanation", budgets?.feedback)),
+    ...(analysis.codeWarnings ?? []).map((w) => field(w, "text", budgets?.warning)),
   ].filter((item) => item.get().trim() !== "");
 }

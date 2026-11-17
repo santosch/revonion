@@ -1,9 +1,9 @@
 import type { Anchor, Answer, Question, QuestionOption, ReviewAnswers } from "@revonion/schema";
-import { findAnswer, isAnswered, layerStatus, stoppedAt } from "./answers";
+import { findAnswer, isAnswered } from "./answers";
 import { linesInRange, parsePatch, snippetLines } from "./diff";
 import { languageFor } from "./language";
 import { inDiff, rangeText, type LineRange } from "./line-comments";
-import { LAYER_INFO, type ReviewModel } from "./review-model";
+import type { ReviewModel } from "./review-model";
 
 // What a review sends back to the author. Answers that say "fine" produce nothing: only requests
 // for change and the reviewer's own words become comments, each pinned to the code it is about.
@@ -35,8 +35,8 @@ export interface ReviewComment {
 }
 
 export interface ReviewDraft {
-  /** Set when the reviewer stopped the review at a layer, with what has to change first. */
-  stopped?: { layer: string; note?: string };
+  /** Set when the reviewer stopped the review, with where and what has to change first. */
+  stopped?: { where: string; note?: string };
   comments: ReviewComment[];
   /** Answers that needed no comment, counted for the summary. */
   fineCount: number;
@@ -171,10 +171,10 @@ export function buildReviewDraft(model: ReviewModel, answers: ReviewAnswers): Re
       quote: codeQuote(model, comment, rangeText(model, comment) ?? "", language),
     });
   }
-  const stopLayer = stoppedAt(answers);
-  const note = stopLayer ? layerStatus(answers, stopLayer)?.note : undefined;
   return {
-    ...(stopLayer ? { stopped: { layer: LAYER_INFO[stopLayer].title, ...(note ? { note } : {}) } } : {}),
+    ...(answers.stop
+      ? { stopped: { where: answers.stop.where, ...(answers.stop.note ? { note: answers.stop.note } : {}) } }
+      : {}),
     comments,
     fineCount,
   };
@@ -235,4 +235,4 @@ export const quotedText = (comment: ReviewComment) => [...commentHead(comment), 
 
 /** The stop, as the review's own text says it. */
 export const stoppedText = (stopped: NonNullable<ReviewDraft["stopped"]>) =>
-  `**Stopped at ${stopped.layer}.** ${stopped.note ?? "The approach needs another look before the details."}`;
+  `**Stopped at ${stopped.where}.** ${stopped.note ?? "The approach needs another look before the rest."}`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sentences, styleProblems } from "../src/ai/style.ts";
+import { budgetsFor, sentences, styleProblems } from "../src/ai/style.ts";
 
 describe("the writing style check", () => {
   it("splits text into sentences, list items and paragraphs, without counting code", () => {
@@ -27,5 +27,37 @@ describe("the writing style check", () => {
     const thirteen = Array.from({ length: 13 }, () => "word").join(" ");
     expect(styleProblems(thirteen, "caveman")).toHaveLength(1);
     expect(styleProblems(`${thirteen} ${thirteen}; notably.`, "detailed")).toEqual([]);
+  });
+
+  it("asks to shorten a text well over its budget, and to drop talk about the review", () => {
+    const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+    expect(styleProblems(words(60), "detailed", 40)).toEqual([]);
+    expect(styleProblems(words(61), "detailed", 40)).toEqual([
+      "61 words (budget 40): shorten it, keep what the reviewer needs",
+    ]);
+    expect(styleProblems("These are kept groups. An earlier round accepted it.", "detailed")).toEqual([
+      'talks about the review, not the code: "kept groups"',
+      'talks about the review, not the code: "earlier round"',
+    ]);
+    // A flag of a command line is code, not the review.
+    expect(styleProblems("The flag `--cache` is off by default.", "detailed")).toEqual([]);
+  });
+});
+
+describe("the word budgets", () => {
+  it("keep texts about one thing fixed and let texts about the whole PR grow slowly", () => {
+    const tiny = budgetsFor({ changedLines: 2, groups: 1 }, "ste");
+    const huge = budgetsFor({ changedLines: 100_000, groups: 60 }, "ste");
+    expect(tiny.explanation).toBe(20);
+    expect(huge.explanation).toBe(90);
+    expect(budgetsFor({ changedLines: 2_600, groups: 9 }, "ste").explanation).toBe(59);
+    // Nothing spans groups when there is one.
+    expect(tiny.structure).toBe(0);
+    expect(budgetsFor({ changedLines: 600, groups: 5 }, "ste").structure).toBe(60);
+    expect(huge.structure).toBe(120);
+    expect([tiny.context, huge.context, tiny.summary, huge.summary]).toEqual([80, 80, 40, 40]);
+    // The styles scale them.
+    expect(budgetsFor({ changedLines: 600, groups: 5 }, "detailed").context).toBe(160);
+    expect(budgetsFor({ changedLines: 600, groups: 5 }, "caveman").context).toBe(48);
   });
 });

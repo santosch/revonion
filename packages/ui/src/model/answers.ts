@@ -12,7 +12,6 @@ export function emptyAnswers(bundle: ReviewBundle): ReviewAnswers {
     headSha: bundle.pr.headSha,
     answers: [],
     groupVisits: [],
-    layers: [],
     lineComments: [],
     warnings: [],
     github: { comments: [], submitted: [] },
@@ -69,26 +68,16 @@ export function groupVisit(answers: ReviewAnswers, groupId: string) {
   return answers.groupVisits.find((v) => v.groupId === groupId)?.state;
 }
 
-export function setLayerStatus(
+/** Stops the review where the reviewer is, with what has to change first; null resumes it. */
+export function setStop(
   answers: ReviewAnswers,
-  layer: LayerId,
-  state: "done" | "stopped" | null,
-  now: Date,
-  note?: string
+  stop: { where: string; note?: string } | null,
+  now: Date
 ): ReviewAnswers {
-  const rest = answers.layers.filter((l) => l.layer !== layer);
-  if (!state) return { ...answers, layers: rest };
-  const entry = { layer, state, at: now.toISOString(), ...(note ? { note } : {}) };
-  return { ...answers, layers: [...rest, entry] };
-}
-
-export function layerStatus(answers: ReviewAnswers, layer: LayerId) {
-  return answers.layers.find((l) => l.layer === layer);
-}
-
-/** The layer the review was stopped at, if any. */
-export function stoppedAt(answers: ReviewAnswers): LayerId | undefined {
-  return LAYERS.find((layer) => layerStatus(answers, layer)?.state === "stopped");
+  const next: ReviewAnswers = { ...answers };
+  if (!stop) delete next.stop;
+  else next.stop = { where: stop.where, at: now.toISOString(), ...(stop.note ? { note: stop.note } : {}) };
+  return next;
 }
 
 export interface Progress {

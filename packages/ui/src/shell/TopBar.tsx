@@ -4,17 +4,19 @@ import { progress } from "../model/answers";
 import { Button } from "../primitives/Button";
 import { SegmentedControl } from "../primitives/SegmentedControl";
 import { useReview } from "../state/context";
-import { LayerTabs } from "./LayerTabs";
+import { LayerLogo } from "./LayerLogo";
+import { layerOf } from "../model/path";
 import { SyncNotice } from "./SyncNotice";
 
 /** The one bar on top: which PR, which layer, how far along, and the view settings. */
 export function TopBar({ actions }: { actions?: ReactNode }) {
-  const { model, answers, diffMode, setDiffMode, setHelpOpen, seen } = useReview();
+  const { model, answers, diffMode, setDiffMode, setHelpOpen, seen, step } = useReview();
   const { pr, round } = model.bundle;
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   return (
     <header className="or:flex or:h-14 or:shrink-0 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
       <div className="or:flex or:min-w-0 or:flex-1 or:items-center or:gap-2 or:text-[13px]">
+        <LayerLogo layer={layerOf(step)} className="or:mr-1 or:size-7 or:shrink-0" />
         <a
           href={pr.url}
           target="_blank"
@@ -28,7 +30,6 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
         </span>
         {round.number > 1 && <span className="or:shrink-0 or:text-muted">· round {round.number}</span>}
       </div>
-      <LayerTabs />
       <div className="or:flex or:flex-1 or:items-center or:justify-end or:gap-3">
         <SyncNotice />
         <span

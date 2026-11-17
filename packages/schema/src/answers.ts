@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { REVIEW_EVENTS } from "./api.ts";
-import { Id, LayerId, PrRef, SCHEMA_VERSION, WebUrl } from "./common.ts";
+import { Id, PrRef, SCHEMA_VERSION, WebUrl } from "./common.ts";
 
 /** A human's answer to one question. Kept separate from the read-only bundle. */
 export const Answer = z.object({
@@ -18,13 +18,15 @@ export const GroupVisit = z.object({
 });
 export type GroupVisit = z.infer<typeof GroupVisit>;
 
-export const LayerStatus = z.object({
-  layer: LayerId,
-  state: z.enum(["done", "stopped"]),
+/** The reviewer stopped the review: the approach needs another look before going deeper. */
+export const ReviewStop = z.object({
+  /** Where, as the breadcrumbs name the page, e.g. "Release › CDK stack › Details". */
+  where: z.string(),
+  /** What has to change first. */
   note: z.string().optional(),
   at: z.iso.datetime(),
 });
-export type LayerStatus = z.infer<typeof LayerStatus>;
+export type ReviewStop = z.infer<typeof ReviewStop>;
 
 /** The reviewer's comment on lines of code, like a GitHub review comment. */
 export const LineComment = z
@@ -101,7 +103,7 @@ export const ReviewAnswers = z.object({
   headSha: z.string().min(7),
   answers: z.array(Answer).default([]),
   groupVisits: z.array(GroupVisit).default([]),
-  layers: z.array(LayerStatus).default([]),
+  stop: ReviewStop.optional(),
   lineComments: z.array(LineComment).default([]),
   warnings: z.array(WarningResponse).default([]),
   /** The reviewer's own words on the PR as a whole, for the review's text. */

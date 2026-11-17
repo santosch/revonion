@@ -227,15 +227,8 @@ export const basicAnalyzer: Analyzer = {
     return {
       groups,
       layers: {
-        bigPicture: {
-          explanation: notice,
-          statedIntent: input.pr.body.trim() || "_The PR has no description._",
-          delivered: groups.map((g) => `- **${g.title}**: ${g.summary}`).join("\n") || "_No changes._",
-          scopeNotes: [],
-          visuals: input.screenshots,
-        },
-        architecture: { explanation: notice, dependencyChanges: input.dependencyChanges },
-        details: { explanation: notice, blindSpots: [] },
+        bigPicture: { explanation: notice, mismatches: [], visuals: input.screenshots },
+        architecture: { explanation: "", dependencyChanges: input.dependencyChanges },
       },
       questions: [],
       feedbackChecks: [],

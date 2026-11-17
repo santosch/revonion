@@ -13,7 +13,7 @@ export const RawAnchorSchema = z.object({
 
 const OptionSchema = z.object({
   label: z.string().describe("A concrete answer, e.g. 'Add an idempotency key'"),
-  description: z.string().describe("What choosing this means, or an empty string"),
+  description: z.string().describe("What choosing this means, only when the label can't say it; else an empty string"),
   outcome: z
     .enum(["fine", "change"])
     .describe('"fine": nothing to tell the author; "change": asks the author for something (becomes a review comment)'),
@@ -27,7 +27,11 @@ const OptionSchema = z.object({
 
 const QuestionFields = {
   title: z.string().describe("Short label for lists, a few words"),
-  context: z.string().describe("Markdown. The neutral facts: what the code does, both sides of the trade-off"),
+  context: z
+    .string()
+    .describe(
+      "Markdown. What the code does in 1-2 sentences (its code is shown below it), then both sides of the trade-off"
+    ),
   question: z.string().describe("The actual question to the reviewer"),
   options: z.array(OptionSchema).min(2),
   anchors: z.array(RawAnchorSchema).describe("The code the question is about"),
@@ -66,19 +70,36 @@ export const MapOutputSchema = z.object({
     z.object({
       key: z.string().describe("Short kebab-case id, unique, e.g. invoice-job"),
       title: z.string().describe("What the slice does, e.g. 'Background job renders invoice PDFs'"),
-      summary: z.string().describe("Markdown, 1-3 sentences: what it changes and why"),
+      summary: z.string().describe("Markdown, 1-2 sentences: what it changes and why"),
       hunkIds: z.array(z.string()),
       paths: z.array(z.string()).describe("Listed files without hunks that belong here"),
       triage: z.enum(["routine", "needs-you"]),
-      triageReason: z.string().describe("One sentence why"),
+      triageReason: z.string().describe("needs-you: why, in about 15 words; routine: a few words"),
       dependsOn: z.array(z.string()).describe("Keys of groups this one builds on"),
+      section: z
+        .string()
+        .describe(
+          "With 10 or more groups: a section title of a few words, shared by a run of at least two consecutive groups; else an empty string"
+        ),
     })
   ),
   bigPicture: z.object({
-    explanation: z.string().describe("Markdown: what this PR is about, for someone who hasn't seen it"),
-    statedIntent: z.string().describe("Markdown: what the description and linked issues say it's for"),
-    delivered: z.string().describe("Markdown: what the code actually does, in the same terms"),
-    scopeNotes: z.array(z.string()).describe("Mismatches between stated intent and delivered change"),
+    explanation: z
+      .string()
+      .describe("Markdown: what this PR is about, for someone who hasn't seen it; the description is shown too"),
+    mismatches: z
+      .array(
+        z.object({
+          kind: z
+            .enum(["unstated", "missing", "different"])
+            .describe(
+              '"unstated": the code does it, the description doesn\'t say; "missing": the description promises it, the code doesn\'t do it; "different": done otherwise than described'
+            ),
+          text: z.string().describe("One sentence"),
+          groupKeys: z.array(z.string()).describe("Keys of the groups it is about"),
+        })
+      )
+      .describe("Where the description and the code don't match; [] when they match"),
   }),
   diagrams: z.array(DiagramSchema),
   scopeQuestions: z.array(z.object(QuestionFields)),
@@ -141,8 +162,9 @@ export const InvestigateOutputSchema = z.object({
   warnings: z
     .array(
       z.object({
-        text: z.string().describe("What the reviewer should know about these lines, in one or two sentences"),
-        comment: z.string().describe("A review comment to the author about it, ready to send"),
+        text: z
+          .string()
+          .describe("A review comment to the author, ready to send: what is wrong and what to do, 1-2 sentences"),
         anchor: RawAnchorSchema.describe("The lines it is about"),
       })
     )
@@ -196,13 +218,18 @@ export const EditOutputSchema = z.object({
           .describe(
             "The ids of the candidate warnings (and of candidate questions too small for a decision) it is made of"
           ),
-        text: z.string().describe("What the reviewer should know, in one or two sentences"),
-        comment: z.string().describe("A review comment to the author about it, ready to send"),
+        text: z
+          .string()
+          .describe("A review comment to the author, ready to send: what is wrong and what to do, 1-2 sentences"),
       })
     )
     .describe("Warnings next to the code: merged, only what matters, at most five per group"),
-  scopeNotes: z.array(z.string()).describe("The big picture's scope notes, without those a decision already covers"),
-  architectureExplanation: z.string().describe("Markdown: how the change is built, for layer 2"),
+  mismatches: z.array(z.string()).describe("The ids of the mismatches no decision covers, e.g. m1"),
+  architectureExplanation: z
+    .string()
+    .describe(
+      "Markdown: only what spans groups (new packages or modules, patterns, how the parts connect), never what a group summary says; an empty string when the groups say it all"
+    ),
 });
 export type EditOutput = z.infer<typeof EditOutputSchema>;
 

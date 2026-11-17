@@ -1,7 +1,7 @@
 import { parseBundle, type ReviewBundle } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
-import { emptyAnswers, putLineComment, setAnswer, setLayerStatus } from "../src/model/answers";
+import { emptyAnswers, putLineComment, setAnswer, setStop } from "../src/model/answers";
 import { buildReviewDraft, draftToMarkdown, onLinesText } from "../src/model/output";
 import { buildModel } from "../src/model/review-model";
 
@@ -151,7 +151,7 @@ describe("draftToMarkdown", () => {
     const bundle = demo();
     const model = buildModel(bundle);
     expect(draftToMarkdown(model, buildReviewDraft(model, emptyAnswers(bundle)))).toContain("nothing to change");
-    const stopped = setLayerStatus(emptyAnswers(bundle), "big-picture", "stopped", now, "Decide pre-rendering first.");
+    const stopped = setStop(emptyAnswers(bundle), { where: "Big picture", note: "Decide pre-rendering first." }, now);
     expect(draftToMarkdown(model, buildReviewDraft(model, stopped))).toContain(
       "**Stopped at Big picture.** Decide pre-rendering first."
     );

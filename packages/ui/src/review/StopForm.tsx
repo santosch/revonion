@@ -1,20 +1,11 @@
-import type { LayerId } from "@revonion/schema";
 import { useState } from "react";
 import { Button } from "../primitives/Button";
 
 /**
- * Stopping the review at a layer: the onion says that if this layer doesn't hold, the deeper ones
- * aren't worth reviewing yet. The note says what has to change first.
+ * Stopping the review: if what you see doesn't hold, the rest isn't worth reviewing yet. The note
+ * says what has to change first.
  */
-export function StopForm({
-  layer,
-  onStop,
-  onCancel,
-}: {
-  layer: LayerId;
-  onStop: (layer: LayerId, note: string) => void;
-  onCancel: () => void;
-}) {
+export function StopForm({ onStop, onCancel }: { onStop: (note: string) => void; onCancel: () => void }) {
   const [note, setNote] = useState("");
   return (
     <form
@@ -23,12 +14,12 @@ export function StopForm({
       className="or:space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
-        onStop(layer, note.trim());
+        onStop(note.trim());
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          onStop(layer, note.trim());
+          onStop(note.trim());
         } else if (event.key === "Escape") {
           event.preventDefault();
           onCancel();
@@ -36,7 +27,7 @@ export function StopForm({
       }}
     >
       <label className="or:block or:space-y-1.5">
-        <span className="or:text-sm or:font-medium">What has to change before the review continues?</span>
+        <span className="or:text-sm or:font-medium">What has to change before the review continues? (optional)</span>
         <textarea
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens because the reviewer asked to stop
           autoFocus

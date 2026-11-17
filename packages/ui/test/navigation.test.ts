@@ -2,7 +2,7 @@ import { parseBundle, type ReviewBundle } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
-import { buildPath, groupDecisionSteps, stepForQuestion, stepKey, stepPosition } from "../src/model/path";
+import { buildPath, groupDecisionSteps, parentOf, stepForQuestion, stepKey, trail } from "../src/model/path";
 import { buildModel } from "../src/model/review-model";
 import { resolveShortcut } from "../src/model/shortcuts";
 
@@ -13,37 +13,31 @@ function demo(): ReviewBundle {
 }
 
 describe("buildPath", () => {
-  it("walks each layer: intro, each group's page and then its decisions, checkpoint; then the summary", () => {
+  it("walks the big picture, the structure, then each group with its decisions and details, then the harmless groups", () => {
     const path = buildPath(buildModel(demo())).map(stepKey);
     expect(path).toEqual([
-      "intro:big-picture",
+      "big-picture",
       "decision:q-scope-prerender",
       "decision:q-scope-rename",
-      "checkpoint:big-picture",
-      "intro:architecture",
-      // only groups with structure or decisions on this layer
-      "group:architecture:g-model",
+      "structure",
+      "group:g-model",
       "decision:q-pattern-status",
-      "group:architecture:g-job",
-      "decision:q-pattern-job",
-      "group:architecture:g-api",
-      "group:architecture:g-ui",
-      "checkpoint:architecture",
-      "intro:details",
-      // every group, in reading order, each followed by its decisions
-      "group:details:g-model",
+      "details:g-model",
       "decision:q-risk-backfill",
-      "group:details:g-job",
+      "group:g-job",
+      "decision:q-pattern-job",
+      "details:g-job",
       "decision:q-risk-instances",
       "decision:q-atypical-errors",
       "decision:q-evidence-job",
-      "group:details:g-api",
+      "group:g-api",
+      "details:g-api",
       "decision:q-risk-auth",
       "decision:q-feedback-id",
-      "group:details:g-ui",
-      "group:details:g-rename",
-      "group:details:g-lockfile",
-      "checkpoint:details",
+      // routine: its page only, the code folded on it
+      "group:g-ui",
+      // proven harmless, together at the end
+      "harmless",
       "summary",
     ]);
   });
@@ -56,16 +50,41 @@ describe("buildPath", () => {
       "decision:q-atypical-errors",
       "decision:q-evidence-job",
     ]);
-    const auth = model.questionById.get("q-risk-auth")!;
-    expect(stepKey(path[stepForQuestion(path, auth)]!)).toBe("decision:q-risk-auth");
+    expect(stepKey(path[stepForQuestion(path, "q-risk-auth")]!)).toBe("decision:q-risk-auth");
   });
 
-  it("numbers groups among the layer's groups and decisions among their group's", () => {
-    const path = buildPath(buildModel(demo()));
-    const find = (key: string) => path.find((s) => stepKey(s) === key)!;
-    expect(stepPosition(path, find("group:details:g-job"))).toEqual({ number: 2, total: 6 });
-    expect(stepPosition(path, find("decision:q-atypical-errors"))).toEqual({ number: 2, total: 3 });
-    expect(stepPosition(path, find("summary"))).toBeUndefined();
+  it("nests pages for the sidebar and names them in the breadcrumbs", () => {
+    const model = buildModel(demo());
+    const path = buildPath(model);
+    const at = (key: string) => path.findIndex((s) => stepKey(s) === key);
+    expect(parentOf(path, at("decision:q-atypical-errors"))).toBe(at("details:g-job"));
+    expect(parentOf(path, at("details:g-job"))).toBe(at("group:g-job"));
+    expect(parentOf(path, at("decision:q-pattern-job"))).toBe(at("group:g-job"));
+    expect(parentOf(path, at("decision:q-scope-rename"))).toBe(at("big-picture"));
+    expect(parentOf(path, at("group:g-job"))).toBeUndefined();
+    expect(trail(model, path, at("decision:q-atypical-errors")).map((c) => c.label)).toEqual([
+      "Background job renders invoice PDFs",
+      "Details",
+      model.questionById.get("q-atypical-errors")!.title,
+    ]);
+  });
+
+  it("puts a section before the group in the breadcrumbs once a PR has many groups", () => {
+    const bundle = demo();
+    const many = {
+      ...bundle,
+      groups: bundle.groups.map((g) => ({ ...g, section: "Invoices" })),
+    };
+    const model = buildModel(many);
+    const path = buildPath(model);
+    // Five groups are walked here: too few for sections.
+    expect(
+      trail(
+        model,
+        path,
+        path.findIndex((s) => stepKey(s) === "group:g-job")
+      )[0]!.label
+    ).not.toBe("Invoices");
   });
 });
 

@@ -9,7 +9,7 @@ import {
 } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
-import { emptyAnswers, putLineComment, removeLineComment, setAnswer, setLayerStatus } from "../src/model/answers";
+import { emptyAnswers, putLineComment, removeLineComment, setAnswer, setStop } from "../src/model/answers";
 import {
   adoptRemote,
   applyLocal,
@@ -255,7 +255,7 @@ describe("the review's own text", () => {
   const model = buildModel(bundle);
 
   it("holds the reviewer's words and the stop, each only until a submitted review held it", () => {
-    let answers = setLayerStatus(emptyAnswers(bundle), "big-picture", "stopped", now, "Decide pre-rendering first.");
+    let answers = setStop(emptyAnswers(bundle), { where: "Big picture", note: "Decide pre-rendering first." }, now);
     answers = { ...answers, summary: "Thanks, a few things." };
     const text = reviewText(model, answers);
     expect(text).toBe("Thanks, a few things.\n\n---\n\n**Stopped at Big picture.** Decide pre-rendering first.");

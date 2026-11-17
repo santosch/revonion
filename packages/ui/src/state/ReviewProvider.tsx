@@ -1,26 +1,27 @@
-import type { LayerId, ReviewAnswers, ReviewBundle } from "@revonion/schema";
+import type { ReviewAnswers, ReviewBundle } from "@revonion/schema";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   answersMatchBundle,
   emptyAnswers,
   findAnswer,
-  layerStatus,
   putLineComment,
   respondToWarning,
   removeLineComment,
   setAnswer,
-  setLayerStatus,
+  setStop,
   visitGroup,
 } from "../model/answers";
 import {
   buildPath,
   decisionOn,
   groupOf,
-  layerOf,
+  parentOf,
   stepForGroup,
-  stepForLayer,
+  stepForKind,
   stepForQuestion,
   stepKey,
+  trail,
+  waitsAsHarmless,
 } from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
 import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
@@ -34,8 +35,6 @@ import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus 
 import { useGitHubReview } from "./useGitHubReview";
 import { useShortcuts } from "./useShortcuts";
 import { useWhileVisible } from "./useWhileVisible";
-
-const LAYER_ORDER: (LayerId | "summary")[] = ["big-picture", "architecture", "details", "summary"];
 
 export interface ReviewProviderProps {
   bundle: ReviewBundle;
@@ -196,8 +195,18 @@ export function ReviewProvider({
     saveDiffMode(mode);
   };
 
-  const goToLayer = (layer: LayerId | "summary") =>
-    go(layer === "summary" ? path.length - 1 : stepForLayer(path, layer));
+  /** The groups the current page lets you mark as seen: its group, or all on the harmless page. */
+  const seenHere = (): { groupIds: string[]; state: "reviewed" | "skimmed" } | undefined => {
+    if (step.kind === "harmless") {
+      return { groupIds: model.groups.filter((g) => waitsAsHarmless(model, g)).map((g) => g.id), state: "skimmed" };
+    }
+    const group = model.groupById.get(groupOf(step) ?? "");
+    if (!group) return undefined;
+    return { groupIds: [group.id], state: group.triage.level === "needs-you" ? "reviewed" : "skimmed" };
+  };
+
+  /** The top-level rows of the sidebar, as places in the path. */
+  const topLevel = path.flatMap((_, index) => (parentOf(path, index) === undefined ? [index] : []));
 
   const value: ReviewContextValue = {
     model,
@@ -208,25 +217,26 @@ export function ReviewProvider({
     decision: decisionOn(model, step),
 
     go,
-    next: () => {
-      if (step.kind === "checkpoint") {
-        // A stopped review goes straight to the summary; passing a checkpoint finishes its layer.
-        if (layerStatus(answers, step.layer)?.state === "stopped") return goToLayer("summary");
-        update((a) => setLayerStatus(a, step.layer, "done", new Date()));
-      }
+    next: () => go(position.index + 1),
+    previous: () => go(position.index - 1),
+    goToGroup: (groupId) => go(stepForGroup(path, groupId)),
+    goToQuestion: (questionId) => go(stepForQuestion(path, questionId)),
+    goToSummary: () => go(stepForKind(path, "summary")),
+    seenHere: seenHere(),
+    markSeenAndNext: () => {
+      const here = seenHere();
+      if (!here) return;
+      update((a) => here.groupIds.reduce((acc, id) => visitGroup(acc, id, here.state, new Date()), a));
       go(position.index + 1);
     },
-    previous: () => go(position.index - 1),
-    // Not every group has a page in layer 2 (nothing structural to see); its details page always exists.
-    goToGroup: (groupId, layer) => {
-      const index = stepForGroup(path, groupId, layer);
-      go(index >= 0 ? index : stepForGroup(path, groupId, "details"));
+    stop: (note) => {
+      const where = trail(model, path, position.index)
+        .map((crumb) => crumb.label)
+        .join(" › ");
+      update((a) => setStop(a, { where, ...(note ? { note } : {}) }, new Date()));
+      go(stepForKind(path, "summary"));
     },
-    goToQuestion: (questionId) => {
-      const question = model.questionById.get(questionId);
-      if (question) go(stepForQuestion(path, question));
-    },
-    goToLayer,
+    resume: () => update((a) => setStop(a, null, new Date())),
 
     answer: (questionId, patch) => update((a) => setAnswer(a, questionId, patch, new Date())),
     visit: (groupId, state) => update((a) => visitGroup(a, groupId, state, new Date())),
@@ -242,7 +252,6 @@ export function ReviewProvider({
         if (!text) delete next.summary;
         return next;
       }),
-    setLayer: (layer, state, note) => update((a) => setLayerStatus(a, layer, state, new Date(), note)),
     respondToWarning: (warningId, response) => update((a) => respondToWarning(a, warningId, response, new Date())),
 
     diffMode,
@@ -307,23 +316,24 @@ export function ReviewProvider({
       case "leave-field":
         (document.activeElement as HTMLElement | null)?.blur();
         return true;
-      case "reviewed":
-      case "skimmed": {
-        const groupId = groupOf(step);
-        if (!groupId || layerOf(step) !== "details") return false;
-        value.visit(groupId, action.type);
-        go(position.index + 1);
+      case "seen": {
+        if (!value.seenHere) return false;
+        value.markSeenAndNext();
         return true;
       }
       case "toggle-diff":
         value.setDiffMode(diffMode === "split" ? "unified" : "split");
         return true;
-      case "previous-layer":
-      case "next-layer": {
-        const current = LAYER_ORDER.indexOf(layerOf(step) ?? "summary");
-        const target = LAYER_ORDER[current + (action.type === "next-layer" ? 1 : -1)];
-        if (target) goToLayer(target);
-        return Boolean(target);
+      case "previous-item":
+      case "next-item": {
+        // The top-level row this page is under, then the one before or after it.
+        let row = position.index;
+        for (let up = parentOf(path, row); up !== undefined; up = parentOf(path, row)) row = up;
+        const at = topLevel.indexOf(row);
+        const target = action.type === "next-item" ? topLevel[at + 1] : row !== position.index ? row : topLevel[at - 1];
+        if (target === undefined) return false;
+        go(target);
+        return true;
       }
       case "help":
         setHelpOpen(true);

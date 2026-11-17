@@ -23,7 +23,7 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
     group && !onGroupPage ? (
       <button
         type="button"
-        onClick={() => goToGroup(group.id, "details")}
+        onClick={() => goToGroup(group.id)}
         className="or:inline-flex or:items-center or:gap-1 or:text-accent or:transition-colors or:hover:underline"
       >
         {group.title} <ArrowRight className="or:size-3" aria-hidden />

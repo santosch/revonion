@@ -5,12 +5,10 @@ import {
   answersMatchBundle,
   emptyAnswers,
   findAnswer,
-  layerStatus,
   progress,
   respondToWarning,
   setAnswer,
-  setLayerStatus,
-  stoppedAt,
+  setStop,
   visitGroup,
   warningState,
 } from "../src/model/answers";
@@ -95,15 +93,14 @@ describe("answers", () => {
     expect(findAnswer(answers, "q-risk-auth")).toBeUndefined();
   });
 
-  it("tracks group visits and layer status", () => {
+  it("tracks group visits and the stop", () => {
     const bundle = demo();
     let answers = visitGroup(emptyAnswers(bundle), "g-rename", "skimmed", now);
-    answers = setLayerStatus(answers, "big-picture", "stopped", now, "Decide the approach first");
-    expect(stoppedAt(answers)).toBe("big-picture");
-    expect(layerStatus(answers, "big-picture")?.note).toBe("Decide the approach first");
+    answers = setStop(answers, { where: "Big picture", note: "Decide the approach first" }, now);
+    expect(answers.stop).toMatchObject({ where: "Big picture", note: "Decide the approach first" });
 
-    answers = visitGroup(setLayerStatus(answers, "big-picture", null, now), "g-rename", null, now);
-    expect(stoppedAt(answers)).toBeUndefined();
+    answers = visitGroup(setStop(answers, null, now), "g-rename", null, now);
+    expect(answers.stop).toBeUndefined();
     expect(answers.groupVisits).toEqual([]);
   });
 

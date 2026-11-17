@@ -55,6 +55,11 @@ export function findReferenceProblems(bundle: ReviewBundle): string[] {
   for (const hunkId of hunkIds) {
     if (!owner.has(hunkId)) problems.push(`hunk ${hunkId} belongs to no group`);
   }
+  for (const mismatch of bundle.layers.bigPicture.mismatches) {
+    for (const id of mismatch.groupIds) {
+      if (!groupIds.has(id)) problems.push(`a mismatch names unknown group ${id}`);
+    }
+  }
 
   const questionIds = new Set<string>();
   for (const q of bundle.questions) {

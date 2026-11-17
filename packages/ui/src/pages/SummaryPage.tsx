@@ -1,9 +1,8 @@
 import { Check, ChevronRight, Copy, ExternalLink, OctagonX } from "lucide-react";
 import { useEffect, useState } from "react";
-import { findAnswer, isAnswered, layerStatus, progress } from "../model/answers";
+import { findAnswer, isAnswered, progress } from "../model/answers";
 import { threadOf } from "../model/github-sync";
 import { buildReviewDraft, draftToMarkdown, type ReviewComment } from "../model/output";
-import { LAYERS } from "../model/review-model";
 import { OnGitHub } from "../code/GitHubThread";
 import { CommentBody } from "../code/LineComments";
 import { SubmitOnGitHub } from "./SubmitOnGitHub";
@@ -30,7 +29,7 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 
 /** The end of the review: what goes to the author, what's still open, and how to send it. */
 export function SummaryPage() {
-  const { model, answers, goToQuestion, goToGroup, seen, github } = useReview();
+  const { model, answers, goToQuestion, goToGroup, seen, github, resume } = useReview();
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   const draft = buildReviewDraft(model, answers);
   const markdown = draftToMarkdown(model, draft);
@@ -50,18 +49,20 @@ export function SummaryPage() {
       <div className="or:flex or:flex-wrap or:gap-x-12 or:gap-y-4 or:border-y or:border-line or:py-5">
         <Stat label="decisions made" value={counts.questions.answered} total={counts.questions.total} />
         <Stat label="groups seen" value={counts.groups.visited} total={counts.groups.total} />
-        <Stat
-          label="layers finished"
-          value={LAYERS.filter((l) => layerStatus(answers, l)?.state === "done").length}
-          total={LAYERS.length}
-        />
       </div>
 
       {draft.stopped && (
         <p className="or:flex or:gap-2.5">
           <OctagonX className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs-text" aria-hidden />
           <span>
-            <span className="or:font-medium">Stopped at {draft.stopped.layer.toLowerCase()}.</span> {draft.stopped.note}
+            <span className="or:font-medium">Stopped at {draft.stopped.where}.</span> {draft.stopped.note}{" "}
+            <button
+              type="button"
+              onClick={resume}
+              className="or:text-accent or:underline-offset-2 or:transition-colors or:hover:underline"
+            >
+              Resume the review
+            </button>
           </span>
         </p>
       )}
@@ -124,7 +125,7 @@ export function SummaryPage() {
               </RowButton>
             ))}
             {unseen.map((g) => (
-              <RowButton key={g.id} onClick={() => goToGroup(g.id, "details")}>
+              <RowButton key={g.id} onClick={() => goToGroup(g.id)}>
                 <TriageDot triage={g.triage} /> {g.title}{" "}
                 <span className="or:text-[13px] or:text-muted">not seen yet</span>
               </RowButton>

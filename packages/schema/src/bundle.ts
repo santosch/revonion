@@ -150,6 +150,11 @@ export const Group = z.object({
   contentHash: z.string(),
   /** Relation to the previous round; absent in round 1. */
   sinceLastRound: z.enum(["new", "changed", "unchanged"]).optional(),
+  /**
+   * The section the group belongs to, a few words; only in PRs with many groups. A section is a
+   * run of consecutive groups.
+   */
+  section: z.string().optional(),
 });
 export type Group = z.infer<typeof Group>;
 
@@ -329,19 +334,30 @@ export type FeedbackCheck = z.infer<typeof FeedbackCheck>;
 
 // ─── Layers ──────────────────────────────────────────────────────────────────
 
+/**
+ * Where the PR's description and its code don't match: something the code does that the
+ * description doesn't say, something the description promises that the code doesn't do, or
+ * something done differently than described.
+ */
+export const Mismatch = z.object({
+  kind: z.enum(["unstated", "missing", "different"]),
+  text: Markdown,
+  /** The groups it is about. */
+  groupIds: z.array(Id).default([]),
+});
+export type Mismatch = z.infer<typeof Mismatch>;
+
 export const BigPictureLayer = z.object({
+  /** What the PR is about, for someone who hasn't seen it; the description itself is shown too. */
   explanation: Markdown,
-  /** What the PR says it is for (from description, linked issues). */
-  statedIntent: Markdown,
-  /** What the code actually does, in the same terms. */
-  delivered: Markdown,
-  /** Mismatches between stated intent and delivered change. */
-  scopeNotes: z.array(z.string()).default([]),
+  /** Empty when the description and the code match. */
+  mismatches: z.array(Mismatch).default([]),
   visuals: z.array(Visual).default([]),
 });
 
 export const ArchitectureLayer = z.object({
-  explanation: Markdown,
+  /** Only what spans groups; empty when the groups say it all. */
+  explanation: Markdown.default(""),
   dependencyChanges: z
     .array(
       z.object({
@@ -356,13 +372,6 @@ export const ArchitectureLayer = z.object({
     .default([]),
 });
 
-export const DetailsLayer = z.object({
-  /** Empty when there's nothing to say beyond the groups and their warnings. */
-  explanation: Markdown.default(""),
-  /** What automated checks would not catch, for the PR as a whole (warnings say it at their lines). */
-  blindSpots: z.array(z.string()).default([]),
-});
-
 /**
  * Something a reviewer should see next to the code, but needn't decide: a risk, a small bug, or
  * what tests and checks won't catch. The reviewer can dismiss it, or turn it into a comment.
@@ -372,9 +381,8 @@ export const Warning = z.object({
   groupId: Id,
   /** The lines it is about. */
   anchor: Anchor,
+  /** Written as a review comment to the author, so the reviewer reads what would be sent. */
   text: Markdown,
-  /** A review comment for the author that the reviewer can start from. */
-  comment: Markdown,
 });
 export type Warning = z.infer<typeof Warning>;
 
@@ -423,7 +431,6 @@ export const ReviewBundle = z.object({
   layers: z.object({
     bigPicture: BigPictureLayer,
     architecture: ArchitectureLayer,
-    details: DetailsLayer,
   }),
   questions: z.array(Question),
   warnings: z.array(Warning).default([]),

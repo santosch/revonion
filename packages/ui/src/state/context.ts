@@ -1,4 +1,4 @@
-import type { LayerId, Question, ReviewAnswers } from "@revonion/schema";
+import type { Question, ReviewAnswers } from "@revonion/schema";
 import { createContext, use } from "react";
 import type { Step } from "../model/path";
 import type { DiffMode } from "../model/preferences";
@@ -32,12 +32,18 @@ export interface ReviewContextValue {
   decision: Question | undefined;
 
   go: (index: number) => void;
-  /** The next page. Passing a checkpoint finishes its layer. */
   next: () => void;
   previous: () => void;
-  goToGroup: (groupId: string, layer: "architecture" | "details") => void;
+  goToGroup: (groupId: string) => void;
   goToQuestion: (questionId: string) => void;
-  goToLayer: (layer: LayerId | "summary") => void;
+  goToSummary: () => void;
+  /** What the current page can mark as seen, and how; undefined where there's no group. */
+  seenHere: { groupIds: string[]; state: "reviewed" | "skimmed" } | undefined;
+  /** Marks `seenHere` and goes on. Seen is always the reviewer's own action, never just moving on. */
+  markSeenAndNext: () => void;
+  /** Stops the review here, with what has to change first, and goes to the submit page. */
+  stop: (note?: string) => void;
+  resume: () => void;
 
   answer: (questionId: string, patch: { optionId?: string | undefined; comment?: string | undefined }) => void;
   visit: (groupId: string, state: "skimmed" | "reviewed" | null) => void;
@@ -48,7 +54,6 @@ export interface ReviewContextValue {
   github: GitHubStatus;
   /** Sets the reviewer's own words on the PR as a whole, for the review's text. */
   setSummary: (text: string) => void;
-  setLayer: (layer: LayerId, state: "done" | "stopped" | null, note?: string) => void;
   /** Records what the reviewer did with a warning; null opens it again. */
   respondToWarning: (
     warningId: string,

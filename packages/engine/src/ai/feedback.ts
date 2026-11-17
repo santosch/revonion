@@ -111,6 +111,15 @@ export function feedbackCheck(
   };
 }
 
+/** What a decision about earlier feedback says first; the check itself is shown with it. */
+const VERDICT_CONTEXT: Record<FeedbackCheck["verdict"], string> = {
+  "addressed": "The earlier comment is addressed.",
+  "partially-addressed": "The earlier comment is only partly addressed.",
+  "not-addressed": "The earlier comment is not addressed.",
+  "addressed-differently": "The earlier comment is addressed in another way than asked.",
+  "unclear": "The code doesn't show whether the earlier comment is addressed.",
+};
+
 /** For feedback that isn't clearly addressed, the decision: accept it as it is, or ask again. */
 export function feedbackDecision(
   check: FeedbackCheck,
@@ -126,7 +135,7 @@ export function feedbackDecision(
     layer: "details",
     ...(groupId ? { groupId } : {}),
     title: output.title.trim() || "Earlier feedback",
-    context: check.explanation,
+    context: VERDICT_CONTEXT[check.verdict],
     question: "Is the earlier comment addressed well enough?",
     options: [
       { id: "accept", label: "Accept it as it is", outcome: "fine", stopsReview: false, combines: [] },

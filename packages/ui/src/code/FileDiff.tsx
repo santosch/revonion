@@ -1,5 +1,5 @@
 import type { FileChange, Hunk } from "@revonion/schema";
-import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, Minimize2 } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch } from "../model/diff";
 import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
@@ -43,11 +43,17 @@ export function FileDiff({
   hunks,
   mode,
   describeOther,
+  stats,
+  onCollapse,
 }: {
   file: FileChange;
   hunks: Hunk[];
   mode: DiffMode;
   describeOther?: (hunk: Hunk) => ReactNode;
+  /** The counts in the header, when not the whole file's (e.g. only one group's part of it). */
+  stats?: { additions: number; deletions: number };
+  /** Offers to fold the code away again, where a list opened it. */
+  onCollapse?: () => void;
 }) {
   const [revealed, setRevealed] = useState<Record<string, Revealed>>({});
   const [whole, setWhole] = useState(false);
@@ -122,8 +128,8 @@ export function FileDiff({
       action={
         <>
           <span className="or:font-mono or:tabular-nums">
-            <span className="or:text-add">+{file.additions}</span>{" "}
-            <span className="or:text-del">−{file.deletions}</span>
+            <span className="or:text-add">+{(stats ?? file).additions}</span>{" "}
+            <span className="or:text-del">−{(stats ?? file).deletions}</span>
           </span>
           {revealable && (
             <button
@@ -134,6 +140,17 @@ export function FileDiff({
               className="or:-m-1.5 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-surface or:hover:text-accent"
             >
               <Maximize2 className="or:size-4" aria-hidden />
+            </button>
+          )}
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              aria-label="Fold the code away"
+              title="Fold the code away"
+              className="or:-m-1.5 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-surface or:hover:text-accent"
+            >
+              <Minimize2 className="or:size-4" aria-hidden />
             </button>
           )}
         </>

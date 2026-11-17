@@ -115,7 +115,7 @@ function DiagramFigure({ diagram, onOpenGroup }: { diagram: Diagram; onOpenGroup
 /** Screenshots from the PR and the diagrams of the change; diagram boxes open their groups. */
 export function Visuals({ visuals }: { visuals: Visual[] }) {
   const { goToGroup } = useReview();
-  const openGroup = (groupId: string) => goToGroup(groupId, "architecture");
+  const openGroup = (groupId: string) => goToGroup(groupId);
   return (
     <div className="or:space-y-12">
       {visuals.map((visual) => {

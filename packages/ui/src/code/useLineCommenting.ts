@@ -107,7 +107,7 @@ export function useLineCommenting(path: string | undefined) {
         anchor: warning.anchor.startLine,
         end: warning.anchor.endLine,
         phase: "writing",
-        body: warning.comment,
+        body: warning.text,
         warningId: warning.id,
       }),
     write: (body: string) => setTarget((t) => (t ? { ...t, body } : t)),

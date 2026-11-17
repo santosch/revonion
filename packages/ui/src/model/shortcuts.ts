@@ -6,11 +6,10 @@ export type ShortcutAction =
   | { type: "choose"; option: number }
   | { type: "comment" }
   | { type: "leave-field" }
-  | { type: "reviewed" }
-  | { type: "skimmed" }
+  | { type: "seen" }
   | { type: "toggle-diff" }
-  | { type: "previous-layer" }
-  | { type: "next-layer" }
+  | { type: "previous-item" }
+  | { type: "next-item" }
   | { type: "help" };
 
 export interface KeyInput {
@@ -42,15 +41,14 @@ export function resolveShortcut(input: KeyInput): ShortcutAction | null {
     case "c":
       return { type: "comment" };
     case "r":
-      return { type: "reviewed" };
     case "s":
-      return { type: "skimmed" };
+      return { type: "seen" };
     case "d":
       return { type: "toggle-diff" };
     case "[":
-      return { type: "previous-layer" };
+      return { type: "previous-item" };
     case "]":
-      return { type: "next-layer" };
+      return { type: "next-item" };
     case "?":
       return { type: "help" };
     default:
@@ -66,9 +64,8 @@ export const SHORTCUT_HELP: { keys: string[]; label: string }[] = [
   { keys: ["c"], label: "Write a comment" },
   { keys: ["Esc"], label: "Leave the comment field" },
   { keys: ["Ctrl", "Enter"], label: "Next, from inside the comment field" },
-  { keys: ["r"], label: "Mark the group as reviewed" },
-  { keys: ["s"], label: "Mark the group as skimmed" },
+  { keys: ["r", "s"], label: "Mark the group as seen and go on" },
   { keys: ["d"], label: "Side by side or unified diff" },
-  { keys: ["[", "]"], label: "Previous or next layer" },
+  { keys: ["[", "]"], label: "Previous or next group" },
   { keys: ["?"], label: "Show these shortcuts" },
 ];

@@ -17,18 +17,20 @@ describe("Revonion", () => {
     ).replaceAll("<!-- -->", "");
 
     expect(html).toContain('data-theme="dark"');
-    // top bar: the PR, the layers, the host's actions
+    // top bar: the logo, the PR, the host's actions
+    expect(html).toContain('aria-label="Revonion"');
     expect(html).toContain("Download invoices as PDF");
-    expect(html).toMatch(/aria-label="Layers"[\s\S]*Big picture[\s\S]*Architecture[\s\S]*Details[\s\S]*Submit/);
     expect(html).toContain("host action");
-    // the map of layer 1: overview, its two decisions, the checkpoint
+    // the sidebar: the big picture with its decisions open, the structure, the groups, submit
     expect(html).toMatch(
-      /Overview[\s\S]*Pre-render every invoice in the background[\s\S]*Unrelated rename in this PR[\s\S]*Checkpoint/
+      /Big picture[\s\S]*Pre-render every invoice in the background[\s\S]*Unrelated rename in this PR[\s\S]*Structure[\s\S]*Groups[\s\S]*Proven harmless[\s\S]*Submit/
     );
-    // the page: layer 1's overview, with the diagrams
-    expect(html).toContain("Layer 1 of 3");
+    // the page: the description, the mismatches and the diagrams
+    expect(html).toContain("Not in the description");
+    expect(html).toContain("Closes #311.");
     expect(html).toContain("Where the pieces sit");
     // the footer
+    expect(html).toContain("Stop");
     expect(html).toContain("Next");
   });
 });

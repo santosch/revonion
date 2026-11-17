@@ -27,7 +27,8 @@ const VERDICT: Record<ReviewEvent, string> = {
 
 export function SubmitOnGitHub() {
   const { model, answers, github, setSummary } = useReview();
-  const [picked, setPicked] = useState<ReviewEvent>("COMMENT");
+  // A stopped review asks for changes, unless the reviewer picks otherwise.
+  const [picked, setPicked] = useState<ReviewEvent>(answers.stop ? "REQUEST_CHANGES" : "COMMENT");
   const [state, setState] = useState<{ submitting: boolean; error?: string }>({ submitting: false });
   const { review } = github;
   const own = review !== null && review.viewer.login === model.bundle.pr.author;

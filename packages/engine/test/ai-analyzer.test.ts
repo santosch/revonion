@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { findReferenceProblems, SCHEMA_VERSION, type Evidence, type PullRequest } from "@revonion/schema";
+import { findReferenceProblems, SCHEMA_VERSION, type Evidence, type Group, type PullRequest } from "@revonion/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aiAnalyzer, type Pass } from "../src/ai/ai-analyzer.ts";
+import { aiAnalyzer, sectioned, type Pass } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
 import type { EditOutput, FeedbackOutput, InvestigateOutput, MapOutput, PolishOutput } from "../src/ai/schemas.ts";
 import { generate } from "../src/generate.ts";
@@ -114,7 +114,7 @@ function keeping(request: ModelRequest, ids?: string[]): EditOutput {
         priority: 90 - i * 10,
       };
     }),
-    scopeNotes: [],
+    mismatches: [],
     architectureExplanation: "",
   };
 }
@@ -123,7 +123,7 @@ const NO_EDIT: EditOutput = {
   choices: [],
   warnings: [],
   questions: [],
-  scopeNotes: [],
+  mismatches: [],
   architectureExplanation: "",
 };
 
@@ -197,6 +197,7 @@ describe("the AI analyzer", () => {
         triage: "needs-you",
         triageReason: "New endpoint.",
         dependsOn: ["money-format"],
+        section: "",
       },
       {
         key: "money-format",
@@ -207,13 +208,12 @@ describe("the AI analyzer", () => {
         triage: "routine",
         triageReason: "A formatting fix.",
         dependsOn: [],
+        section: "",
       },
     ],
     bigPicture: {
       explanation: "Invoices can be downloaded.",
-      statedIntent: "Adds the invoice route.",
-      delivered: "A route and a money formatter.",
-      scopeNotes: [],
+      mismatches: [],
     },
     diagrams: [],
     scopeQuestions: [],
@@ -228,7 +228,6 @@ describe("the AI analyzer", () => {
           warnings: [
             {
               text: "No test calls the route without a session.",
-              comment: "Please add one.",
               anchor: { path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 3 },
             },
           ],
@@ -290,7 +289,6 @@ describe("the AI analyzer", () => {
             {
               from: ["w1"],
               text: "No test calls the route without a session.",
-              comment: "Add a test without a session.",
             },
           ],
         };
@@ -336,7 +334,6 @@ describe("the AI analyzer", () => {
         groupId: "g-invoice-route",
         anchor: expect.objectContaining({ path: "src/api/invoice.ts", startLine: 2, endLine: 3 }),
         text: "No test calls the route without a session.",
-        comment: "Add a test without a session.",
       },
     ]);
     expect(requests[2]!.prompt).toContain('- w1 (group "Invoice route", src/api/invoice.ts:2-3): No test calls');
@@ -459,7 +456,13 @@ describe("the AI analyzer", () => {
     const { runtime, requests } = scripted({
       map: (hunks) => ({
         ...map(hunks),
-        bigPicture: { ...map(hunks).bigPicture, scopeNotes: ["Comments move to the body.", "Unrelated note."] },
+        bigPicture: {
+          ...map(hunks).bigPicture,
+          mismatches: [
+            { kind: "unstated", text: "Comments move to the body.", groupKeys: ["invoice-route"] },
+            { kind: "different", text: "Unrelated note.", groupKeys: ["invoice-route", "nowhere"] },
+          ],
+        },
       }),
       investigate: () =>
         emptyInvestigation({
@@ -478,7 +481,7 @@ describe("the AI analyzer", () => {
             priority: 70,
           },
         ],
-        scopeNotes: ["Unrelated note."],
+        mismatches: ["m2"],
       }),
     });
     const { bundle } = await run(runtime);
@@ -490,10 +493,13 @@ describe("the AI analyzer", () => {
       groupId: "g-invoice-route",
       anchors: [{ startLine: 1 }, { startLine: 2 }],
     });
-    expect(bundle.layers.bigPicture.scopeNotes).toEqual(["Unrelated note."]);
-    // The edit pass saw the scope notes and each candidate's options.
+    // Only the mismatch no decision covers stays, linked to the groups that exist.
+    expect(bundle.layers.bigPicture.mismatches).toEqual([
+      { kind: "different", text: "Unrelated note.", groupIds: ["g-invoice-route"] },
+    ]);
+    // The edit pass saw the mismatches and each candidate's options.
     const editPrompt = requests.find((r) => r.pass === "edit")!.prompt;
-    expect(editPrompt).toContain("- Comments move to the body.");
+    expect(editPrompt).toContain("- m1 (unstated): Comments move to the body.");
     expect(editPrompt).toContain("Options: Fine (fine) / Change (change)");
   });
 
@@ -519,13 +525,11 @@ describe("the AI analyzer", () => {
           warnings: [
             {
               text: "Made up.",
-              comment: "…",
               anchor: { path: "src/api/invoice.ts", side: "new", startLine: 900, endLine: 901 },
             },
             {
               // In a file of another group: it wouldn't show in this group's code.
               text: "Elsewhere.",
-              comment: "…",
               anchor: { path: "src/util/format.ts", side: "new", startLine: 1, endLine: 1 },
             },
           ],
@@ -533,13 +537,12 @@ describe("the AI analyzer", () => {
       edit: (request) => ({
         ...NO_EDIT,
         warnings: [
-          ...candidatesIn(request.prompt).map((c) => ({ from: [c.id], text: `${c.title}.`, comment: "Fix it." })),
-          { from: ["w1"], text: "Made up.", comment: "…" },
-          { from: ["w2"], text: "Elsewhere.", comment: "…" },
+          ...candidatesIn(request.prompt).map((c) => ({ from: [c.id], text: `${c.title}.` })),
+          { from: ["w1"], text: "Made up." },
+          { from: ["w2"], text: "Elsewhere." },
           ...Array.from({ length: 6 }, (_, i) => ({
             from: [candidatesIn(request.prompt)[0]!.id],
             text: `More ${i}.`,
-            comment: "",
           })),
         ],
       }),
@@ -893,14 +896,13 @@ describe("the AI analyzer", () => {
               warnings: [
                 {
                   text: "No test calls the route without a session.",
-                  comment: "Please add one.",
                   anchor: { path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 3 },
                 },
               ],
             }),
           edit: (request) => ({
             ...keeping(request),
-            warnings: [{ from: ["w1"], text: "No test calls the route without a session.", comment: "Add one." }],
+            warnings: [{ from: ["w1"], text: "No test calls the route without a session." }],
           }),
         }).runtime
       );
@@ -941,5 +943,49 @@ describe("the AI analyzer", () => {
       expect(third.bundle.feedbackChecks).toHaveLength(1);
       expect(third.bundle.questions.filter((q) => q.kind === "feedback")).toEqual([]);
     });
+  });
+});
+
+describe("sections of groups", () => {
+  const group = (n: number, section?: string, level: "routine" | "verified-harmless" = "routine"): Group => ({
+    id: `g${n}`,
+    title: `Group ${n}`,
+    summary: "…",
+    order: n,
+    triage: level === "routine" ? { level, reason: "…" } : { level, proof: "docs-only", reason: "…" },
+    hunkIds: [],
+    paths: [],
+    outline: [],
+    dependsOn: [],
+    contentHash: "x",
+    ...(section !== undefined ? { section } : {}),
+  });
+  const sections = (groups: Group[]) => sectioned(groups).map((g) => [g.id, g.section]);
+
+  it("are dropped below ten groups to go through", () => {
+    const groups = [...Array.from({ length: 9 }, (_, i) => group(i, "A")), group(9, "B", "verified-harmless")];
+    expect(sectioned(groups).every((g) => g.section === undefined)).toBe(true);
+  });
+
+  it("are runs of consecutive groups: untitled groups and runs of one join their neighbour", () => {
+    const titles = ["", "Spec", "Spec", "Login", "Spec", "Spec", "", "Release", "Release", "Release"];
+    expect(sections([...titles.map((t, i) => group(i, t)), group(10, "Docs", "verified-harmless")])).toEqual([
+      ["g0", "Spec"],
+      ["g1", "Spec"],
+      ["g2", "Spec"],
+      ["g3", "Spec"],
+      ["g4", "Spec"],
+      ["g5", "Spec"],
+      ["g6", "Spec"],
+      ["g7", "Release"],
+      ["g8", "Release"],
+      ["g9", "Release"],
+      // Proven-harmless groups come last, without a section.
+      ["g10", undefined],
+    ]);
+  });
+
+  it("are dropped when one section would hold everything", () => {
+    expect(sectioned(Array.from({ length: 12 }, (_, i) => group(i, "All"))).every((g) => !g.section)).toBe(true);
   });
 });
