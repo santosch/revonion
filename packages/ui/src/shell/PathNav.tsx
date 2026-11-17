@@ -126,7 +126,7 @@ function Row({ step, index, depth }: { step: Step; index: number; depth: number 
 }
 
 /** The review's pages, in order, with their status: a map of where you are. */
-export function PathNav() {
+export function PathNav({ width }: { width: number }) {
   const { model, path, position } = useReview();
   const id = useId();
   const nav = useRef<HTMLElement>(null);
@@ -142,7 +142,8 @@ export function PathNav() {
     <nav
       ref={nav}
       aria-label="Pages of the review"
-      className="or:hidden or:w-80 or:shrink-0 or:overflow-y-auto or:border-r or:border-line or:bg-sidebar or:lg:block"
+      style={{ width }}
+      className="or:hidden or:shrink-0 or:overflow-y-auto or:border-r or:border-line or:bg-sidebar or:lg:block"
     >
       <LayoutGroup id={id}>
         <ol className="or:border-b or:border-line">

@@ -48,3 +48,20 @@ export function loadPosition(reviewKey: string): string | null {
 export function savePosition(reviewKey: string, stepKey: string) {
   writePreference(`${reviewKey}:position`, stepKey);
 }
+
+const SIDEBAR_KEY = "revonion:sidebar-width";
+
+/** The sidebar's width in pixels: wide enough for nested rows, never more than a third of a laptop screen. */
+export const SIDEBAR_WIDTH = { min: 240, default: 320, max: 560 } as const;
+
+export const clampSidebar = (width: number) =>
+  Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)));
+
+export function loadSidebarWidth(): number {
+  const stored = Number(readPreference(SIDEBAR_KEY));
+  return Number.isFinite(stored) && stored > 0 ? clampSidebar(stored) : SIDEBAR_WIDTH.default;
+}
+
+export function saveSidebarWidth(width: number) {
+  writePreference(SIDEBAR_KEY, String(clampSidebar(width)));
+}

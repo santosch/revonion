@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { loadSidebarWidth, saveSidebarWidth } from "../model/preferences";
 import { AnimatePresence, motion } from "motion/react";
 import { StepPage } from "../pages/StepPage";
 import { stepKey } from "../model/path";
@@ -6,6 +7,7 @@ import { slide } from "../primitives/motion";
 import { useReview } from "../state/context";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { PathNav } from "./PathNav";
+import { SidebarHandle } from "./SidebarHandle";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StepFooter } from "./StepFooter";
 import { TopBar } from "./TopBar";
@@ -14,6 +16,7 @@ import { TopBar } from "./TopBar";
 export function ReviewLayout({ actions }: { actions?: ReactNode }) {
   const { position, step } = useReview();
   const main = useRef<HTMLElement>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
 
   // A new page starts at its top. Focus on the old page (or none) moves to the new one, so the
   // keyboard keeps working when the control that led here leaves with its page.
@@ -29,7 +32,8 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
     <div className="or:flex or:h-full or:min-h-0 or:flex-col">
       <TopBar actions={actions} />
       <div className="or:flex or:min-h-0 or:flex-1">
-        <PathNav />
+        <PathNav width={sidebarWidth} />
+        <SidebarHandle width={sidebarWidth} onResize={setSidebarWidth} onDone={saveSidebarWidth} />
         <div className="or:flex or:min-w-0 or:flex-1 or:flex-col">
           <Breadcrumbs />
           <main
