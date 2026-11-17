@@ -101,6 +101,11 @@ export const ReviewAnswers = z.object({
   round: z.number().int().positive(),
   /** The bundle's head SHA these answers were given against. */
   headSha: z.string().min(7),
+  /**
+   * How often the answers were stored. A store that keeps them for several front ends takes a save
+   * only on top of the revision it has, so no front end overwrites answers it hasn't seen.
+   */
+  revision: z.number().int().nonnegative().default(0),
   answers: z.array(Answer).default([]),
   groupVisits: z.array(GroupVisit).default([]),
   stop: ReviewStop.optional(),

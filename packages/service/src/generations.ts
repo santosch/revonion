@@ -4,6 +4,7 @@ import {
   basicAnalyzer,
   generate,
   isPrRef,
+  StateDir,
   type Analyzer,
   type GitHubSource,
   type Runtime,
@@ -41,6 +42,9 @@ export class GenerationBusy extends Error {}
 /** A generation that isn't running (any more), so it can't be cancelled. */
 export class NotRunning extends Error {}
 
+/** A new round that would only regenerate the newest one: the PR's head is the commit it covers. */
+export class RoundCovered extends Error {}
+
 /** How many finished generations are remembered. */
 const KEEP = 20;
 
@@ -61,6 +65,23 @@ export class Generations {
 
   get(id: string): Generation | undefined {
     return this.#all.get(id);
+  }
+
+  /**
+   * Refuses a new round the newest one already covers: the PR's head, read from GitHub now, is the
+   * commit that round reviewed. Nothing is spent before this check.
+   */
+  async checkNewRound(pr: PrRef): Promise<void> {
+    const { owner, repo, number } = pr;
+    const [current, latest] = await Promise.all([
+      this.#deps.github.pullRequest(owner, repo, number),
+      new StateDir(this.#deps.stateDir).latest(pr),
+    ]);
+    if (latest && latest.pr.headSha === current.headSha) {
+      throw new RoundCovered(
+        `Round ${latest.round.number} already covers ${current.headSha.slice(0, 7)}, the PR's newest commit.`
+      );
+    }
   }
 
   /** Starts a generation; it runs in the background, its state and log show how it goes. */

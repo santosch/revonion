@@ -71,7 +71,11 @@ export class Reviews {
     }
   }
 
-  /** Saves a round's answers; they must belong to that PR and round. */
+  /**
+   * Saves a round's answers; they must belong to that PR and round, and be based on the revision
+   * stored (else AnswersConflict, with the answers stored). Resolves with the answers as stored,
+   * at their new revision.
+   */
   async saveAnswers(pr: PrRef, round: number, data: unknown): Promise<ReviewAnswers> {
     const parsed = parseAnswers(data);
     if (!parsed.ok) throw new InvalidAnswers(parsed.error);
@@ -80,21 +84,26 @@ export class Reviews {
     if (!same || answers.round !== round) throw new InvalidAnswers("The answers belong to another PR or round.");
     const path = this.answersPath(pr, round);
     const write = async () => {
+      // Read and written in the same turn of the queue, so no other save comes in between.
+      const stored = await this.#read(pr, round);
+      const current = stored === UNREADABLE ? null : stored;
+      if (answers.revision !== (current?.revision ?? 0)) throw new AnswersConflict(current);
+      const next = { ...answers, revision: answers.revision + 1 };
       await mkdir(this.state.prDir(pr), { recursive: true });
       // Written next to the file under a name of its own, then moved over it: a crash or another
       // save never leaves half a file.
       const temp = `${path}.${process.pid}-${randomUUID()}.tmp`;
-      await writeFile(temp, `${JSON.stringify(answers, null, 2)}\n`);
+      await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);
       await rename(temp, path);
+      return next;
     };
     const queued = (this.#saving.get(path) ?? Promise.resolve()).then(write, write);
     this.#saving.set(path, queued);
     try {
-      await queued;
+      return await queued;
     } finally {
       if (this.#saving.get(path) === queued) this.#saving.delete(path);
     }
-    return answers;
   }
 }
 
@@ -102,6 +111,17 @@ const UNREADABLE = Symbol("unreadable");
 
 /** Answers that don't fit the schema or this review. */
 export class InvalidAnswers extends Error {}
+
+/** A save based on another revision than the one stored: someone else saved in between. */
+export class AnswersConflict extends Error {
+  /** The answers as stored (null if there are none any more). */
+  readonly current: ReviewAnswers | null;
+
+  constructor(current: ReviewAnswers | null) {
+    super(`The answers changed meanwhile (now at revision ${current?.revision ?? 0}).`);
+    this.current = current;
+  }
+}
 
 function summarize(bundle: ReviewBundle, answered: number): ReviewSummary {
   const { pr } = bundle;

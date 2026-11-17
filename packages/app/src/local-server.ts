@@ -8,7 +8,7 @@ import {
   type ReviewSummary,
   type Runner,
 } from "@revonion/schema";
-import type { AnswerStore, GitHubReviewSync, ViewedSync } from "@revonion/ui";
+import { AnswersChanged, type AnswerStore, type GitHubReviewSync, type ViewedSync } from "@revonion/ui";
 import type { LoadResult } from "./load-bundle";
 
 // The app on `revonion serve`: reviews and answers come from the local server, and viewed
@@ -70,7 +70,15 @@ export function serverAnswerStore(pr: PrRef, round: number): AnswerStore {
       return parsed.ok ? parsed.value : null;
     },
     save: async (answers) => {
-      await body(await fetch(url, { method: "PUT", headers: CHANGE, body: JSON.stringify(answers) }));
+      const response = await fetch(url, { method: "PUT", headers: CHANGE, body: JSON.stringify(answers) });
+      // Saved meanwhile from somewhere else: the review merges what's stored and saves again.
+      if (response.status === 409) {
+        const { answers: current } = (await response.json()) as { answers: unknown };
+        const parsed = current === null ? null : parseAnswers(current);
+        throw new AnswersChanged(parsed?.ok ? parsed.value : null);
+      }
+      const parsed = parseAnswers(await body<unknown>(response));
+      return parsed.ok ? parsed.value : undefined;
     },
   };
 }
@@ -129,13 +137,21 @@ export async function listGenerations(): Promise<Generation[]> {
   return body<Generation[]>(await fetch("/api/generations"));
 }
 
-/** Starts generating a PR's review (with the AI analysis); it runs on in the background. */
-export async function startGeneration(pr: PrRef, runner: Runner, settings: AnalysisSettings = {}): Promise<Generation> {
+/**
+ * Starts generating a PR's review (with the AI analysis); it runs on in the background. With
+ * `newRound`, the server refuses (409) when the newest round already covers the PR's head.
+ */
+export async function startGeneration(
+  pr: PrRef,
+  runner: Runner,
+  settings: AnalysisSettings = {},
+  { newRound = false }: { newRound?: boolean } = {}
+): Promise<Generation> {
   return body<Generation>(
     await fetch("/api/generations", {
       method: "POST",
       headers: CHANGE,
-      body: JSON.stringify({ ...pr, runner, ...settings }),
+      body: JSON.stringify({ ...pr, runner, ...settings, ...(newRound ? { newRound } : {}) }),
     })
   );
 }

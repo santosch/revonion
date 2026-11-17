@@ -10,6 +10,7 @@ export function emptyAnswers(bundle: ReviewBundle): ReviewAnswers {
     pr: { owner: bundle.pr.owner, repo: bundle.pr.repo, number: bundle.pr.number },
     round: bundle.round.number,
     headSha: bundle.pr.headSha,
+    revision: 0,
     answers: [],
     groupVisits: [],
     lineComments: [],
@@ -142,3 +143,72 @@ export function respondToWarning(
     warnings: response ? [...others, { warningId, ...response, at: now.toISOString() }] : others,
   };
 }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Three-way merge of a keyed list: what only one side changed (added, edited or removed) since
+ * `base` wins; what both changed keeps `mine`.
+ */
+function mergeBy<T>(base: readonly T[], mine: readonly T[], theirs: readonly T[], key: (item: T) => string): T[] {
+  const b = new Map(base.map((x) => [key(x), x]));
+  const m = new Map(mine.map((x) => [key(x), x]));
+  const t = new Map(theirs.map((x) => [key(x), x]));
+  const merged: T[] = [];
+  for (const k of new Set([...m.keys(), ...t.keys()])) {
+    const [before, ours, others] = [b.get(k), m.get(k), t.get(k)];
+    if (ours && others) merged.push(same(ours, before) ? others : ours);
+    // Removed on the other side, and not changed here: it stays removed.
+    else if (ours) {
+      if (!(before && same(ours, before))) merged.push(ours);
+    } else if (others && !(before && same(others, before))) merged.push(others);
+  }
+  return merged;
+}
+
+const merge3 = <T>(base: T, mine: T, theirs: T): T => (same(mine, base) ? theirs : mine);
+
+/**
+ * Answers changed here (`mine`) and stored meanwhile by another front end (`theirs`), both since
+ * `base` (the answers as last stored that this front end knew; null when it knew none): one
+ * document with both sides' changes, at the stored revision. Decisions merge by question, visits by
+ * group, comments by id, warnings by warning, GitHub records by key and submitted reviews by time.
+ */
+export function mergeAnswers(base: ReviewAnswers | null, mine: ReviewAnswers, theirs: ReviewAnswers): ReviewAnswers {
+  // Knowing no stored answers, everything on either side is new.
+  const { schemaVersion, pr, round, headSha } = mine;
+  const was: ReviewAnswers = base ?? {
+    schemaVersion,
+    pr,
+    round,
+    headSha,
+    revision: 0,
+    answers: [],
+    groupVisits: [],
+    lineComments: [],
+    warnings: [],
+    github: { comments: [], submitted: [] },
+  };
+  const merged: ReviewAnswers = {
+    ...mine,
+    revision: theirs.revision,
+    answers: mergeBy(was.answers, mine.answers, theirs.answers, (a) => a.questionId),
+    groupVisits: mergeBy(was.groupVisits, mine.groupVisits, theirs.groupVisits, (v) => v.groupId),
+    lineComments: mergeBy(was.lineComments, mine.lineComments, theirs.lineComments, (c) => c.id),
+    warnings: mergeBy(was.warnings, mine.warnings, theirs.warnings, (w) => w.warningId),
+    github: {
+      comments: mergeBy(was.github.comments, mine.github.comments, theirs.github.comments, (c) => c.key),
+      submitted: mergeBy(was.github.submitted, mine.github.submitted, theirs.github.submitted, (s) => s.at).toSorted(
+        (a, b) => a.at.localeCompare(b.at)
+      ),
+    },
+  };
+  const summary = merge3(was.summary, mine.summary, theirs.summary);
+  const stop = merge3(was.stop, mine.stop, theirs.stop);
+  delete merged.summary;
+  delete merged.stop;
+  return { ...merged, ...(summary !== undefined ? { summary } : {}), ...(stop ? { stop } : {}) };
+}
+
+/** Whether two answer documents say the same, whatever their revisions. */
+export const sameAnswers = (a: ReviewAnswers, b: ReviewAnswers) => same({ ...a, revision: 0 }, { ...b, revision: 0 });

@@ -92,12 +92,15 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     return () => clearInterval(timer);
   }, [running, loadGenerations]);
 
-  /** Starts generating a PR's review; false if the server refused (the reason is in `errors`). */
+  /**
+   * Starts generating a PR's review (with `newRound`, only if the newest round doesn't cover the PR's
+   * head); false if the server refused (the reason is in `errors`).
+   */
   const generate = useCallback(
-    async (pr: PrRef) => {
+    async (pr: PrRef, newRound = false) => {
       setStartError(null);
       try {
-        const started = await startGeneration(pr, runner, { style });
+        const started = await startGeneration(pr, runner, { style }, { newRound });
         generationsVersion.current++;
         setGenerations((list) => [started, ...list]);
         return true;

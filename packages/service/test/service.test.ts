@@ -15,9 +15,9 @@ import {
 import { demoBundle } from "@revonion/ui/demo";
 import { GraphqlResponseError } from "@octokit/graphql";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Generations } from "../src/generations.ts";
+import { Generations, RoundCovered } from "../src/generations.ts";
 import { RepoCache } from "../src/repo-cache.ts";
-import { Reviews } from "../src/reviews.ts";
+import { AnswersConflict, Reviews } from "../src/reviews.ts";
 import { createReviewServer } from "../src/server.ts";
 import { githubPrFinder, reviewersOf } from "../src/prs.ts";
 import { githubViewedFiles, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
@@ -33,6 +33,7 @@ const answersFor = (bundle: ReviewBundle, patch: Partial<ReviewAnswers> = {}): R
   pr: { owner: bundle.pr.owner, repo: bundle.pr.repo, number: bundle.pr.number },
   round: bundle.round.number,
   headSha: bundle.pr.headSha,
+  revision: 0,
   answers: [
     {
       questionId: bundle.questions[0]!.id,
@@ -75,7 +76,20 @@ describe("reviews kept on this machine", () => {
     await expect(reviews.saveAnswers(bundle.pr, 1, { nonsense: true })).rejects.toThrow();
   });
 
-  it("saves answers one at a time, whole, however many arrive at once", async () => {
+  it("takes a save only on top of the stored revision, so nobody overwrites answers they haven't seen", async () => {
+    const bundle = demo();
+    const first = await reviews.saveAnswers(bundle.pr, 1, answersFor(bundle));
+    expect(first.revision).toBe(1);
+    const second = await reviews.saveAnswers(bundle.pr, 1, { ...first, summary: "Looks good" });
+    expect(second.revision).toBe(2);
+    // A front end that still has revision 1 learns what's stored instead of overwriting it.
+    const stale = reviews.saveAnswers(bundle.pr, 1, { ...first, summary: "Older words" });
+    await expect(stale).rejects.toBeInstanceOf(AnswersConflict);
+    await expect(stale).rejects.toMatchObject({ current: { revision: 2, summary: "Looks good" } });
+    expect((await reviews.loadAnswers(bundle.pr, 1))?.summary).toBe("Looks good");
+  });
+
+  it("saves answers one at a time, whole: of saves on the same revision at once, one wins", async () => {
     const bundle = demo();
     const saves = Array.from({ length: 20 }, (_, i) =>
       reviews.saveAnswers(
@@ -84,8 +98,12 @@ describe("reviews kept on this machine", () => {
         answersFor(bundle, { groupVisits: [{ groupId: `g-${i}`, state: "reviewed", at: "2026-10-29T10:00:00.000Z" }] })
       )
     );
-    await Promise.all(saves);
-    expect((await reviews.loadAnswers(bundle.pr, 1))?.groupVisits.map((v) => v.groupId)).toEqual(["g-19"]);
+    const results = await Promise.allSettled(saves);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected" && r.reason instanceof AnswersConflict)).toHaveLength(19);
+    const stored = await reviews.loadAnswers(bundle.pr, 1);
+    expect(stored?.revision).toBe(1);
+    expect(stored?.groupVisits.map((v) => v.groupId)).toEqual(["g-0"]);
   });
 
   it("keeps PRs apart that a flat folder name would mix up", async () => {
@@ -270,9 +288,15 @@ describe("the local server", () => {
     const bundle = (await (await get("/api/reviews/acme/shop/482")).json()) as ReviewBundle;
     expect(bundle.pr.title).toBe(demo().pr.title);
     expect(await (await get("/api/reviews/acme/shop/482/rounds/1/answers")).json()).toBeNull();
-    expect((await change("/api/reviews/acme/shop/482/rounds/1/answers", answersFor(demo()))).status).toBe(200);
+    const put = await change("/api/reviews/acme/shop/482/rounds/1/answers", answersFor(demo()));
+    expect(put.status).toBe(200);
+    expect(((await put.json()) as ReviewAnswers).revision).toBe(1);
     const saved = (await (await get("/api/reviews/acme/shop/482/rounds/1/answers")).json()) as ReviewAnswers;
     expect(saved.answers).toHaveLength(1);
+    // A save on an older revision is refused with what's stored.
+    const stale = await change("/api/reviews/acme/shop/482/rounds/1/answers", answersFor(demo()));
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as { answers: ReviewAnswers }).answers.revision).toBe(1);
     expect((await get("/api/reviews/acme/shop/999")).status).toBe(404);
     expect((await get("/api/reviews/..%2F..%2Fetc/shop/1")).status).toBe(400);
   });
@@ -303,6 +327,34 @@ describe("the local server", () => {
     expect(await raw("/api/reviews/%E0/x/1", { cookie })).toBe(400);
     // Still there.
     expect((await get("/api/reviews")).status).toBe(200);
+  });
+
+  it("refuses a new round when the newest one covers the PR's head, read from GitHub now", async () => {
+    const stateDir = join(dir, "rounds");
+    const covered = demo();
+    let head = covered.pr.headSha;
+    const generations = new Generations({
+      stateDir,
+      cache: new RepoCache(join(dir, "round-cache")),
+      github: {
+        pullRequest: async () => ({ ...covered.pr, headSha: head }),
+        pullRequestForBranch: async () => null,
+        checks: async () => [],
+      },
+      runtime: () => {
+        throw new Error("no AI here");
+      },
+      actions: new Error("no Actions here"),
+    });
+    const pr = { owner: "acme", repo: "shop", number: 482 };
+    // No round yet: any round is new.
+    await expect(generations.checkNewRound(pr)).resolves.toBeUndefined();
+    await new Reviews(stateDir).state.save(covered);
+    await expect(generations.checkNewRound(pr)).rejects.toThrow(
+      new RoundCovered(`Round 1 already covers ${head.slice(0, 7)}, the PR's newest commit.`)
+    );
+    head = "f".repeat(40);
+    await expect(generations.checkNewRound(pr)).resolves.toBeUndefined();
   });
 
   it("starts generations, lists them, and lists PRs to start from", async () => {
@@ -367,6 +419,9 @@ describe("the local server", () => {
       expect(state).toBe("running");
       expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "local" })).status).toBe(409);
       expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "somewhere" })).status).toBe(400);
+      expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "local", newRound: "yes" })).status).toBe(
+        400
+      );
       expect((await post({ owner: "acme", repo: "shop", number: 482, runner: "local", maxCostUsd: -1 })).status).toBe(
         400
       );

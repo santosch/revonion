@@ -112,7 +112,7 @@ function FilterBar({
 interface Rows {
   opening: string | null;
   onOpen: (pr: PrRef) => void;
-  onGenerate: (pr: PrRef) => void;
+  onGenerate: (pr: PrRef, newRound: boolean) => void;
   onCancel: Parameters<typeof PrRow>[0]["onCancel"];
 }
 
@@ -197,7 +197,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
   const rows: Rows = {
     opening,
     onOpen: open,
-    onGenerate: (pr) => void data.generate(pr),
+    onGenerate: (pr, newRound) => void data.generate(pr, newRound),
     onCancel: (generation) => void data.cancel(generation),
   };
   const notices = [

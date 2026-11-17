@@ -4,6 +4,8 @@ import {
   answersMatchBundle,
   emptyAnswers,
   findAnswer,
+  mergeAnswers,
+  sameAnswers,
   putLineComment,
   respondToWarning,
   removeLineComment,
@@ -28,7 +30,7 @@ import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-s
 import { newCommentId } from "../model/line-comments";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
-import { answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model/stores";
+import { AnswersChanged, answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model/stores";
 import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
 import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus } from "./context";
@@ -80,6 +82,13 @@ export function ReviewProvider({
   const early = useRef<((answers: ReviewAnswers) => ReviewAnswers)[]>([]);
   const changed = useRef(false);
   const saving = useRef<Promise<void>>(Promise.resolve());
+  // The answers as last stored that this front end knows: what its saves build on, and the base for
+  // merging what another front end saved meanwhile.
+  const base = useRef<ReviewAnswers | null>(null);
+  // The answers as they are now, so a queued save of an older state can step aside.
+  const latest = useRef<ReviewAnswers | null>(null);
+  // Answers taken over from the store as they are, which needn't be saved back.
+  const quiet = useRef<ReviewAnswers | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,6 +98,7 @@ export function ReviewProvider({
         load.current = "done";
         setAnswersLoaded(true);
         if (loaded && answersMatchBundle(loaded, bundle)) {
+          base.current = loaded;
           setAnswers(early.current.reduce((doc, change) => change(doc), loaded));
         } else if (early.current.length > 0) {
           setAnswers((doc) => ({ ...doc })); // nothing to load: save what's there
@@ -107,12 +117,47 @@ export function ReviewProvider({
   }, [store, bundle]);
 
   useEffect(() => {
+    latest.current = answers;
     if (!changed.current || load.current !== "done") return;
-    // One save at a time, in order, so a slow save can't land after a newer one.
+    if (quiet.current === answers) return;
+    // One save at a time, in order; only the newest state is saved, on top of the last stored one.
     saving.current = saving.current
-      .then(() => store.save(answers))
+      .then(async () => {
+        if (answers !== latest.current) return;
+        const known = base.current;
+        try {
+          const stored = await store.save({ ...answers, revision: known?.revision ?? 0 });
+          if (stored) base.current = stored;
+        } catch (error) {
+          if (!(error instanceof AnswersChanged)) throw error;
+          // Another front end saved meanwhile: its answers and ours together, saved again.
+          const theirs = error.current;
+          base.current = theirs;
+          setAnswers((now) =>
+            theirs && answersMatchBundle(theirs, bundle) ? mergeAnswers(known, now, theirs) : { ...now }
+          );
+        }
+      })
       .catch((error: unknown) => console.error("revonion: couldn't save the answers", error));
   }, [store, answers]);
+
+  // Answers another front end saved meanwhile: read when the review is looked at again and every
+  // minute while it's visible. Taken over as they are when nothing changed here, else merged.
+  useWhileVisible(() => {
+    store.load().then(
+      (stored) => {
+        const known = base.current;
+        if (!stored || !answersMatchBundle(stored, bundle) || stored.revision <= (known?.revision ?? 0)) return;
+        base.current = stored;
+        setAnswers((now) => {
+          if (known ? !sameAnswers(now, known) : changed.current) return mergeAnswers(known, now, stored);
+          quiet.current = stored;
+          return stored;
+        });
+      },
+      () => undefined
+    );
+  }, answersLoaded);
 
   // Viewed files on GitHub: read when the review opens, when it's looked at again and every minute
   // while it's visible. Files whose groups are all done here are ticked there (reconciled after

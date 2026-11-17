@@ -129,7 +129,8 @@ interface Props {
   /** Some review is being opened. */
   busy: boolean;
   onOpen: (pr: PrRef) => void;
-  onGenerate: (pr: PrRef) => void;
+  /** `newRound`: only a round the newest one doesn't cover (the server checks the PR's head). */
+  onGenerate: (pr: PrRef, newRound: boolean) => void;
   onCancel: (generation: Generation) => void;
 }
 
@@ -169,7 +170,7 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
         view.generate && (
           <button
             type="button"
-            onClick={() => onGenerate(pr)}
+            onClick={() => onGenerate(pr, view.generate === "new-round")}
             aria-label={`${GENERATE[view.generate]}: ${row.key}`}
             className={button("secondary", "sm")}
           >

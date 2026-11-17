@@ -4,8 +4,8 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@revonion/engine";
 import { isReviewEvent, isRunner, parseAnalysisSettings, type CommentDraft, type PrRef } from "@revonion/schema";
-import { InvalidAnswers, type Reviews } from "./reviews.ts";
-import { GenerationBusy, NotRunning, type Generations } from "./generations.ts";
+import { AnswersConflict, InvalidAnswers, type Reviews } from "./reviews.ts";
+import { GenerationBusy, NotRunning, RoundCovered, type Generations } from "./generations.ts";
 import type { GitHubReviews } from "./github-review.ts";
 import type { PrFinder } from "./prs.ts";
 import type { ViewedFiles } from "./viewed.ts";
@@ -132,6 +132,8 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
         return [200, await reviews.saveAnswers(pr, round, await readJson(request))];
       } catch (error) {
         if (error instanceof InvalidAnswers) throw new HttpError(400, error.message);
+        // Someone else saved in between: the client merges with what's stored and saves again.
+        if (error instanceof AnswersConflict) return [409, { error: error.message, answers: error.current }];
         throw error;
       }
     }
@@ -259,16 +261,19 @@ async function generationsApi(options: ServerOptions, request: IncomingMessage, 
       typeof pr.number !== "number" ||
       !isPrRef(pr as PrRef) ||
       !isRunner(runner) ||
-      (body.ai !== undefined && typeof body.ai !== "boolean")
+      (body.ai !== undefined && typeof body.ai !== "boolean") ||
+      (body.newRound !== undefined && typeof body.newRound !== "boolean")
     ) {
       throw new HttpError(
         400,
-        'Send { owner, repo, number, runner: "local" | "github-actions", ai?, model?, maxCostUsd?, style? }.'
+        'Send { owner, repo, number, runner: "local" | "github-actions", ai?, model?, maxCostUsd?, style?, newRound? }.'
       );
     }
     const settings = parseAnalysisSettings(body);
     if (typeof settings === "string") throw new HttpError(400, `${settings}.`);
     try {
+      // Only a round the newest one doesn't cover: refused before anything is spent.
+      if (body.newRound === true) await generations.checkNewRound(pr as PrRef);
       const started = generations.start({
         pr: pr as PrRef,
         runner,
@@ -277,7 +282,7 @@ async function generationsApi(options: ServerOptions, request: IncomingMessage, 
       });
       return [202, started];
     } catch (error) {
-      if (error instanceof GenerationBusy) throw new HttpError(409, error.message);
+      if (error instanceof GenerationBusy || error instanceof RoundCovered) throw new HttpError(409, error.message);
       throw error;
     }
   }

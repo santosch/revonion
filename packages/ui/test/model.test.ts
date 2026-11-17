@@ -5,8 +5,10 @@ import {
   answersMatchBundle,
   emptyAnswers,
   findAnswer,
+  mergeAnswers,
   progress,
   respondToWarning,
+  sameAnswers,
   setAnswer,
   setStop,
   visitGroup,
@@ -14,7 +16,7 @@ import {
 } from "../src/model/answers";
 import { anchorExcerpt, parsePatch } from "../src/model/diff";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
-import { memoryAnswerStore } from "../src/model/stores";
+import { AnswersChanged, memoryAnswerStore } from "../src/model/stores";
 
 function demo(): ReviewBundle {
   const parsed = parseBundle(demoBundle);
@@ -127,7 +129,7 @@ describe("answers", () => {
     const store = memoryAnswerStore();
     const answers = emptyAnswers(demo());
     await store.save(answers);
-    expect(await store.load()).toBe(answers);
+    expect(await store.load()).toEqual({ ...answers, revision: 1 });
   });
 });
 
@@ -161,5 +163,75 @@ describe("warnings", () => {
     };
     expect(warningState(answers, warning!)).toBe("commented");
     expect(answers.warnings).toHaveLength(1);
+  });
+});
+
+describe("answers saved from two front ends", () => {
+  const bundle = demo();
+  const at = "2026-11-17T10:00:00.000Z";
+  const later = "2026-11-17T11:00:00.000Z";
+  const comment = (id: string, body: string) => ({
+    id,
+    path: "src/api/orders/invoice.ts",
+    side: "new" as const,
+    startLine: 9,
+    endLine: 9,
+    body,
+    createdAt: at,
+  });
+  const base = {
+    ...setAnswer(emptyAnswers(bundle), "q-risk-auth", { optionId: "auth" }, new Date(at)),
+    revision: 3,
+    lineComments: [comment("c1", "Keep"), comment("c2", "Edit me")],
+  };
+
+  it("keeps what each side changed, and what one side removed stays removed", () => {
+    // Here: q-risk-backfill answered, c1 deleted, q-risk-auth changed.
+    let mine = setAnswer(base, "q-risk-backfill", { optionId: "o1" }, new Date(later));
+    mine = {
+      ...setAnswer(mine, "q-risk-auth", { optionId: "both" }, new Date(later)),
+      lineComments: [base.lineComments[1]!],
+    };
+    // Elsewhere: q-scope-rename answered, c2 edited, q-risk-auth changed too, a summary written.
+    let theirs = setAnswer(base, "q-scope-rename", { optionId: "split" }, new Date(later));
+    theirs = setAnswer(theirs, "q-risk-auth", { optionId: "withauth" }, new Date(later));
+    theirs = {
+      ...theirs,
+      revision: 4,
+      summary: "Thanks!",
+      lineComments: [comment("c1", "Keep"), comment("c2", "Edited elsewhere")],
+    };
+
+    const merged = mergeAnswers(base, mine, theirs);
+    expect(merged.revision).toBe(4);
+    expect(Object.fromEntries(merged.answers.map((a) => [a.questionId, a.optionId]))).toEqual({
+      "q-risk-auth": "both", // changed on both sides: this front end's answer
+      "q-risk-backfill": "o1",
+      "q-scope-rename": "split",
+    });
+    expect(merged.lineComments.map((c) => [c.id, c.body])).toEqual([["c2", "Edited elsewhere"]]);
+    expect(merged.summary).toBe("Thanks!");
+  });
+
+  it("takes everything from both sides when no stored answers were known", () => {
+    const mine = { ...emptyAnswers(bundle), summary: "Mine" };
+    const theirs = {
+      ...setAnswer(emptyAnswers(bundle), "q-risk-auth", { optionId: "auth" }, new Date(at)),
+      revision: 1,
+    };
+    const merged = mergeAnswers(null, mine, theirs);
+    expect(merged.summary).toBe("Mine");
+    expect(merged.answers.map((a) => a.questionId)).toEqual(["q-risk-auth"]);
+    expect(sameAnswers(merged, { ...merged, revision: 9 })).toBe(true);
+  });
+
+  it("are stored only on top of the stored revision", async () => {
+    const store = memoryAnswerStore();
+    const first = await store.save(emptyAnswers(bundle));
+    expect(first?.revision).toBe(1);
+    const stale = store.save(emptyAnswers(bundle));
+    await expect(stale).rejects.toBeInstanceOf(AnswersChanged);
+    await expect(stale).rejects.toMatchObject({ current: { revision: 1 } });
+    expect((await store.save({ ...emptyAnswers(bundle), revision: 1 }))?.revision).toBe(2);
   });
 });
