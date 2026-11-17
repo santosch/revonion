@@ -1,0 +1,23 @@
+{
+  "name": "@revonion/eval",
+  "version": "0.0.0",
+  "private": true,
+  "description": "How alike Revonion's reviews of the same PR are, run after run, and whether they find what reviewers found",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@revonion/engine": "workspace:*",
+    "@revonion/schema": "workspace:*",
+    "@revonion/service": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@revonion/ui": "workspace:*"
+  }
+}

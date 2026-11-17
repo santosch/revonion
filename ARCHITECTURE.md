@@ -100,10 +100,11 @@ Rules for questions:
 | `@revonion/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@revonion/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
 | `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files and the review on GitHub, generating a PR's review (on this machine or in GitHub Actions), the local server for the app | its own cache (planned) |
-| `revonion` (cli) | `generate` (with `--ai`), `serve`, `html`. JSON on stdout for integrations | `generate` in a checkout |
+| `revonion` (cli) | `generate` (with `--ai`), `serve`, `start`, `html`. JSON on stdout for integrations | `generate` in a checkout |
 | `@revonion/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@revonion/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
 | `@revonion/app` | Standalone app in the browser. On `revonion serve`: lists the PRs and reviews, generates reviews, keeps answers on this machine, and syncs viewed files and the review with GitHub; elsewhere it opens a bundle file | no |
+| `@revonion/eval` | Development only: reviews a PR several times and compares the runs (`pnpm eval`) | its own cache |
 
 ### Design rules
 
@@ -238,6 +239,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 - Claude is the default provider. Model calls go through a thin internal interface; additional providers only when needed.
 - Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
 - **Design and status:** [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+- **Evaluation:** `@revonion/eval` reviews a PR several times at one commit and compares the runs: which issues come back every time, and which findings reviewers raised they find ([docs/evaluation.md](./docs/evaluation.md)).
 - **Runtimes:** the user's own installed Claude Code run headless (`claude -p`), billed to whatever it's signed in with (the user's subscription or an API key). Planned: an API runtime on `@anthropic-ai/sdk` (Apache-2.0) for setups without Claude Code. The Claude Agent SDK is proprietary and not used.
 
 ## 9. Licensing

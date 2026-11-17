@@ -1,0 +1,129 @@
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  aiAnalyzer,
+  claudeCodeRuntime,
+  DEFAULT_MODEL,
+  generate,
+  octokitSource,
+  resolveToken,
+  revonionHome,
+  type GitHubSource,
+} from "@revonion/engine";
+import { parseBundle, type PrRef, type WritingStyle } from "@revonion/schema";
+import { RepoCache, TOKEN_ENV } from "@revonion/service";
+import type { Expected } from "./match.ts";
+import type { RunResult } from "./metrics.ts";
+
+// Generating one PR several times, the way the app does on this machine: a checkout of the commit
+// from Revonion's cache, the AI analysis with the user's Claude Code. Every run reviews the same
+// commit as a first round: the PR's conversations are left out, since they would tell the analysis
+// what reviewers already found.
+
+/** A PR to evaluate, and what reviewers raised on it. */
+export interface EvalCase {
+  name: string;
+  pr: PrRef;
+  /** The commit to review; the PR's head when left out. Reviewers' findings belong to a commit. */
+  commit?: string;
+  expected: Expected[];
+}
+
+export interface RunOptions {
+  runs: number;
+  /** Where each run's review goes: `<out>/run-<n>/`. */
+  out: string;
+  /** Runs at the same time. */
+  parallel: number;
+  model?: string;
+  style?: WritingStyle;
+  log: (message: string) => void;
+  signal?: AbortSignal;
+}
+
+/** The PR as GitHub has it, with `head` as its head commit and none of its conversations. */
+export function pinnedSource(github: GitHubSource, head: string): GitHubSource {
+  return {
+    pullRequest: async (owner, repo, number) => ({ ...(await github.pullRequest(owner, repo, number)), headSha: head }),
+    pullRequestForBranch: (owner, repo, branch) => github.pullRequestForBranch(owner, repo, branch),
+    checks: (owner, repo, sha) => github.checks(owner, repo, sha),
+    ...(github.images ? { images: github.images.bind(github) } : {}),
+    reviewThreads: async () => [],
+  };
+}
+
+async function readRun(dir: string, run: number): Promise<RunResult | null> {
+  const file = join(dir, "bundle.json");
+  if (!existsSync(file)) return null;
+  const parsed = parseBundle(JSON.parse(await readFile(file, "utf8")));
+  if (!parsed.ok) throw new Error(`${file} isn't a valid review: ${parsed.error}`);
+  const meta = JSON.parse(await readFile(join(dir, "meta.json"), "utf8").catch(() => "{}")) as { durationMs?: number };
+  return { run, bundle: parsed.value, durationMs: meta.durationMs ?? 0 };
+}
+
+/** The runs of an evaluation: those already in `out` are read, the missing ones generated. */
+export async function generateRuns(evalCase: EvalCase, options: RunOptions): Promise<RunResult[]> {
+  const token = await resolveToken();
+  const github = octokitSource(token);
+  // The cache's git reads the token from the environment (see RepoCache); Claude Code never gets it.
+  process.env[TOKEN_ENV] = token;
+  const runtime = claudeCodeRuntime({ env: { ...process.env, [TOKEN_ENV]: undefined } });
+  const { owner, repo, number } = evalCase.pr;
+  const pr = await github.pullRequest(owner, repo, number);
+  const head = evalCase.commit ?? pr.headSha;
+  const pinned = pinnedSource(github, head);
+  const cache = new RepoCache(join(revonionHome(), "cache"));
+  await mkdir(options.out, { recursive: true });
+
+  const generateOne = async (run: number): Promise<RunResult> => {
+    const dir = join(options.out, `run-${run}`);
+    const done = await readRun(dir, run);
+    if (done) {
+      options.log(`run ${run}: done before, read from ${dir}`);
+      return done;
+    }
+    const log = (message: string) => options.log(`run ${run}: ${message}`);
+    const started = Date.now();
+    const checkout = await cache.checkout(
+      { owner, repo, number, headSha: head, baseRef: pr.baseRef },
+      log,
+      options.signal
+    );
+    try {
+      const result = await generate({
+        cwd: checkout.root,
+        pr: number,
+        repository: { owner, repo },
+        stateDir: join(dir, "state"),
+        github: pinned,
+        analyzer: aiAnalyzer({
+          runtime,
+          model: options.model ?? DEFAULT_MODEL,
+          ...(options.style ? { style: options.style } : {}),
+          fallBack: false,
+          ...(options.signal ? { signal: options.signal } : {}),
+        }),
+        onProgress: log,
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+      const durationMs = Date.now() - started;
+      await writeFile(join(dir, "bundle.json"), JSON.stringify(result.bundle));
+      await writeFile(join(dir, "meta.json"), JSON.stringify({ durationMs, warnings: result.warnings }, null, 2));
+      return { run, bundle: result.bundle, durationMs };
+    } finally {
+      await checkout.dispose().catch(() => undefined);
+    }
+  };
+
+  const results: RunResult[] = [];
+  let next = 1;
+  const worker = async () => {
+    while (next <= options.runs) {
+      const run = next++;
+      results.push(await generateOne(run));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(options.parallel, options.runs)) }, worker));
+  return results.toSorted((a, b) => a.run - b.run);
+}

@@ -119,6 +119,25 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/eval:
+    dependencies:
+      '@revonion/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@revonion/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@revonion/service':
+        specifier: workspace:*
+        version: link:../service
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@revonion/ui':
+        specifier: workspace:*
+        version: link:../ui
+
   packages/schema:
     dependencies:
       zod:

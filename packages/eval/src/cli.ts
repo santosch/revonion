@@ -1,0 +1,144 @@
+import { existsSync, readdirSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { claudeCodeRuntime, DEFAULT_MODEL, revonionHome } from "@revonion/engine";
+import { parseBundle } from "@revonion/schema";
+import { findingsOf } from "./findings.ts";
+import { matchFindings, type Matching } from "./match.ts";
+import { evaluate, type RunResult } from "./metrics.ts";
+import { reportMarkdown } from "./report.ts";
+import { generateRuns, type EvalCase } from "./run.ts";
+import { readingStats } from "./stats.ts";
+
+const USAGE = `How alike Revonion's reviews of the same PR are, run after run.
+
+  pnpm eval run <case.json | owner/repo#number> [--runs 3] [--parallel 3] [--out <dir>] [--model <id>]
+      Reviews the PR (at the case's commit, else its head) that many times, then compares the runs.
+      Runs already in <dir> are kept, so an evaluation that stopped can go on.
+  pnpm eval compare <dir> [--rematch]
+      Compares the runs in <dir> again and writes report.md there (the matching is reused unless --rematch).
+  pnpm eval stats <bundle.json>... [--pages]
+      What a reviewer reads in a review: pages, words, minutes, and how much is said twice.
+
+Evaluations go to <dir>, by default Revonion's storage under eval/. Cases are in packages/eval/cases/.`;
+
+const PR = /^([\w.-]+)\/([\w.-]+)#(\d+)$/;
+
+async function readCase(spec: string): Promise<EvalCase> {
+  const pr = PR.exec(spec);
+  if (pr) {
+    return {
+      name: `${pr[1]}-${pr[2]}-${pr[3]}`,
+      pr: { owner: pr[1]!, repo: pr[2]!, number: Number(pr[3]) },
+      expected: [],
+    };
+  }
+  return JSON.parse(await readFile(spec, "utf8")) as EvalCase;
+}
+
+async function readRuns(dir: string): Promise<RunResult[]> {
+  const runs: RunResult[] = [];
+  for (const entry of readdirSync(dir).filter((e) => /^run-\d+$/.test(e))) {
+    const file = join(dir, entry, "bundle.json");
+    if (!existsSync(file)) continue;
+    const parsed = parseBundle(JSON.parse(await readFile(file, "utf8")));
+    if (!parsed.ok) throw new Error(`${file} isn't a valid review: ${parsed.error}`);
+    const meta = JSON.parse(await readFile(join(dir, entry, "meta.json"), "utf8").catch(() => "{}")) as {
+      durationMs?: number;
+    };
+    runs.push({ run: Number(entry.slice(4)), bundle: parsed.value, durationMs: meta.durationMs ?? 0 });
+  }
+  return runs.toSorted((a, b) => a.run - b.run);
+}
+
+async function compare(dir: string, rematch: boolean): Promise<string> {
+  const evalCase = JSON.parse(await readFile(join(dir, "case.json"), "utf8")) as EvalCase;
+  const runs = await readRuns(dir);
+  if (runs.length === 0) throw new Error(`No finished runs in ${dir}.`);
+  const findings = runs.flatMap((r) => findingsOf(r.bundle, r.run));
+  const matchingFile = join(dir, "matching.json");
+  const ids = findings.map((f) => f.id).join(",");
+  let matching: Matching | null = null;
+  if (!rematch && existsSync(matchingFile)) {
+    const saved = JSON.parse(await readFile(matchingFile, "utf8")) as Matching & { ids?: string };
+    if (saved.ids === ids) matching = saved;
+  }
+  if (!matching) {
+    console.error(`Matching ${findings.length} findings of ${runs.length} runs…`);
+    matching = await matchFindings(findings, evalCase.expected, {
+      runtime: claudeCodeRuntime(),
+      model: DEFAULT_MODEL,
+      cwd: dir,
+    });
+    await writeFile(matchingFile, JSON.stringify({ ...matching, ids }, null, 2));
+  }
+  const evaluation = evaluate(runs, findings, matching, evalCase.expected);
+  await writeFile(join(dir, "evaluation.json"), JSON.stringify(evaluation, null, 2));
+  const { owner, repo, number } = evalCase.pr;
+  const head = runs[0]!.bundle.pr.headSha.slice(0, 7);
+  const report = reportMarkdown(`${owner}/${repo}#${number} at ${head}: ${runs.length} runs`, evaluation);
+  await writeFile(join(dir, "report.md"), report);
+  return report;
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const [command, ...rest] = argv;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: {
+      runs: { type: "string", default: "3" },
+      parallel: { type: "string", default: "3" },
+      out: { type: "string" },
+      model: { type: "string" },
+      rematch: { type: "boolean", default: false },
+      pages: { type: "boolean", default: false },
+    },
+  });
+  switch (command) {
+    case "run": {
+      const spec = positionals[0];
+      if (!spec) break;
+      const evalCase = await readCase(spec);
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+      const out = resolve(values.out ?? join(revonionHome(), "eval", `${evalCase.name}-${stamp}`));
+      await generateRuns(evalCase, {
+        runs: Number(values.runs),
+        parallel: Number(values.parallel),
+        out,
+        ...(values.model ? { model: values.model } : {}),
+        log: (message) => console.error(message),
+      });
+      await writeFile(join(out, "case.json"), JSON.stringify(evalCase, null, 2));
+      process.stdout.write(await compare(out, false));
+      console.error(`\nThe evaluation is in ${out}`);
+      return 0;
+    }
+    case "compare": {
+      const dir = positionals[0];
+      if (!dir) break;
+      process.stdout.write(await compare(resolve(dir), values.rematch));
+      return 0;
+    }
+    case "stats": {
+      if (positionals.length === 0) break;
+      for (const file of positionals) {
+        const parsed = parseBundle(JSON.parse(await readFile(file, "utf8")));
+        if (!parsed.ok) throw new Error(`${file} isn't a valid review: ${parsed.error}`);
+        const b = parsed.value;
+        const s = readingStats(b);
+        const share = Math.round((100 * s.repeated) / Math.max(1, s.words));
+        const lines = [
+          `${b.pr.owner}/${b.pr.repo}#${b.pr.number} round ${b.round.number}`,
+          `  ${s.changedLines} changed lines, ${s.pages.length} pages, ${s.words} words, ${s.minutes.toFixed(1)} min, ${s.repeated} words (${share}%) said elsewhere`,
+          ...(values.pages ? s.pages.map((p) => `  ${String(p.words).padStart(5)}  ${p.name}`) : []),
+        ];
+        process.stdout.write(`${lines.join("\n")}\n`);
+      }
+      return 0;
+    }
+  }
+  console.error(USAGE);
+  return 2;
+}
