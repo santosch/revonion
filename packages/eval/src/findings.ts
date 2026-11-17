@@ -1,9 +1,12 @@
+import type { PassAnswer } from "@revonion/engine";
 import type { Anchor, ReviewBundle } from "@revonion/schema";
 
 // What a review tells the reviewer about the code, in one shape so runs can be compared: its
-// decisions, its warnings and the mismatches between description and code.
+// decisions, its warnings and the mismatches between description and code. And what the passes
+// proposed before the edit pass made the review out of it (candidates), to see whether an issue a
+// run doesn't raise was never found or found and dropped.
 
-export type FindingKind = "decision" | "warning" | "mismatch";
+export type FindingKind = "decision" | "warning" | "mismatch" | "candidate";
 
 export interface Finding {
   /** Unique across the runs being compared: `r2.d3` is run 2's third decision. */
@@ -54,4 +57,39 @@ export function findingsOf(bundle: ReviewBundle, run: number): Finding[] {
     places: [],
   }));
   return [...decisions, ...warnings, ...mismatches];
+}
+
+/** A proposal as a pass answered it: a question or a warning, anchored where the pass said. */
+interface Proposal {
+  title?: string;
+  question?: string;
+  context?: string;
+  text?: string;
+  anchors?: { path: string; startLine: number; endLine: number }[];
+  anchor?: { path: string; startLine: number; endLine: number };
+}
+
+/**
+ * The questions and warnings the map, the investigations and the bug hunts proposed: the edit
+ * pass's material. `passes` is a run's `passes.json`.
+ */
+export function candidatesOf(passes: readonly PassAnswer[], run: number): Finding[] {
+  const proposals = passes.flatMap((answer) => {
+    const output = answer.output as Record<string, Proposal[] | undefined>;
+    if (answer.pass === "map") return output.scopeQuestions ?? [];
+    if (answer.pass === "investigate") return [...(output.questions ?? []), ...(output.warnings ?? [])];
+    if (answer.pass === "hunt") return output.warnings ?? [];
+    return [];
+  });
+  return proposals.map((p, i): Finding => {
+    const anchors = [...(p.anchors ?? []), ...(p.anchor ? [p.anchor] : [])];
+    return {
+      id: `r${run}.c${i + 1}`,
+      run,
+      kind: "candidate",
+      title: p.title ?? shorten(p.text ?? "", 10),
+      text: shorten(p.text ?? `${p.question ?? ""} ${p.context ?? ""}`),
+      places: anchors.map((a) => `${a.path}:${a.startLine}${a.endLine !== a.startLine ? `-${a.endLine}` : ""}`),
+    };
+  });
 }

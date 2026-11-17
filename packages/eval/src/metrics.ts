@@ -11,6 +11,8 @@ export interface RunResult {
   run: number;
   bundle: ReviewBundle;
   durationMs: number;
+  /** The evaluation it comes from, when several are compared as one pool (e.g. "v2"). */
+  label?: string;
 }
 
 export interface RunNumbers {
@@ -37,9 +39,27 @@ export interface Spread {
 export interface IssueRow {
   name: string;
   weight: Weight;
-  /** Per run (index 0 is run 1): how the run raised it, or null when it didn't. */
+  /** Per run (index 0 is run 1): how the run's review raised it, or null when it didn't. */
   perRun: (FindingKind[] | null)[];
+  /** Per run: whether a pass proposed it (whatever the review made of it). */
+  proposed: boolean[];
+  /** Runs whose review raised it. */
   runs: number;
+  /** Runs that found it: raised it, or had it proposed. */
+  found: number;
+}
+
+/** How one version of the analysis does in a pool of several, per run on average. */
+export interface LabelRow {
+  label: string;
+  runs: number;
+  /** The share of the pool's agreed issues its reviews raise. */
+  agreedRaised: number;
+  /** The share of the pool's agreed issues its passes found (raised or only proposed). */
+  agreedFound: number;
+  /** The same for the agreed issues of high weight. */
+  highRaised: number;
+  costUsd: number;
 }
 
 export interface Evaluation {
@@ -50,7 +70,7 @@ export interface Evaluation {
   byRuns: number[];
   /** Mean over pairs of runs of |shared issues| / |issues of either|. */
   agreement: number;
-  /** Per weight: issues, and how many of them every run found. */
+  /** Per weight: issues some review raised, and how many of them every run raised. */
   byWeight: Record<Weight, { issues: number; inEveryRun: number }>;
   /** Of the issues found in two or more runs, the share every run raised the same way. */
   sameForm: number;
@@ -59,6 +79,14 @@ export interface Evaluation {
   expected: { id: string; text: string; source?: string; perRun: boolean[] }[];
   /** Per run: the share of the expected findings it found. */
   recall: number[];
+  /** Found by a pass but not in the run's review, over all runs: how often, and in how many issues. */
+  dropped: { occurrences: number; issues: number; high: number };
+  /**
+   * The pool's agreed issues: found by at least a quarter of the runs (and two). What a version
+   * misses of them is likely a real miss, not a matter of taste.
+   */
+  agreed: number;
+  byLabel: LabelRow[];
 }
 
 function spreadOf(values: number[]): Spread {
@@ -130,18 +158,51 @@ export function evaluate(
   const order: Record<Weight, number> = { high: 0, medium: 1, low: 2 };
   const issues: IssueRow[] = matching.issues
     .map((issue) => {
+      const own = issue.findings.map((id) => byId.get(id)!);
       const perRun = results.map(({ run }) => {
-        const kinds = issue.findings
-          .map((id) => byId.get(id)!)
-          .filter((f) => f.run === run)
-          .map((f) => f.kind);
+        const kinds = own.filter((f) => f.run === run && f.kind !== "candidate").map((f) => f.kind);
         return kinds.length > 0 ? kinds : null;
       });
-      return { name: issue.name, weight: issue.weight, perRun, runs: perRun.filter(Boolean).length };
+      const proposed = results.map(({ run }) => own.some((f) => f.run === run && f.kind === "candidate"));
+      return {
+        name: issue.name,
+        weight: issue.weight,
+        perRun,
+        proposed,
+        runs: perRun.filter(Boolean).length,
+        found: perRun.filter((k, i) => k || proposed[i]).length,
+      };
     })
-    .toSorted((a, b) => b.runs - a.runs || order[a.weight] - order[b.weight] || a.name.localeCompare(b.name));
+    .toSorted(
+      (a, b) =>
+        b.runs - a.runs || b.found - a.found || order[a.weight] - order[b.weight] || a.name.localeCompare(b.name)
+    );
 
   const byRuns = Array.from({ length: n }, (_, k) => issues.filter((i) => i.runs === k + 1).length);
+  // Proposed in a run whose review doesn't raise it: dropped while the review was made.
+  const droppedIn = (i: IssueRow) => i.proposed.filter((p, r) => p && !i.perRun[r]).length;
+  const dropped = {
+    occurrences: issues.reduce((s, i) => s + droppedIn(i), 0),
+    issues: issues.filter((i) => droppedIn(i) > 0).length,
+    high: issues.filter((i) => i.weight === "high").reduce((s, i) => s + droppedIn(i), 0),
+  };
+  const agreedIssues = issues.filter((i) => i.found >= Math.max(2, Math.ceil(n / 4)));
+  const labels = [...new Set(results.map((r) => r.label ?? ""))];
+  const share = (rows: IssueRow[], at: number, raised: boolean) =>
+    rows.length === 0 ? 1 : rows.filter((i) => i.perRun[at] || (!raised && i.proposed[at])).length / rows.length;
+  const highAgreed = agreedIssues.filter((i) => i.weight === "high");
+  const byLabel: LabelRow[] = labels.map((label) => {
+    const at = results.flatMap((r, i) => ((r.label ?? "") === label ? [i] : []));
+    const mean = (f: (i: number) => number) => at.reduce((s, i) => s + f(i), 0) / Math.max(1, at.length);
+    return {
+      label,
+      runs: at.length,
+      agreedRaised: mean((i) => share(agreedIssues, i, true)),
+      agreedFound: mean((i) => share(agreedIssues, i, false)),
+      highRaised: mean((i) => share(highAgreed, i, true)),
+      costUsd: mean((i) => runs[i]!.costUsd),
+    };
+  });
   const setOf = (index: number) => new Set(issues.flatMap((issue, i) => (issue.perRun[index] ? [i] : [])));
   const agreement =
     n < 2
@@ -155,7 +216,7 @@ export function evaluate(
 
   const byWeight = Object.fromEntries(
     (["high", "medium", "low"] as const).map((w) => {
-      const of = issues.filter((i) => i.weight === w);
+      const of = issues.filter((i) => i.weight === w && i.runs > 0);
       return [w, { issues: of.length, inEveryRun: of.filter((i) => i.runs === n).length }];
     })
   ) as Evaluation["byWeight"];
@@ -177,7 +238,13 @@ export function evaluate(
 
   const covered = new Map(matching.expected.map((e) => [e.id, e.findings]));
   const expectedRows = expected.map((e) => {
-    const runsFound = new Set((covered.get(e.id) ?? []).map((id) => byId.get(id)?.run));
+    // Found means raised by the run's review; a proposal the review dropped doesn't count.
+    const runsFound = new Set(
+      (covered.get(e.id) ?? []).flatMap((id) => {
+        const f = byId.get(id);
+        return f && f.kind !== "candidate" ? [f.run] : [];
+      })
+    );
     return { ...e, perRun: results.map(({ run }) => runsFound.has(run)) };
   });
   const recall = results.map((_, i) =>
@@ -200,5 +267,8 @@ export function evaluate(
     groupingAgreement: grouping,
     expected: expectedRows,
     recall,
+    dropped,
+    agreed: agreedIssues.length,
+    byLabel,
   };
 }

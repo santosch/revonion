@@ -5,8 +5,10 @@ import type { Evaluation } from "./metrics.ts";
 // runs that raised it, and the expected findings.
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
-const KIND: Record<FindingKind, string> = { decision: "D", warning: "W", mismatch: "M" };
-const cell = (kinds: FindingKind[] | null) => (kinds ? [...new Set(kinds.map((k) => KIND[k]))].join("") : "·");
+const KIND: Record<FindingKind, string> = { decision: "D", warning: "W", mismatch: "M", candidate: "c" };
+/** How a run raised an issue; `c` when a pass proposed it but the review doesn't have it. */
+const cell = (kinds: FindingKind[] | null, proposed: boolean) =>
+  kinds ? [...new Set(kinds.map((k) => KIND[k]))].join("") : proposed ? "c" : "·";
 
 export function reportMarkdown(title: string, e: Evaluation): string {
   const n = e.runs.length;
@@ -28,7 +30,27 @@ export function reportMarkdown(title: string, e: Evaluation): string {
     ...(e.expected.length > 0
       ? [`- **Expected findings found:** ${e.recall.map((r, i) => `run ${i + 1} ${pct(r)}`).join(", ")}.`]
       : []),
+    ...(e.dropped.occurrences > 0
+      ? [
+          `- **Dropped while editing:** ${e.dropped.occurrences} times a pass proposed an issue the run's review doesn't raise (${e.dropped.issues} issues, ${e.dropped.high} times of high weight).`,
+        ]
+      : []),
     "",
+    ...(e.byLabel.length > 1
+      ? [
+          "## By version",
+          "",
+          `Agreed issues: the ${e.agreed} issues at least a quarter of all ${n} runs found. Per run on average:`,
+          "",
+          "| Version | Runs | Agreed issues raised | Agreed issues found (raised or proposed) | Agreed high-weight issues raised | Cost |",
+          "|---|---|---|---|---|---|",
+          ...e.byLabel.map(
+            (l) =>
+              `| ${l.label} | ${l.runs} | ${pct(l.agreedRaised)} | ${pct(l.agreedFound)} | ${pct(l.highRaised)} | $${l.costUsd.toFixed(2)} |`
+          ),
+          "",
+        ]
+      : []),
     "## Runs",
     "",
     "| Run | Decisions | Warnings | Mismatches | Needs you | Routine | Words | Minutes to read | Cost | Took |",
@@ -38,11 +60,14 @@ export function reportMarkdown(title: string, e: Evaluation): string {
         `| ${r.run} | ${r.decisions} | ${r.warnings} | ${r.mismatches} | ${r.needsYou} | ${r.routine} | ${r.words} | ${r.minutes.toFixed(1)} | $${r.costUsd.toFixed(2)} | ${r.durationMin.toFixed(0)} min |`
     ),
     "",
-    `## Issues (D decision, W warning, M mismatch, · not raised)`,
+    `## Issues (D decision, W warning, M mismatch, c proposed but dropped, · not found)`,
     "",
     `| Issue | Weight | ${runCols.join(" | ")} |`,
     `|---|---|${runCols.map(() => "---").join("|")}|`,
-    ...e.issues.map((i) => `| ${i.name.replace(/\|/g, "/")} | ${i.weight} | ${i.perRun.map(cell).join(" | ")} |`),
+    ...e.issues.map(
+      (i) =>
+        `| ${i.name.replace(/\|/g, "/")} | ${i.weight} | ${i.perRun.map((k, r) => cell(k, i.proposed[r]!)).join(" | ")} |`
+    ),
   ];
   if (e.expected.length > 0) {
     lines.push(

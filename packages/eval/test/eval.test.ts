@@ -2,7 +2,7 @@ import { parseBundle, type ReviewBundle } from "@revonion/schema";
 import { demoBundle } from "@revonion/ui/demo";
 import { describe, expect, it } from "vitest";
 import type { GitHubSource } from "@revonion/engine";
-import { findingsOf, type Finding } from "../src/findings.ts";
+import { candidatesOf, findingsOf, type Finding } from "../src/findings.ts";
 import { normalize, type Matching } from "../src/match.ts";
 import { evaluate, groupingAgreement } from "../src/metrics.ts";
 import { reportMarkdown, summaryMarkdown } from "../src/report.ts";
@@ -146,5 +146,67 @@ describe("reading stats", () => {
     expect(s.minutes).toBeCloseTo(s.words / 230);
     expect(s.pages.map((p) => p.name)).toContain("  Code");
     expect(s.pages[0]!.name).toBe("Big picture");
+  });
+});
+
+describe("candidates", () => {
+  it("are what the map, the investigations and the bug hunts proposed", () => {
+    const anchor = { path: "src/a.ts", side: "new", startLine: 3, endLine: 4 };
+    const candidates = candidatesOf(
+      [
+        { pass: "map", output: { scopeQuestions: [{ title: "Scope", question: "Why?", context: "…", anchors: [] }] } },
+        {
+          pass: "investigate",
+          label: "G",
+          output: { questions: [{ title: "Risk", question: "Safe?", context: "…", anchors: [anchor] }], warnings: [] },
+        },
+        { pass: "hunt", label: "G", output: { warnings: [{ text: "Off by one in the loop.", anchor }] } },
+        { pass: "edit", output: { questions: [{ title: "Not a proposal" }] } },
+      ],
+      2
+    );
+    expect(candidates.map((c) => [c.id, c.kind, c.title, c.places])).toEqual([
+      ["r2.c1", "candidate", "Scope", []],
+      ["r2.c2", "candidate", "Risk", ["src/a.ts:3-4"]],
+      ["r2.c3", "candidate", "Off by one in the loop.", ["src/a.ts:3-4"]],
+    ]);
+  });
+
+  it("show what a review dropped, and how each version of a pool does on the issues runs agree on", () => {
+    const b = demo();
+    const runs = [
+      { run: 1, bundle: b, durationMs: 0, label: "before" },
+      { run: 2, bundle: b, durationMs: 0, label: "before" },
+      { run: 3, bundle: b, durationMs: 0, label: "after" },
+      { run: 4, bundle: b, durationMs: 0, label: "after" },
+    ];
+    const findings = [
+      finding("r1.c1", 1, "candidate"),
+      finding("r2.d1", 2),
+      finding("r3.d1", 3),
+      finding("r4.d1", 4),
+      finding("r4.w1", 4, "warning"),
+    ];
+    const matching: Matching = {
+      issues: [
+        // Found by every run; run 1 proposed it, but its review dropped it.
+        { name: "Auth", weight: "high", findings: ["r1.c1", "r2.d1", "r3.d1", "r4.d1"] },
+        { name: "Once", weight: "low", findings: ["r4.w1"] },
+      ],
+      expected: [{ id: "e1", findings: ["r1.c1"] }],
+    };
+    const e = evaluate(runs, findings, matching, [{ id: "e1", text: "auth" }]);
+    expect(e.issues[0]).toMatchObject({ name: "Auth", runs: 3, found: 4, proposed: [true, false, false, false] });
+    expect(e.dropped).toEqual({ occurrences: 1, issues: 1, high: 1 });
+    // A proposal the review dropped doesn't count as found.
+    expect(e.recall).toEqual([0, 0, 0, 0]);
+    expect(e.agreed).toBe(1);
+    expect(e.byLabel.map((l) => [l.label, l.agreedRaised, l.agreedFound])).toEqual([
+      ["before", 0.5, 1],
+      ["after", 1, 1],
+    ]);
+    const report = reportMarkdown("Pool", e);
+    expect(report).toContain("| Auth | high | c | D | D | D |");
+    expect(report).toContain("| before | 2 | 50% | 100% | 50% | $0.00 |");
   });
 });
