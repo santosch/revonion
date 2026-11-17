@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@revonion/engine";
 import { isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@revonion/schema";
 import { renderReviewHtml } from "@revonion/viewer";
-import { runInstall, runOpen, runServe, runStop } from "./app-commands.ts";
+import { runInstall, runOpen, runServe, runStart, runStop } from "./app-commands.ts";
 import { UsageError } from "./usage.ts";
 
 export interface Io {
@@ -17,6 +17,9 @@ const HELP = `revonion ${VERSION}: review large pull requests from the outside i
 
 Usage:
   revonion                         Open the app in its own window (starts it if needed)
+  revonion start                   Start the app's server without a window (if none runs) and
+                                   print where it is: {"port":…,"pid":…}; for other programs,
+                                   which read its key from server.json in Revonion's storage
   revonion stop                    Stop the app's server
   revonion install [--remove]      Add Revonion to the system's app menu
   revonion generate [options]      Review the PR of the checked-out branch
@@ -178,6 +181,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
         return await runOpen(args, io);
       case "serve":
         return await runServe(args, io);
+      case "start":
+        return await runStart(io);
       case "stop":
         return await runStop(io);
       case "install":

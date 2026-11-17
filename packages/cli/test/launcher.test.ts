@@ -1,4 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -151,6 +153,25 @@ describe("the running server's record", () => {
     expect(await readRecord()).not.toBeNull();
     await removeRecord(41);
     expect(await readRecord()).toBeNull();
+  });
+
+  it("lets start report the server that runs, without starting another", async () => {
+    // A server that answers like Revonion's: its ping, only with its key.
+    const server = createServer((request, response) => {
+      const ok = request.url === "/api/ping" && request.headers.cookie?.includes("=live");
+      response.writeHead(ok ? 200 : 401, { "content-type": "application/json" }).end(JSON.stringify({ ok }));
+    });
+    await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      await writeRecord({ pid: 4242, port, key: "live" });
+      const out: string[] = [];
+      const io: Io = { cwd: dir, stdout: (t) => out.push(t), stderr: () => undefined };
+      expect(await run(["start"], io)).toBe(0);
+      expect(out.map((t) => JSON.parse(t) as unknown)).toEqual([{ port, pid: 4242 }]);
+    } finally {
+      server.close();
+    }
   });
 
   it("lets stop say so when nothing runs, also when the record is stale", async () => {

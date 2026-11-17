@@ -44,7 +44,7 @@ pnpm revonion install   # once: adds revonion to your app menu (Linux, WSL's Sta
 pnpm revonion stop      # stops it (it also stops after 30 minutes without the app)
 ```
 
-The app is a window of Chrome, Edge, Chromium or Brave (on WSL, the Windows one), or a tab of your default browser if none of them is installed. `revonion serve` runs the same server in a terminal instead and prints its link.
+The app is a window of Chrome, Edge, Chromium or Brave (on WSL, the Windows one), or a tab of your default browser if none of them is installed. `revonion serve` runs the same server in a terminal instead and prints its link. Other programs that use Revonion run `revonion start`: it starts the server without a window if none runs and prints `{"port":…,"pid":…}`; the key for its API is in `server.json` in Revonion's storage, readable only by you.
 
 The app lists the PRs that ask for your review and your own open PRs, each with its review if there is one, and what GitHub knows: files and lines changed, CI checks, merge conflicts, the reviewers and where each stands, when your review was requested. You can search them and filter by author or drafts. **Generate** reviews a PR on this machine (Revonion keeps a slim clone per repository in its storage and checks out the PR's commit for the run only; your own working copies aren't touched) or in GitHub Actions (see [Generating in GitHub Actions](#generating-in-github-actions)). Pasting a PR's link reviews any other PR. When a PR has commits its review doesn't cover, **New round** reviews it again. A running generation can be cancelled; in GitHub Actions, that cancels the workflow run too.
 

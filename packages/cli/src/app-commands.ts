@@ -42,7 +42,8 @@ import {
 import { UsageError } from "./usage.ts";
 
 // The app's commands: `serve` runs the server, `open` (plain `revonion`) starts one in the
-// background if none runs and opens the app's window, `stop` stops it, `install` adds a menu entry.
+// background if none runs and opens the app's window, `start` does the same without a window (for
+// programs that embed Revonion), `stop` stops it, `install` adds a menu entry.
 
 const DEFAULT_PORT = 4420;
 /** A server started in the background stops after this long without the app. */
@@ -269,6 +270,18 @@ export async function runOpen(args: string[], io: Io): Promise<number> {
       : `No browser could be started. Open (once, within a minute): ${link}`
   );
   if (values.wait) while (isAlive(record.pid)) await delay(5000);
+  return 0;
+}
+
+/**
+ * Makes sure a server runs, without opening a window, and prints where: `{"port":…,"pid":…}` on
+ * stdout. For programs that use Revonion's API; they read the key from the server's record, which
+ * only this user can read. A start at the same moment as another launch takes the same lock, so
+ * exactly one server runs.
+ */
+export async function runStart(io: Io): Promise<number> {
+  const record = (await running()) ?? (await startOnce());
+  io.stdout(JSON.stringify({ port: record.port, pid: record.pid }));
   return 0;
 }
 
