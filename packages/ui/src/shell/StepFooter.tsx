@@ -28,12 +28,12 @@ export function StepFooter() {
       </Button>
       {step.kind !== "summary" &&
         (answers.stop ? (
-          <Button variant="quiet" onClick={goToSummary} icon={<OctagonX className="or:size-4" aria-hidden />}>
+          <Button onClick={goToSummary} icon={<OctagonX className="or:size-4" aria-hidden />}>
             Stopped: to submit
           </Button>
         ) : (
           <Button
-            variant={stopFirst ? "danger" : "quiet"}
+            variant={stopFirst ? "danger" : "secondary"}
             onClick={() => setStopping(true)}
             icon={<OctagonX className="or:size-4" aria-hidden />}
           >
