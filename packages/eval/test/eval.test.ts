@@ -5,7 +5,7 @@ import type { GitHubSource } from "@revonion/engine";
 import { findingsOf, type Finding } from "../src/findings.ts";
 import { normalize, type Matching } from "../src/match.ts";
 import { evaluate, groupingAgreement } from "../src/metrics.ts";
-import { reportMarkdown } from "../src/report.ts";
+import { reportMarkdown, summaryMarkdown } from "../src/report.ts";
 import { pinnedSource } from "../src/run.ts";
 import { readingStats } from "../src/stats.ts";
 
@@ -101,6 +101,7 @@ describe("the evaluation", () => {
     expect(e.recall).toEqual([0, 1, 0]);
     expect(e.groupingAgreement).toBe(1);
     expect(reportMarkdown("Demo", e)).toContain("| Shared | high | D | D | W |");
+    expect(summaryMarkdown([{ name: "before", evaluation: e }])).toContain("| before | 3 | 67% | 1/1 | 1/2 |");
   });
 });
 

@@ -59,3 +59,29 @@ export function reportMarkdown(title: string, e: Evaluation): string {
   }
   return `${lines.join("\n")}\n`;
 }
+
+/** Several evaluations side by side, one row each: e.g. before and after a prompt change. */
+export function summaryMarkdown(rows: { name: string; evaluation: Evaluation }[]): string {
+  const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
+  const lines = [
+    "| Evaluation | Runs | Agreement | High in every run | Issues in one run only | Same form | Expected found | Decisions | Warnings | Words | Cost per run |",
+    "|---|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.map(({ name, evaluation: e }) => {
+      const cells = [
+        name,
+        e.runs.length,
+        pct(e.agreement),
+        `${e.byWeight.high.inEveryRun}/${e.byWeight.high.issues}`,
+        `${e.byRuns[0] ?? 0}/${e.issues.length}`,
+        pct(e.sameForm),
+        e.expected.length > 0 ? pct(mean(e.recall)) : "–",
+        e.spread.decisions.mean.toFixed(1),
+        e.spread.warnings.mean.toFixed(1),
+        Math.round(e.spread.words.mean),
+        `$${e.spread.costUsd.mean.toFixed(2)}`,
+      ];
+      return `| ${cells.join(" | ")} |`;
+    }),
+  ];
+  return `${lines.join("\n")}\n`;
+}

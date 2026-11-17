@@ -1,13 +1,13 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeCodeRuntime, DEFAULT_MODEL, revonionHome } from "@revonion/engine";
 import { parseBundle } from "@revonion/schema";
 import { findingsOf } from "./findings.ts";
 import { matchFindings, type Matching } from "./match.ts";
-import { evaluate, type RunResult } from "./metrics.ts";
-import { reportMarkdown } from "./report.ts";
+import { evaluate, type Evaluation, type RunResult } from "./metrics.ts";
+import { reportMarkdown, summaryMarkdown } from "./report.ts";
 import { generateRuns, type EvalCase } from "./run.ts";
 import { readingStats } from "./stats.ts";
 
@@ -18,6 +18,8 @@ const USAGE = `How alike Revonion's reviews of the same PR are, run after run.
       Runs already in <dir> are kept, so an evaluation that stopped can go on.
   pnpm eval compare <dir> [--rematch]
       Compares the runs in <dir> again and writes report.md there (the matching is reused unless --rematch).
+  pnpm eval summary <dir>...
+      The key numbers of several evaluations side by side, e.g. before and after a prompt change.
   pnpm eval stats <bundle.json>... [--pages]
       What a reviewer reads in a review: pages, words, minutes, and how much is said twice.
 
@@ -119,6 +121,17 @@ export async function main(argv: string[]): Promise<number> {
       const dir = positionals[0];
       if (!dir) break;
       process.stdout.write(await compare(resolve(dir), values.rematch));
+      return 0;
+    }
+    case "summary": {
+      if (positionals.length === 0) break;
+      const rows = await Promise.all(
+        positionals.map(async (dir) => ({
+          name: basename(resolve(dir)),
+          evaluation: JSON.parse(await readFile(join(dir, "evaluation.json"), "utf8")) as Evaluation,
+        }))
+      );
+      process.stdout.write(summaryMarkdown(rows));
       return 0;
     }
     case "stats": {
