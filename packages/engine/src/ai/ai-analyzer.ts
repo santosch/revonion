@@ -91,6 +91,12 @@ export interface AiAnalyzerOptions {
   models?: Partial<Record<Pass, string>>;
   /** Groups investigated at the same time (default: 4). */
   concurrency?: number;
+  /**
+   * Independent investigations of each group that needs a human (default: 1). One investigation
+   * finds a different part of what there is to find each run; more of them together find more of
+   * it, and so differ less from run to run, at their cost. The edit pass merges what they found.
+   */
+  investigations?: number;
   /** Stops spending past this estimated total in dollars (default: $5 per 1,000 changed lines, at least $2). */
   maxCostUsd?: number;
   /** How the texts are written (default: Simplified Technical English). */
@@ -590,8 +596,11 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       progress(
         `Investigating ${toInvestigate.length} group(s) and checking ${drafts.length} for bugs with ${modelFor("investigate")}…`
       );
+      const times = Math.max(1, Math.floor(options.investigations ?? 1));
       const tasks = [
-        ...toInvestigate.map((draft) => ({ pass: "investigate" as const, draft })),
+        ...Array.from({ length: times }, () =>
+          toInvestigate.map((draft) => ({ pass: "investigate" as const, draft }))
+        ).flat(),
         ...drafts.map((draft) => ({ pass: "hunt" as const, draft })),
       ];
       let open = tasks.length;
@@ -710,9 +719,12 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       };
       // Routine groups keep the structure the map gave them; an investigation gives its group's.
       for (const draft of drafts) draft.group.outline = await outlineOf(draft.mapOutline);
-      // What each investigation says about its group: triage, outline.
+      // What a group's first investigation says about it: triage, outline. (Further ones only add
+      // questions and warnings.)
+      const judged = new Set<Draft>();
       for (const { draft, found } of findings) {
-        if (!found) continue;
+        if (!found || judged.has(draft)) continue;
+        judged.add(draft);
         draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
         draft.group.outline = await outlineOf(found.outline);
       }

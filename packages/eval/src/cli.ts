@@ -14,6 +14,7 @@ import { readingStats } from "./stats.ts";
 const USAGE = `How alike Revonion's reviews of the same PR are, run after run.
 
   pnpm eval run <case.json | owner/repo#number> [--runs 3] [--parallel 3] [--out <dir>] [--model <id>]
+                [--investigations <n>] [--max-cost <usd>]
       Reviews the PR (at the case's commit, else its head) that many times, then compares the runs.
       Runs already in <dir> are kept, so an evaluation that stopped can go on.
   pnpm eval compare <dir>... [--out <dir>] [--candidates] [--rematch]
@@ -124,13 +125,15 @@ export async function main(argv: string[]): Promise<number> {
     args: rest,
     allowPositionals: true,
     options: {
-      runs: { type: "string", default: "3" },
-      parallel: { type: "string", default: "3" },
-      out: { type: "string" },
-      model: { type: "string" },
-      rematch: { type: "boolean", default: false },
-      candidates: { type: "boolean", default: false },
-      pages: { type: "boolean", default: false },
+      "runs": { type: "string", default: "3" },
+      "parallel": { type: "string", default: "3" },
+      "out": { type: "string" },
+      "model": { type: "string" },
+      "investigations": { type: "string" },
+      "max-cost": { type: "string" },
+      "rematch": { type: "boolean", default: false },
+      "candidates": { type: "boolean", default: false },
+      "pages": { type: "boolean", default: false },
     },
   });
   switch (command) {
@@ -145,6 +148,8 @@ export async function main(argv: string[]): Promise<number> {
         parallel: Number(values.parallel),
         out,
         ...(values.model ? { model: values.model } : {}),
+        ...(values.investigations ? { investigations: Number(values.investigations) } : {}),
+        ...(values["max-cost"] ? { maxCostUsd: Number(values["max-cost"]) } : {}),
         log: (message) => console.error(message),
       });
       await writeFile(join(out, "case.json"), JSON.stringify(evalCase, null, 2));

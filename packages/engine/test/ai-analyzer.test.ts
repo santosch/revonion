@@ -396,6 +396,46 @@ describe("the AI analyzer", () => {
     expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "hunt", "hunt", "edit"]);
   });
 
+  it("investigates a group several times when asked, and edits what all of them found", async () => {
+    let investigation = 0;
+    const question = (title: string) => ({
+      kind: "risk" as const,
+      layer: "details" as const,
+      category: "auth" as const,
+      title,
+      context: "…",
+      question: "?",
+      options: options(["Fine", "Change"]),
+      anchors: [],
+      related: [],
+      evidenceIds: [],
+      priority: 50,
+    });
+    const { runtime, requests } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () => {
+        investigation++;
+        return emptyInvestigation({
+          triageReason: investigation === 1 ? "First look." : "Second look.",
+          questions: [question(investigation === 1 ? "Session check" : "Ownership check")],
+        });
+      },
+      edit: (request) => keeping(request),
+    });
+    const { bundle } = await generate({
+      cwd: repo.dir,
+      github,
+      stateDir: join(repo.dir, ".onion-review"),
+      analyzer: aiAnalyzer({ runtime, model: "test-model", investigations: 2 }),
+    });
+    expect(requests.filter((r) => r.pass === "investigate")).toHaveLength(2);
+    const edit = requests.find((r) => r.pass === "edit")!.prompt;
+    expect(edit).toContain("Session check");
+    expect(edit).toContain("Ownership check");
+    // The first investigation judges the group.
+    expect(bundle.groups[0]!.triage).toEqual({ level: "needs-you", reason: "First look." });
+  });
+
   it("hunts for bugs in routine groups too, and a routine group with one needs the reviewer", async () => {
     const { runtime, requests } = scripted({
       map: (hunks) => map(hunks),

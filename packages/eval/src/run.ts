@@ -38,6 +38,10 @@ export interface RunOptions {
   /** Runs at the same time. */
   parallel: number;
   model?: string;
+  /** Independent investigations per group that needs a human (the analyzer's default when left out). */
+  investigations?: number;
+  /** The cost limit per run in dollars (the analyzer's default when left out). */
+  maxCostUsd?: number;
   style?: WritingStyle;
   log: (message: string) => void;
   signal?: AbortSignal;
@@ -103,6 +107,8 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
         analyzer: aiAnalyzer({
           runtime,
           model: options.model ?? DEFAULT_MODEL,
+          ...(options.investigations ? { investigations: options.investigations } : {}),
+          ...(options.maxCostUsd ? { maxCostUsd: options.maxCostUsd } : {}),
           ...(options.style ? { style: options.style } : {}),
           fallBack: false,
           onPass: (answer) => passes.push(answer),
