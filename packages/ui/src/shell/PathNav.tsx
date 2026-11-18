@@ -1,8 +1,9 @@
 import { BookOpen, Boxes, CircleCheck, Code, ListChecks, ShieldCheck } from "lucide-react";
+import type { Group } from "@revonion/schema";
 import { LayoutGroup, motion } from "motion/react";
 import { useEffect, useId, useRef } from "react";
 import { findAnswer, isAnswered } from "../model/answers";
-import { sidebarLines, stepKey, stepLabel, type Step } from "../model/path";
+import { sidebarLines, stepKey, stepLabel, waitsAsHarmless, walkedGroups, type Step } from "../model/path";
 import { groupStats } from "../model/review-model";
 import { GLIDE } from "../primitives/motion";
 import { KIND_ICON } from "../review/kind-icons";
@@ -30,17 +31,19 @@ const INDENT = ["rv:pl-5", "rv:pl-11", "rv:pl-[4.25rem]"] as const;
 function StepIcon({ step }: { step: Step }) {
   const { model, answers } = useReview();
   const size = "rv:size-4";
+  // The review's own pages weigh like the groups: a larger icon, as dark as their text.
+  const page = "rv:size-[18px] rv:text-muted";
   switch (step.kind) {
     case "big-picture":
-      return <BookOpen className={cx(size, "rv:text-subtle")} aria-hidden />;
+      return <BookOpen className={page} aria-hidden />;
     case "structure":
-      return <Boxes className={cx(size, "rv:text-subtle")} aria-hidden />;
+      return <Boxes className={page} aria-hidden />;
     case "details":
       return <Code className={cx(size, "rv:text-subtle")} aria-hidden />;
     case "harmless":
-      return <ShieldCheck className={cx(size, "rv:text-subtle")} aria-hidden />;
+      return <ShieldCheck className={page} aria-hidden />;
     case "summary":
-      return <ListChecks className={cx(size, "rv:text-subtle")} aria-hidden />;
+      return <ListChecks className={page} aria-hidden />;
     case "group":
       return <VisitStatus groupId={step.groupId} />;
     case "decision": {
@@ -60,20 +63,57 @@ function Selection() {
   return <motion.span layoutId="nav-selection" transition={GLIDE} className="rv:absolute rv:inset-0 rv:bg-surface" />;
 }
 
-/** A group's size, in fixed columns so the numbers line up from row to row. */
-function GroupSize({ groupId }: { groupId: string }) {
+/** The size of groups, in fixed columns so the numbers line up from row to row. */
+function Size({ groups }: { groups: Group[] }) {
   const { model } = useReview();
-  const group = model.groupById.get(groupId);
-  if (!group) return null;
-  const stats = groupStats(model, group);
+  const stats = groups.map((g) => groupStats(model, g));
+  const sum = (key: "files" | "additions" | "deletions") => stats.reduce((n, s) => n + s[key], 0);
   return (
     <span className="rv:grid rv:grid-cols-[1fr_5ch_5ch] rv:items-baseline rv:text-[11.5px] rv:text-subtle">
-      <span className="rv:truncate">{plural(stats.files, "file")}</span>
-      <span className="rv:text-right rv:font-mono rv:text-add rv:tabular-nums">+{stats.additions}</span>
-      <span className="rv:text-right rv:font-mono rv:text-del rv:tabular-nums">−{stats.deletions}</span>
+      <span className="rv:truncate">{plural(sum("files"), "file")}</span>
+      <span className="rv:text-right rv:font-mono rv:text-add rv:tabular-nums">+{sum("additions")}</span>
+      <span className="rv:text-right rv:font-mono rv:text-del rv:tabular-nums">−{sum("deletions")}</span>
     </span>
   );
 }
+
+/** What waits on one of the review's own pages, under its title: so it weighs like a group. */
+function PageSummary({ step }: { step: Step }) {
+  const { model, answers } = useReview();
+  const line = (...parts: (string | false)[]) => (
+    <span className="rv:block rv:truncate rv:text-[11.5px] rv:text-subtle">{parts.filter(Boolean).join(" · ")}</span>
+  );
+  switch (step.kind) {
+    case "big-picture": {
+      const decisions = model.questionsByLayer["big-picture"].length;
+      const mismatches = model.bundle.layers.bigPicture.mismatches.length;
+      return line(
+        decisions > 0 ? plural(decisions, "decision") : "What it's for",
+        mismatches > 0 && plural(mismatches, "mismatch", "mismatches")
+      );
+    }
+    case "structure": {
+      const groups = walkedGroups(model);
+      const needYou = groups.filter((g) => g.triage.level === "needs-you").length;
+      return line(plural(groups.length, "group"), needYou > 0 && `${needYou} need${needYou === 1 ? "s" : ""} you`);
+    }
+    case "harmless":
+      return <Size groups={model.groups.filter((g) => waitsAsHarmless(model, g))} />;
+    case "summary": {
+      const decided = model.bundle.questions.filter((q) => isAnswered(findAnswer(answers, q.id))).length;
+      return line(
+        model.bundle.questions.length > 0
+          ? `${decided} of ${model.bundle.questions.length} decided`
+          : "Your review on GitHub"
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+/** The review's own pages: what gets a subtitle, and the bar the proven-harmless page shares with its groups. */
+const PAGES = new Set<Step["kind"]>(["big-picture", "structure", "harmless", "summary"]);
 
 function Heading({ children }: { children: string }) {
   return (
@@ -90,15 +130,16 @@ function Row({ step, index, depth }: { step: Step; index: number; depth: number 
   const { model, position, go } = useReview();
   const current = index === position.index;
   const group = step.kind === "group" ? model.groupById.get(step.groupId) : undefined;
+  const page = PAGES.has(step.kind);
   const label = stepLabel(model, step);
+  const bar = group
+    ? TRIAGE_BORDER[group.triage.level]
+    : step.kind === "harmless"
+      ? TRIAGE_BORDER["verified-harmless"]
+      : null;
   return (
     <li className={cx("rv:relative", depth === 0 && "rv:border-t rv:border-line")}>
-      {group && (
-        <span
-          aria-hidden
-          className={cx("rv:absolute rv:inset-y-0 rv:left-0 rv:z-10 rv:w-[3px]", TRIAGE_BORDER[group.triage.level])}
-        />
-      )}
+      {bar && <span aria-hidden className={cx("rv:absolute rv:inset-y-0 rv:left-0 rv:z-10 rv:w-[3px]", bar)} />}
       {current && <Selection />}
       <button
         type="button"
@@ -115,11 +156,9 @@ function Row({ step, index, depth }: { step: Step; index: number; depth: number 
         <span className="rv:flex rv:justify-center">
           <StepIcon step={step} />
         </span>
-        <span className="rv:truncate">{label}</span>
-        {group && (
-          <span className="rv:col-start-2">
-            <GroupSize groupId={group.id} />
-          </span>
+        <span className={cx("rv:truncate", page && "rv:font-medium")}>{label}</span>
+        {(group || page) && (
+          <span className="rv:col-start-2">{group ? <Size groups={[group]} /> : <PageSummary step={step} />}</span>
         )}
       </button>
     </li>
