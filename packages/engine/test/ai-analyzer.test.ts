@@ -914,13 +914,15 @@ describe("the AI analyzer", () => {
     const roomy = scripted(script, 0.1);
     expect((await run(roomy.runtime, 1)).warnings).toEqual([]);
     // 15% of $1 stays for the edit pass until it's the edit pass's turn; the passes across the PR
-    // and the two investigations share what's left after the map ($0.75).
+    // and the two investigations share what's left after the map ($0.75) by their size: 2.5 shares
+    // for a pass across the PR, 1 for an investigation, of 7, and each may take half as much again
+    // ($0.40 and $0.16).
     expect(roomy.requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
-      ["patterns", 0.18],
-      ["evidence", 0.18],
-      ["investigate", 0.18],
-      ["investigate", 0.18],
+      ["patterns", 0.4],
+      ["evidence", 0.4],
+      ["investigate", 0.16],
+      ["investigate", 0.16],
       ["edit", 0.47],
     ]);
 
@@ -941,12 +943,12 @@ describe("the AI analyzer", () => {
     };
     await run(timingOut, 1);
     // map $0.10 and the patterns and evidence passes $0.10 each reported; the two investigations'
-    // $0.18 budgets count as spent, so the edit pass gets $1 − $0.66 − the polish pass's 3%.
+    // $0.16 budgets count as spent, so the edit pass gets $1 − $0.62 − the polish pass's 3%.
     expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
-      ["patterns", 0.18],
-      ["evidence", 0.18],
-      ["edit", 0.31],
+      ["patterns", 0.4],
+      ["evidence", 0.4],
+      ["edit", 0.35],
     ]);
   });
 

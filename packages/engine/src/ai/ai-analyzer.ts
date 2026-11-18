@@ -80,6 +80,15 @@ const EFFORT: Record<Pass, Effort> = {
   polish: "low",
 };
 
+/**
+ * How much of the cost limit each pass of step 2 may take, relative to a group's investigation:
+ * the passes across the PR read all of it, a glance only checks that a group is trivial.
+ * From measured runs: across passes cost about twice an investigation on large PRs.
+ */
+const WEIGHT = { patterns: 2.5, evidence: 2.5, investigate: 1, glance: 0.5 } as const;
+/** A pass may take this much more than its share of what's left (never more than what's left). */
+const HEADROOM = 1.5;
+
 /** Texts the polish pass rewrites at most, in one call. */
 const MAX_POLISH = 80;
 
@@ -613,7 +622,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         ...toGlance.map((draft) => ({ pass: "glance" as const, draft })),
       ];
       const about = map.bigPicture.explanation;
-      let open = tasks.length;
+      // What's left of the cost limit is shared by the passes still to finish, by their size, with
+      // headroom: most spend well under their share, so one that needs more gets what others leave.
+      let open = tasks.reduce((sum, task) => sum + WEIGHT[task.pass], 0);
+      const shareOf = (pass: keyof typeof WEIGHT) => Math.max(1, open / (WEIGHT[pass] * HEADROOM));
       type Done = { task: Task; found?: InvestigateOutput; across?: AcrossOutput };
       const done = await inBatches(tasks, options.concurrency ?? 4, async (task): Promise<Done> => {
         try {
@@ -629,7 +641,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
               ),
               explore: true,
             };
-            const share = Math.max(1, open);
+            const share = shareOf(task.pass);
             const across: AcrossOutput =
               task.pass === "patterns"
                 ? await call("patterns", PatternsOutputSchema, request, share)
@@ -649,7 +661,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
                 prompt: investigatePrompt(input, draft.brief, draft.files, others, about, budgets),
                 explore: true,
               },
-              Math.max(1, open)
+              shareOf("investigate")
             );
           if (task.pass === "glance") {
             const glanced = await call(
@@ -661,7 +673,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
                 prompt: glancePrompt(input, draft.brief, draft.files, others, about, budgets),
                 explore: true,
               },
-              Math.max(1, open)
+              shareOf("glance")
             );
             // Confirmed: trivial it stays. Otherwise the look found what it can't judge in passing.
             if (glanced.triage === "trivial" && glanced.questions.length === 0) {
@@ -682,7 +694,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           warnings.push(`Couldn't ${what}: ${(error as Error).message}`);
           return { task };
         } finally {
-          open--;
+          open -= WEIGHT[task.pass];
         }
       });
       const findings = done.flatMap(({ task, found }) =>

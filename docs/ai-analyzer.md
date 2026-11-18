@@ -56,7 +56,7 @@ Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. O
 | `list_files(dir)` | Tracked files under a directory | 300 entries |
 | `file_history(path)` | Last commits touching a file (`git log --oneline`) | 15 commits |
 
-On Claude Code, each investigation may spend an equal share of what's left of the cost limit (`--max-budget-usd`); on the API runtime, a group will get at most ~30 tool calls. The answer is structured output: questions with anchors as `{path, startLine, endLine}`, existing/typical code as anchors too (the engine turns them into snippets).
+On Claude Code, the passes of step 2 share what's left of the cost limit by their size (`--max-budget-usd`): a pass across the PR counts 2.5, an investigation 1, a glance 0.5, and each may take half as much again as its share (never more than what's left), since most spend well under it; on the API runtime, a group will get at most ~30 tool calls. The answer is structured output: questions with anchors as `{path, startLine, endLine}`, existing/typical code as anchors too (the engine turns them into snippets).
 
 ### 2b · Patterns and evidence (one agent loop each, across the whole PR, alongside the investigations)
 
