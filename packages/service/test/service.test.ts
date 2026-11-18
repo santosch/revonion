@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,9 +18,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Generations, RoundCovered } from "../src/generations.ts";
 import { RepoCache } from "../src/repo-cache.ts";
 import { AnswersConflict, Reviews } from "../src/reviews.ts";
-import { createReviewServer } from "../src/server.ts";
+import { createReviewHandler, type ServerOptions } from "../src/server.ts";
 import { githubPrFinder, reviewersOf } from "../src/prs.ts";
 import { githubViewedFiles, viewedMutation, type ViewedFiles } from "../src/viewed.ts";
+
+/** The server without its gate (the CLI runs it behind localapp's): the handler on a plain server. */
+const createReviewServer = (options: ServerOptions) => createServer(createReviewHandler(options));
 
 function demo(round = 1): ReviewBundle {
   const parsed = parseBundle(demoBundle);
@@ -211,7 +214,6 @@ describe("the local server", () => {
   const dir = mkdtempSync(join(tmpdir(), "revonion-server-"));
   const appDir = join(dir, "app");
   const secret = join(dir, "secret.txt");
-  const key = "launch-key-123";
   const calls: [string, string[], boolean, string | undefined][] = [];
   const viewed: ViewedFiles = {
     viewed: async () => ["src/server.ts"],
@@ -222,9 +224,8 @@ describe("the local server", () => {
   };
   const logged: string[] = [];
   const reviews = new Reviews(join(dir, "reviews"));
-  const server = createReviewServer({ reviews, viewed, appDir, key, log: (m) => logged.push(m) });
+  const server = createReviewServer({ reviews, viewed, appDir, log: (m) => logged.push(m) });
   let base = "";
-  let cookie = "";
 
   beforeEach(async () => {
     if (base) return;
@@ -235,18 +236,17 @@ describe("the local server", () => {
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     const port = (server.address() as AddressInfo).port;
     base = `http://127.0.0.1:${port}`;
-    cookie = `revonion-key-${port}=${key}`;
   });
   afterAll(() => {
     server.close();
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const get = (path: string) => fetch(`${base}${path}`, { headers: { cookie } });
+  const get = (path: string) => fetch(`${base}${path}`);
   const change = (path: string, body: unknown) =>
     fetch(`${base}${path}`, {
       method: "PUT",
-      headers: { "content-type": "application/json", "x-revonion": "1", cookie },
+      headers: { "content-type": "application/json", "x-revonion": "1" },
       body: JSON.stringify(body),
     });
   /** A raw request: fetch won't send another Host, a page whose name was rebound to 127.0.0.1 would. */
@@ -257,30 +257,6 @@ describe("the local server", () => {
         .on("error", fail)
         .end();
     });
-
-  it("turns the launch link into a cookie and drops the key from the address", async () => {
-    const response = await fetch(`${base}/?review=acme/shop/482&key=${key}`, { redirect: "manual" });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("/?review=acme%2Fshop%2F482");
-    expect(response.headers.get("set-cookie")).toMatch(
-      /^revonion-key-\d+=launch-key-123; Path=\/; HttpOnly; SameSite=Strict$/
-    );
-    expect((await fetch(`${base}/?key=wrong`, { redirect: "manual" })).status).toBe(403);
-  });
-
-  it("opens a browser with a one-time code instead of the key", async () => {
-    const mint = () => fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-revonion": "1", cookie } });
-    expect((await fetch(`${base}/api/launch-codes`, { method: "POST", headers: { "x-revonion": "1" } })).status).toBe(
-      401
-    );
-    const { code } = (await (await mint()).json()) as { code: string };
-    const first = await fetch(`${base}/?code=${code}`, { redirect: "manual" });
-    expect(first.status).toBe(303);
-    expect(first.headers.get("location")).toBe("/");
-    expect(first.headers.get("set-cookie")).toMatch(/^revonion-key-\d+=launch-key-123;/);
-    expect((await fetch(`${base}/?code=${code}`, { redirect: "manual" })).status).toBe(403);
-    expect((await get("/api/ping")).status).toBe(200);
-  });
 
   it("serves the reviews, a review and its answers", async () => {
     const list = (await (await get("/api/reviews")).json()) as { pr: PrRef }[];
@@ -309,12 +285,11 @@ describe("the local server", () => {
     expect((await change("/api/reviews/acme/shop/482/viewed", { paths: "a.ts", viewed: true })).status).toBe(400);
   });
 
-  it("is only for whoever opened the launch link, on this machine", async () => {
-    expect(await raw("/api/reviews", { host: "evil.example", cookie })).toBe(403);
-    expect(await raw("/api/reviews")).toBe(401);
+  it("answers only requests to this machine, and changes only with its header", async () => {
+    expect(await raw("/api/reviews", { host: "evil.example" })).toBe(403);
     const crossSite = await fetch(`${base}/api/reviews/acme/shop/482/viewed`, {
       method: "PUT",
-      headers: { "content-type": "application/json", cookie },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ paths: ["a.ts"], viewed: false }),
     });
     expect(crossSite.status).toBe(403);
@@ -324,7 +299,7 @@ describe("the local server", () => {
     expect(await (await fetch(`${base}/..%2Fsecret.txt`)).text()).not.toContain("do not serve");
     expect(await (await fetch(`${base}/some/route`)).text()).toContain("<title>app</title>");
     expect(await raw("/%E0")).toBe(400);
-    expect(await raw("/api/reviews/%E0/x/1", { cookie })).toBe(400);
+    expect(await raw("/api/reviews/%E0/x/1")).toBe(400);
     // Still there.
     expect((await get("/api/reviews")).status).toBe(200);
   });
@@ -397,7 +372,6 @@ describe("the local server", () => {
     const withGenerations = createReviewServer({
       reviews,
       viewed,
-      key,
       generations,
       prs: { lists: async () => ({ viewer: viewerOf, reviewRequested: [listing], mine: [] }) },
       log: () => {},
@@ -405,11 +379,10 @@ describe("the local server", () => {
     await new Promise<void>((done) => withGenerations.listen(0, "127.0.0.1", done));
     const port = (withGenerations.address() as AddressInfo).port;
     const at = `http://127.0.0.1:${port}`;
-    const auth = { cookie: `revonion-key-${port}=${key}` };
     const post = (body: unknown) =>
       fetch(`${at}/api/generations`, {
         method: "POST",
-        headers: { ...auth, "content-type": "application/json", "x-revonion": "1" },
+        headers: { "content-type": "application/json", "x-revonion": "1" },
         body: JSON.stringify(body),
       });
     try {
@@ -427,13 +400,13 @@ describe("the local server", () => {
       );
       release();
       await new Promise((done) => setTimeout(done, 20));
-      const one = (await (await fetch(`${at}/api/generations/${id}`, { headers: auth })).json()) as {
+      const one = (await (await fetch(`${at}/api/generations/${id}`)).json()) as {
         state: string;
         error: string;
       };
       expect(one).toMatchObject({ state: "failed", error: "stopped by the test" });
-      expect(((await (await fetch(`${at}/api/generations`, { headers: auth })).json()) as unknown[]).length).toBe(1);
-      expect(await (await fetch(`${at}/api/prs`, { headers: auth })).json()).toEqual({
+      expect(((await (await fetch(`${at}/api/generations`)).json()) as unknown[]).length).toBe(1);
+      expect(await (await fetch(`${at}/api/prs`)).json()).toEqual({
         viewer: viewerOf,
         reviewRequested: [listing],
         mine: [],
@@ -447,12 +420,10 @@ describe("the local server", () => {
   });
 
   it("says why viewed files aren't available", async () => {
-    const offline = createReviewServer({ reviews, viewed: new Error("No GitHub token."), key, log: () => {} });
+    const offline = createReviewServer({ reviews, viewed: new Error("No GitHub token."), log: () => {} });
     await new Promise<void>((done) => offline.listen(0, "127.0.0.1", done));
     const port = (offline.address() as AddressInfo).port;
-    const response = await fetch(`http://127.0.0.1:${port}/api/reviews/acme/shop/482/viewed`, {
-      headers: { cookie: `revonion-key-${port}=${key}` },
-    });
+    const response = await fetch(`http://127.0.0.1:${port}/api/reviews/acme/shop/482/viewed`, {});
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "No GitHub token." });
     offline.close();

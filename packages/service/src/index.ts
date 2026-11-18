@@ -1,6 +1,6 @@
 export { Reviews, InvalidAnswers, AnswersConflict } from "./reviews.ts";
 export { githubViewedFiles, viewedMutation, type ViewedFiles, type ViewedResult } from "./viewed.ts";
-export { createReviewServer, CHANGE_HEADER, cookieName, type ServerOptions } from "./server.ts";
+export { createReviewHandler, CHANGE_HEADER, type ServerOptions } from "./server.ts";
 export { RepoCache, TOKEN_ENV, type Checkout, type PrHead } from "./repo-cache.ts";
 export {
   Generations,

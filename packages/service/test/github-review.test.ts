@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import type { CommentDraft } from "@revonion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { githubReviews, type GitHubReviews } from "../src/github-review.ts";
 import { Reviews } from "../src/reviews.ts";
-import { createReviewServer } from "../src/server.ts";
+import { createReviewHandler } from "../src/server.ts";
 
 const REVIEWED = "a".repeat(40);
 const NEWER = "b".repeat(40);
@@ -277,14 +278,12 @@ describe("the GitHub review on the local server", () => {
       return { url: "https://github.com/review" };
     },
   };
-  const server = createReviewServer({ reviews: new Reviews(dir), viewed: new Error("none"), github, key: "k" });
+  const server = createServer(createReviewHandler({ reviews: new Reviews(dir), viewed: new Error("none"), github }));
   let base = "";
-  let cookie = "";
   beforeAll(async () => {
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     const { port } = server.address() as AddressInfo;
     base = `http://127.0.0.1:${port}/api/reviews/acme/shop/1/github`;
-    cookie = `revonion-key-${port}=k`;
   });
   afterAll(() => {
     server.close();
@@ -293,7 +292,7 @@ describe("the GitHub review on the local server", () => {
   const call = (method: string, path: string, body?: unknown) =>
     fetch(`${base}${path}`, {
       method,
-      headers: { cookie, "x-revonion": "1", "content-type": "application/json" },
+      headers: { "x-revonion": "1", "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 

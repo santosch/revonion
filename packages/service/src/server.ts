@@ -1,7 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
-import { randomBytes, timingSafeEqual } from "node:crypto";
 import { InvalidPrRef, isPrRef } from "@revonion/engine";
 import { isReviewEvent, isRunner, parseAnalysisSettings, type CommentDraft, type PrRef } from "@revonion/schema";
 import { AnswersConflict, InvalidAnswers, type Reviews } from "./reviews.ts";
@@ -11,12 +10,12 @@ import type { PrFinder } from "./prs.ts";
 import type { ViewedFiles } from "./viewed.ts";
 
 // The local server behind the standalone app: the app's files, and a small JSON API over the
-// reviews kept on this machine and the viewed files on GitHub. It listens on localhost only, and
-// only the person who started it can use the API:
+// reviews kept on this machine and the viewed files on GitHub. It runs behind localapp's gate
+// (see the CLI), which lets in only the person who started it: localhost by name only, a key per
+// launch that only the app's windows and the record's reader have, changes only from the app's own
+// pages. The handler checks two things itself as well:
 // - requests must name this server as their host (no DNS rebinding);
-// - the API needs the launch key: opening the link `serve` prints (with ?key=) sets it as a
-//   cookie that browsers send only to this server and never with requests from other sites;
-// - changes also need a header that a cross-site request can't send unasked.
+// - changes need a header that a cross-site request can't send unasked.
 
 export interface ServerOptions {
   reviews: Reviews;
@@ -24,8 +23,6 @@ export interface ServerOptions {
   viewed: ViewedFiles | Error;
   /** The built app to serve; without it, only the API is served. */
   appDir?: string;
-  /** The launch key the API requires (see above). */
-  key: string;
   /** Where errors that aren't the client's go (default: stderr). */
   log?: (message: string) => void;
   /** Generating reviews from the app, or why it isn't available. */
@@ -318,35 +315,15 @@ async function appFile(appDir: string, pathname: string): Promise<{ body: Buffer
   return body ? { body, type: TYPES[extname(path)] ?? "application/octet-stream" } : null;
 }
 
-/** The cookie that carries the launch key (per port, so two servers don't share one). */
-export const cookieName = (port: number) => `revonion-key-${port}`;
-
-/** How long a launch code (see below) can be used. */
-const CODE_MS = 60_000;
-
-function hasKey(request: IncomingMessage, port: number, key: string): boolean {
-  const cookie = (request.headers.cookie ?? "")
-    .split(";")
-    .map((part) => part.trim().split("="))
-    .find(([name]) => name === cookieName(port))?.[1];
-  if (!cookie) return false;
-  const given = Buffer.from(cookie);
-  const expected = Buffer.from(key);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
-
-export function createReviewServer(options: ServerOptions): Server {
+/**
+ * The app's files and the API, as a request listener. It doesn't ask for a key: run it behind a
+ * gate that does (the CLI runs it behind localapp's).
+ */
+export function createReviewHandler(options: ServerOptions): RequestListener {
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`));
-  // One-time codes that stand in for the key in a link (e.g. the app window `revonion` opens),
-  // so the key isn't on a browser's command line or in its history; each opens one browser.
-  const codes = new Map<string, number>();
-  const takeCode = (code: string) => {
-    const expires = codes.get(code);
-    codes.delete(code);
-    return expires !== undefined && expires > Date.now();
-  };
 
-  async function handle(request: IncomingMessage, response: ServerResponse, port: number) {
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    const port = request.socket.localPort ?? 0;
     if (!isLocalHost(request.headers.host, port)) return send(response, 403, { error: "Only for this machine." });
     let url: URL;
     let pathname: string;
@@ -357,39 +334,10 @@ export function createReviewServer(options: ServerOptions): Server {
       return send(response, 400, { error: "Not a valid address." });
     }
 
-    // The link `serve` prints (with the key) or `revonion` opens (with a launch code): the key
-    // becomes a cookie, and the address loses it again.
-    const offered = url.searchParams.get("key");
-    const code = url.searchParams.get("code");
-    if ((offered !== null || code !== null) && request.method === "GET") {
-      if (offered !== null && offered !== options.key) {
-        return send(response, 403, { error: "This link is from another launch." });
-      }
-      if (offered === null && !takeCode(code!)) {
-        return send(response, 403, { error: "This link was used already or is too old. Run revonion again." });
-      }
-      url.searchParams.delete("key");
-      url.searchParams.delete("code");
-      response.writeHead(303, {
-        "set-cookie": `${cookieName(port)}=${options.key}; Path=/; HttpOnly; SameSite=Strict`,
-        "location": `${url.pathname}${url.search}`,
-      });
-      return response.end();
-    }
-
     if (pathname.startsWith("/api/")) {
-      if (!hasKey(request, port, options.key)) {
-        return send(response, 401, { error: "Open the link `revonion serve` printed." });
-      }
       const changes = request.method !== "GET" && request.method !== "HEAD";
       if (changes && request.headers[CHANGE_HEADER] !== "1") {
         return send(response, 403, { error: `Changes need the ${CHANGE_HEADER} header.` });
-      }
-      if (pathname === "/api/launch-codes" && request.method === "POST") {
-        for (const [old, expires] of codes) if (expires <= Date.now()) codes.delete(old);
-        const fresh = randomBytes(24).toString("base64url");
-        codes.set(fresh, Date.now() + CODE_MS);
-        return send(response, 201, { code: fresh });
       }
       try {
         const [status, body] = await api(options, request, url);
@@ -415,14 +363,12 @@ export function createReviewServer(options: ServerOptions): Server {
     response.end(file.body);
   }
 
-  const server = createServer((request, response) => {
-    const port = (server.address() as { port: number } | null)?.port ?? 0;
-    handle(request, response, port).catch((error: unknown) => {
+  return (request, response) => {
+    handle(request, response).catch((error: unknown) => {
       // Nothing a request does may stop the server.
       log(`revonion: ${request.method} ${request.url} failed: ${(error as Error).stack ?? String(error)}`);
       if (!response.headersSent) send(response, 500, { error: "Failed." });
       else response.destroy();
     });
-  });
-  return server;
+  };
 }

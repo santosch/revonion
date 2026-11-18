@@ -29,7 +29,8 @@
     "@revonion/engine": "workspace:*",
     "@revonion/schema": "workspace:*",
     "@revonion/service": "workspace:*",
-    "@revonion/viewer": "workspace:*"
+    "@revonion/viewer": "workspace:*",
+    "@santosch/localapp": "^0.9.1"
   },
   "devDependencies": {
     "@revonion/ui": "workspace:*"

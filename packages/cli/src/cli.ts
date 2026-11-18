@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@revonion/engine";
 import { isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@revonion/schema";
 import { renderReviewHtml } from "@revonion/viewer";
-import { runInstall, runOpen, runServe, runStart, runStop } from "./app-commands.ts";
+import { runLocalApp, runServe, runStart } from "./app-commands.ts";
 import { UsageError } from "./usage.ts";
 
 export interface Io {
@@ -21,6 +21,7 @@ Usage:
                                    print where it is: {"port":…,"pid":…}; for other programs,
                                    which read its key from server.json in Revonion's storage
   revonion stop                    Stop the app's server
+  revonion status                  Whether the app's server runs, and where
   revonion install [--remove]      Add Revonion to the system's app menu
   revonion generate [options]      Review the PR of the checked-out branch
   revonion serve [options]         Run the app's server in this terminal
@@ -177,16 +178,16 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "generate":
         return await runGenerate(args, io);
       case undefined:
+        return await runLocalApp("open", []);
       case "open":
-        return await runOpen(args, io);
+      case "stop":
+      case "status":
+      case "install":
+        return await runLocalApp(command, args);
       case "serve":
         return await runServe(args, io);
       case "start":
         return await runStart(io);
-      case "stop":
-        return await runStop(io);
-      case "install":
-        return await runInstall(args, io);
       case "html":
         return await runHtml(args, io);
       case "--version":
