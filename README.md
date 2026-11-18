@@ -4,9 +4,7 @@
 
 <p align="center"><b>A team of AI agents reads the whole pull request.<br>You make the calls that need a human.</b></p>
 
-AI writes code faster than anyone can review it. A 3,000-line pull request lands, and the honest choices are an afternoon of reading or a skim and a hope. Revonion is the third one. A team of AI agents goes through every changed line, each looking for one thing a human has to judge. An editor agent turns what they found into a short review that tells the PR's story in order. You answer the decisions that matter, and your answers land on GitHub as review comments.
-
-On a real 3,600-line pull request, that's **9 decisions and about 8 minutes of reading**.
+AI writes code faster than anyone can review it. A pull request with thousands of changed lines lands, and the honest choices are an afternoon of reading or a skim and a hope. Revonion is the third one. A team of AI agents goes through every changed line, each looking for one thing a human has to judge. An editor agent turns what they found into a short review that tells the PR's story in order. You answer the decisions that matter, and your answers land on GitHub as review comments.
 
 ## How a review is made
 

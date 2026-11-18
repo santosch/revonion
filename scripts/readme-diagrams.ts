@@ -129,8 +129,8 @@ function flow(p: Palette): string {
       w: cw,
       h: 112,
       eyebrow: "Your pull request",
-      title: "3,581 changed lines",
-      lines: ["36 files, mostly written by AI", "too much to read line by line"],
+      title: "Thousands of changed lines",
+      lines: ["much of it written by AI,", "too much to read line by line"],
     }),
     card(p, {
       x: col(1),
@@ -211,7 +211,7 @@ function flow(p: Palette): string {
       h: 112,
       kind: "you",
       eyebrow: "You",
-      title: "9 decisions · about 8 minutes",
+      title: "Only the calls that need you",
       lines: ["in story order, each with its code and options;", "your answers become comments on GitHub"],
     })
   );
