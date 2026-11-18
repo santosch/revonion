@@ -8,7 +8,7 @@ The philosophy combines **Calm Technology** (technology that informs without dem
 
 1. **One thing at a time.** Every page has one job: explain a layer, show a group, make one decision, check out of a layer. The next step is always obvious (one primary button, `→`).
 2. **Space, not boxes.** Hierarchy comes from size, weight and spacing; groups are separated by spacing first, then a hairline. A surface (border plus fill) only for a drop target or a dialog. A decision is page content, its question set off by a hairline. Code runs to the edges of the content column as a band, its file named in a slim header between hairlines, with line numbers aligned to the page's text. Never a box in a box.
-3. **Clear, awake colour.** Crisp neutral grays and saturated colours that keep you engaged without alarming you. Colour always means something: blue is "you are here / do this", green is approval only (answered, reviewed, done), rose-red asks for you, yellow is routine, gray is harmless. Semantic colours have a deeper text variant so they stay readable.
+3. **Clear, awake colour.** Crisp neutral grays and saturated colours that keep you engaged without alarming you. Colour always means something: blue is "you are here / do this", green is approval only (answered, reviewed, done), rose-red asks for you, yellow is routine, gray is harmless. They are three levels of attention: decide, know what goes on, nothing to do. Trivial is the quiet end of yellow, the routine yellow mixed with the harmless gray. Semantic colours have a deeper text variant so they stay readable.
 4. **Progress you can feel.** Small, honest indicators: answered decisions get a green check, seen groups get a check or an eye in the map, and the map shows each group's size. No percentages competing for attention, no red counters.
 5. **Motion that orients.** Pages slide in from the direction you're moving while the last one slides out, both at once (~240 ms), so there's never an empty moment between them; the map's selection glides to its new place, every hover and selection change transitions. Nothing bounces; reduced-motion settings turn it off. States (selected, active, hover) differ in colour, background and markers only, never in font weight: a weight change shifts the text's width and can't transition.
 6. **Keyboard first.** Everything works without the mouse: `→`/`←` (or `j`/`k`) move, `1`–`9` choose, `c` comments, `r`/`s` mark a group, `d` switches the diff view, `?` lists it all. Visible key hints (`<Kbd>`) teach the shortcuts in passing.
@@ -27,7 +27,7 @@ The philosophy combines **Calm Technology** (technology that informs without dem
 
 ## Navigation
 
-A review is one line of pages, walked group by group: the big picture (the PR's own description, where the code differs from it, diagrams, CI) and its decisions; the structure (what spans groups, dependencies, the groups in order) and its decisions, left out for a PR with one group; then each group in story order: its page (what it changes, its files with their structure, folded), its decisions, and for groups that need you a code page (all files open, with the warnings) and the decisions about its code. Routine groups have only their page: the same files and structure, the code one click away; decisions about their code follow it. A file opened in a list folds away again with a click on its name. The proven-harmless groups share one page at the end, then the submit page. `model/path.ts` builds the path and the map's lines; back/next, the map and the breadcrumbs all work on it. The position is remembered per PR and round.
+A review is one line of pages, walked group by group: the big picture (the PR's own description, where the code differs from it, diagrams, CI) and its decisions; the structure (what spans groups, dependencies, the groups in order) and its decisions, left out for a PR with one group; then each group in story order: its page (what it changes, its files with their structure, folded), its decisions, and for groups that need you a code page (all files open, with the warnings) and the decisions about its code. Routine and trivial groups have only their page: the same files and structure, the code one click away; decisions about their code follow it. A file opened in a list folds away again with a click on its name. The proven-harmless groups share one page at the end, then the submit page. `model/path.ts` builds the path and the map's lines; back/next, the map and the breadcrumbs all work on it. The position is remembered per PR and round.
 
 ## Tokens
 
@@ -40,7 +40,7 @@ All colours are CSS variables on `.or-root` (`--orv-*`), each defined once with 
 | `fg`, `muted`, `subtle` | text: main, secondary, hints |
 | `accent` | blue: primary buttons, links, focus, the current place |
 | `approve` | green: answered, reviewed, done; nothing else |
-| `needs`, `routine`, `harmless` | triage: rose-red, yellow, gray; `*-text` variants for writing |
+| `needs`, `routine`, `trivial`, `harmless` | triage: rose-red, yellow, yellow mixed with gray, gray; `*-text` variants for writing |
 | `add`, `del` | diff lines |
 | `mark` | lines a decision points at |
 

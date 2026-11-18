@@ -33,11 +33,16 @@ The UI makes this a **path of pages**, one job per page and **one decision per p
 
 ### Triage per group
 
+Three levels of attention: decide (red), know what goes on (yellow), nothing to do (gray).
+
 | Level | Meaning | Who decided |
 |---|---|---|
-| 🟢 `verified-harmless` | Mechanically proven harmless: pure rename, formatting only, lockfile only, generated code, … | A deterministic check — never the LLM alone |
-| 🟡 `routine` | Follows existing patterns, no risky paths. Skimmable. | AI judgment, labelled as such |
-| 🔴 `needs-you` | Has questions attached | AI |
+| 🔴 `needs-you` | A human must decide something about it: it has decisions attached | AI, after a full investigation |
+| 🟡 `routine` | Changes what the program does, nothing to decide. One page with its structure, code one click away | AI, after a full investigation, labelled as such |
+| 🟡 `trivial` | Can't change what the program does: texts, translations, comments, docs, renames with every use updated, type-only changes. Walked like routine, in a quieter yellow | AI, after a short look that escalates to a full investigation when in doubt |
+| ⚪ `verified-harmless` | Mechanically proven harmless: pure rename, formatting only, lockfile only, generated code, … | A deterministic check, never the LLM alone |
+
+The map's triage is only a first guess that sets how deep each group is looked at; every group that isn't proven harmless is investigated.
 
 Every group must be visited, even if just with one click on *skimmed*. Nothing disappears silently; files the engine could not analyse are listed explicitly with a reason.
 

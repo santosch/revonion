@@ -20,6 +20,7 @@ import { cx, plural } from "../util";
 const TRIAGE_BORDER = {
   "verified-harmless": "or:bg-harmless",
   "routine": "or:bg-routine",
+  "trivial": "or:bg-trivial",
   "needs-you": "or:bg-needs",
 } as const;
 

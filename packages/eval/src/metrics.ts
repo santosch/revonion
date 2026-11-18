@@ -26,6 +26,7 @@ export interface RunNumbers {
   mismatches: number;
   needsYou: number;
   routine: number;
+  trivial: number;
   /** The share of the changed lines to go through (not proven harmless) in groups that need the reviewer. */
   attention: number;
   /** Decisions per human point. */
@@ -154,6 +155,7 @@ function numbersOf({ run, bundle, durationMs }: RunResult): RunNumbers {
     mismatches: bundle.layers.bigPicture.mismatches.length,
     needsYou: bundle.groups.filter((g) => g.triage.level === "needs-you").length,
     routine: bundle.groups.filter((g) => g.triage.level === "routine").length,
+    trivial: bundle.groups.filter((g) => g.triage.level === "trivial").length,
     attention: attentionOf(bundle),
     points,
     words: stats.words,

@@ -34,6 +34,9 @@
   --color-harmless-soft: var(--orv-harmless-soft);
   --color-routine: var(--orv-routine);
   --color-routine-soft: var(--orv-routine-soft);
+  --color-trivial: var(--orv-trivial);
+  --color-trivial-soft: var(--orv-trivial-soft);
+  --color-trivial-text: var(--orv-trivial-text);
   --color-needs: var(--orv-needs);
   --color-needs-soft: var(--orv-needs-soft);
   --color-add: var(--orv-add);
@@ -50,7 +53,7 @@
  * Each token holds its light and dark value; `color-scheme` picks one. "system" follows the OS.
  * Crisp neutral grays and clear, saturated colours: awake, not alarming. Colour carries meaning:
  * blue is "you are here / do this", green is approval only, rose asks for you, yellow is
- * routine, gray is harmless.
+ * routine, gray is harmless. Trivial is the quiet end of routine: its yellow mixed with gray.
  */
 .or-root {
   color-scheme: light dark;
@@ -74,6 +77,8 @@
   --orv-harmless-soft: light-dark(#f4f4f5, #232326);
   --orv-routine: light-dark(#eab308, #facc15);
   --orv-routine-soft: light-dark(#fef9c3, #2e2a0c);
+  --orv-trivial: color-mix(in oklab, var(--orv-routine) 55%, var(--orv-harmless));
+  --orv-trivial-soft: color-mix(in oklab, var(--orv-routine-soft) 55%, var(--orv-harmless-soft));
   --orv-needs: light-dark(#e11d48, #fb7185);
   --orv-needs-soft: light-dark(#ffe4e8, #3a1420);
   --orv-add: light-dark(#16a34a, #4ade80);
@@ -84,6 +89,7 @@
   /* Text in a semantic colour: deep enough to read on light backgrounds. */
   --orv-approve-text: light-dark(#15803d, #4ade80);
   --orv-routine-text: light-dark(#a16207, #facc15);
+  --orv-trivial-text: color-mix(in oklab, var(--orv-routine-text) 65%, var(--orv-muted));
   --orv-needs-text: light-dark(#be123c, #fda4af);
 }
 /* The page's side padding, shared by pages and by code that runs to the page's edges. */

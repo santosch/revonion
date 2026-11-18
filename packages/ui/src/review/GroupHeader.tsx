@@ -10,6 +10,7 @@ import { SinceTag, TriageTag } from "./tags";
 const REASON_PREFIX: Record<Group["triage"]["level"], string> = {
   "verified-harmless": "Proven harmless",
   "routine": "Routine, in the AI's judgment",
+  "trivial": "Trivial, in the AI's judgment",
   "needs-you": "Why it needs you",
 };
 

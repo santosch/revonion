@@ -5,7 +5,7 @@
 Large PRs feel like a wall of code. Revonion turns them into a short, ordered list of decisions that only a human can make, each with just enough context to make it.
 
 - **Outside in, like an onion:** the big picture first (should this exist, does it do what it says), then the PR group by group: each group's structure, the decisions about it, its code.
-- **Grouped, not alphabetical:** changes are grouped into meaningful slices across files, in an order that tells the story. Routine groups show their structure only; proven-harmless ones come last, to skim.
+- **Grouped, not alphabetical:** changes are grouped into meaningful slices across files, in an order that tells the story. Routine and trivial groups get one page with their structure, the code a click away; proven-harmless ones come last, to skim.
 - **Only what needs a human:** whether it should be built at all, risky code, patterns others will copy, and whether the evidence shows it works. Everything else is the machine's job.
 - **Rounds:** a push starts the next round. Groups whose code didn't change keep their analysis, decisions you made aren't asked again, and earlier comments are checked against the new code.
 
@@ -13,43 +13,62 @@ Large PRs feel like a wall of code. Revonion turns them into a short, ordered li
 
 ```mermaid
 flowchart TB
-  pr(["<b>Pull request</b><br/>description · diff · CI checks"])
-  engine["<b>Engine</b> · no AI<br/>reads diff and checks,<br/>proves what's harmless"]
-  map["<b>① Map</b> · the whole PR<br/>groups, which need you,<br/>big picture, mismatches<br/><i>Should this be built at all?</i>"]
-
-  subgraph agents["② Agents in parallel"]
-    investigate["<b>Investigate</b><br/>each group that needs you<br/><i>What could go wrong?</i>"]
-    patterns["<b>Patterns</b><br/>the whole PR<br/><i>What will others copy?</i>"]
-    evidence["<b>Evidence</b><br/>the whole PR<br/><i>What proves it works?</i>"]
-    feedback["<b>Feedback</b><br/>from round 2<br/><i>Old comments addressed?</i>"]
-  end
-
-  edit["<b>③ Edit</b><br/>one decision per choice,<br/>warnings at the code"]
-  polish["<b>④ Polish</b><br/>short, plain texts"]
-  you(["<b>You</b><br/>big picture → group by group → submit"])
-  github[("<b>GitHub</b><br/>your pending review")]
-
-  pr --> engine --> map
-  map --> investigate & patterns & evidence & feedback
-  investigate & patterns & evidence & feedback --> edit
-  edit --> polish --> you
+  pr(["Pull request"]) --> engine["Engine<br/>no AI"] --> map["Map<br/>Build this at all?"]
+  map --> investigate["Investigate<br/>What could go wrong?"]
+  map --> patterns["Patterns<br/>What will others copy?"]
+  map --> evidence["Evidence<br/>What proves it works?"]
+  map --> feedback["Feedback<br/>Comments addressed?"]
+  investigate & patterns & evidence & feedback --> edit["Edit<br/>one decision per choice"]
+  edit --> polish["Polish<br/>short, plain texts"] --> you(["You"])
   engine -. proven harmless .-> you
-  you <-. comments as you write .-> github
 
-  classDef fact fill:#e2e8f0,stroke:#64748b,color:#0f172a
-  classDef outer fill:#dbeafe,stroke:#2563eb,color:#0f172a
-  classDef middle fill:#ccfbf1,stroke:#0d9488,color:#0f172a
-  classDef inner fill:#dcfce7,stroke:#16a34a,color:#0f172a
-  classDef person fill:#ffffff,stroke:#0f172a,stroke-width:2px,color:#0f172a
-  class pr,engine,github fact
-  class map outer
-  class investigate,patterns,evidence,feedback middle
-  class edit,polish inner
+  classDef step fill:transparent,stroke:#a1a1aa,stroke-width:1px
+  classDef agent fill:transparent,stroke:#a1a1aa,stroke-width:1px,stroke-dasharray:4 3
+  classDef person fill:transparent,stroke:#2563eb,stroke-width:2px
+  class pr,engine,map,edit,polish step
+  class investigate,patterns,evidence,feedback agent
   class you person
-  style agents fill:transparent,stroke:#0d9488,stroke-dasharray:4 3,color:#0d9488
 ```
 
-Each agent looks at one thing a human is needed for, at the level where it lives: risks per group, patterns and evidence across the whole PR. One that looks at one thing asks about it more reliably than one that looks at everything, and none of them has to find something. The agents only read the checkout; nothing in the repository runs or steers them. The edit pass then turns everything they raised into one decision per underlying choice, so you answer each choice once; what needs no decision becomes a warning next to its code, written as the comment the author would get. Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+- **Engine:** reads the diff and the CI checks, and proves what it can without AI: lockfiles, generated code, pure formatting, renames. Those files skip the analysis.
+- **Map:** sorts the rest into groups that tell the story, notes where the code and the description don't match, asks whether the PR should be built at all, and guesses how much each group needs you.
+- **Agents**, at the same time, each on one thing a human is needed for: an investigation per group for what could go wrong, and across the whole PR the patterns it sets and the evidence that it works. From round 2, earlier comments are checked against the new code. Every group is investigated; the map's guess only sets how deep. A group guessed trivial gets a short look, and the full investigation if the look disagrees. The agents only read the checkout; nothing in the repository runs or steers them.
+- **Edit:** turns everything raised into one decision per underlying choice. What needs no decision becomes a warning next to its code, written as the comment the author would get.
+
+Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+
+## What you go through
+
+```mermaid
+flowchart LR
+  big["Big picture"] --> structure["Structure"] --> groups
+  subgraph groups["Groups, in story order"]
+    direction TB
+    needs["Needs you<br/>page · decisions · code"]
+    routine["Routine<br/>one page"]
+    trivial["Trivial<br/>one page"]
+  end
+  groups --> harmless["Proven harmless<br/>skim"] --> submit(["Submit"])
+
+  classDef step fill:transparent,stroke:#a1a1aa,stroke-width:1px
+  classDef needs fill:transparent,stroke:#e11d48,stroke-width:2px
+  classDef routine fill:transparent,stroke:#eab308,stroke-width:2px
+  classDef trivial fill:transparent,stroke:#c5aa59,stroke-width:2px
+  classDef person fill:transparent,stroke:#2563eb,stroke-width:2px
+  class big,structure,harmless step
+  class needs needs
+  class routine routine
+  class trivial trivial
+  class submit person
+  style groups fill:transparent,stroke:#a1a1aa,stroke-dasharray:4 3
+```
+
+Every group gets one of three levels of attention:
+- **Red:** you decide something.
+- **Yellow:** you should know what goes on. Trivial is its quiet end: changes that can't alter what the program does, like texts, comments or renames.
+- **Gray:** proven harmless by the tooling.
+
+Groups stay in story order whatever their level; only the proven-harmless ones wait at the end. Your comments go to your pending review on GitHub as you write them, and you submit it at the end.
 
 > Status: the review UI, a standalone viewer app, a single-file HTML viewer and the engine + CLI work. Real PRs are sorted and checked deterministically; with `--ai` they're also explained and the questions that need a human are asked, through your own Claude Code. See [ARCHITECTURE.md](./ARCHITECTURE.md).
 
@@ -106,14 +125,16 @@ The analysis then runs on GitHub, billed to an API key there, and the app takes 
 
 ## Packages
 
-| Package | Status |
+| Package | What it is |
 |---|---|
-| [`@revonion/schema`](./packages/schema) | review bundle + answers contract |
-| [`@revonion/engine`](./packages/engine) | reads the PR and the checkout, proves what's harmless, assembles the bundle |
-| [`revonion`](./packages/cli) | the CLI: `generate`, `html` |
-| [`@revonion/ui`](./packages/ui) | React review UI: layers, groups, questions, summary |
+| [`@revonion/schema`](./packages/schema) | the review bundle and answers contract |
+| [`@revonion/engine`](./packages/engine) | reads the PR and the checkout, proves what's harmless, runs the AI analysis, assembles the bundle |
+| [`@revonion/service`](./packages/service) | generating, answers, viewed files and the GitHub review, for every front end; the local server |
+| [`revonion`](./packages/cli) | the CLI: the app, `generate`, `html`, `start` |
+| [`@revonion/ui`](./packages/ui) | the React review UI, embeddable in other tools |
+| [`@revonion/app`](./packages/app) | the app: your PRs, generating, reviewing |
 | [`@revonion/viewer`](./packages/viewer) | the review as one self-contained HTML file (for CI artifacts, or to send around) |
-| [`@revonion/app`](./packages/app) | standalone viewer: open a bundle (or the demo), answers kept in the browser |
+| [`@revonion/eval`](./packages/eval) | how alike runs of the analysis are, and whether they find what reviewers found |
 
 ## Development
 

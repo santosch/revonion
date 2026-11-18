@@ -104,11 +104,11 @@ export function reportMarkdown(title: string, e: Evaluation): string {
       : []),
     "## Runs",
     "",
-    "| Run | Decisions | Scope / risk / pattern / evidence | Warnings | Mismatches | Needs you | Routine | Changed lines needing you | Words | Minutes to read | Cost | Took |",
+    "| Run | Decisions | Scope / risk / pattern / evidence | Warnings | Mismatches | Needs you | Routine / trivial | Changed lines needing you | Words | Minutes to read | Cost | Took |",
     "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ...e.runs.map(
       (r) =>
-        `| ${r.run} | ${r.decisions} | ${POINTS.map((p) => r.points[p]).join(" / ")} | ${r.warnings} | ${r.mismatches} | ${r.needsYou} | ${r.routine} | ${pct(r.attention)} | ${r.words} | ${r.minutes.toFixed(1)} | $${r.costUsd.toFixed(2)} | ${r.durationMin.toFixed(0)} min |`
+        `| ${r.run} | ${r.decisions} | ${POINTS.map((p) => r.points[p]).join(" / ")} | ${r.warnings} | ${r.mismatches} | ${r.needsYou} | ${r.routine} / ${r.trivial} | ${pct(r.attention)} | ${r.words} | ${r.minutes.toFixed(1)} | $${r.costUsd.toFixed(2)} | ${r.durationMin.toFixed(0)} min |`
     ),
     "",
     `## Issues (D decision, W warning, M mismatch, c proposed but dropped, · not found)`,

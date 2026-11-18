@@ -29,9 +29,19 @@ ${STYLES[style].prompt}
 
 Markdown is fine in summaries and context.`;
 
+/** The triage levels, as every pass that judges a group uses them. */
+const LEVELS = `How much a group needs the reviewer:
+- "needs-you": a human must decide something about it (a risk, a pattern others will copy, whether the proof is enough).
+- "routine": it changes what the program does, but nothing in it needs a human's decision; the reviewer only needs to know what goes on.
+- "trivial": it can't change what the program does: texts and translations, comments, docs, renames with every use updated, type-only changes. A changed value (a timeout, a limit, a flag, a default) changes behaviour, so it is routine; so are tests, the evidence that the code works.`;
+
 const map = (style: WritingStyle) => `${shared(style)}
 
-Your task now: map the pull request. You see its description, checks and complete diff (files proven harmless by the tooling are only listed). Sort every hunk into groups: slices a reviewer can understand one at a time, across files, with tests next to the code they test, in an order that tells the story. Every hunk id belongs to exactly one group. A group is "routine" when it needs no human judgment, with a reason of a few words, otherwise "needs-you" with why in about 15 words. A summary says what the group changes in one or two sentences; the reviewer sees its files and code next to it. For each routine group, also give its outline: the structure it adds or changes (modules, classes, functions, routes, tables…), one entry each, anchored at its declaration with line numbers from the diff. Needs-you groups get theirs later; leave their outline empty. When there are 6 or more groups, give each a section: a title of a few words for a run of at least two consecutive groups that belong together; with fewer groups, leave it empty.
+Your task now: map the pull request. You see its description, checks and complete diff (files proven harmless by the tooling are only listed). Sort every hunk into groups: slices a reviewer can understand one at a time, across files, with tests next to the code they test, in an order that tells the story. Every hunk id belongs to exactly one group. Give each group a first guess of how much it needs the reviewer, with why: about 15 words for needs-you, a few words otherwise. Every group is investigated afterwards, so the guess only sets how deep: when in doubt between two levels, take the higher one.
+
+${LEVELS}
+
+A summary says what the group changes in one or two sentences; the reviewer sees its files and code next to it. For each group that isn't needs-you, also give its outline: the structure it adds or changes (modules, classes, functions, routes, tables…), one entry each, anchored at its declaration with line numbers from the diff. Needs-you groups get theirs later; leave their outline empty. When there are 6 or more groups, give each a section: a title of a few words for a run of at least two consecutive groups that belong together; with fewer groups, leave it empty.
 
 Explain the big picture: what the PR is about, for someone who hasn't seen it. The reviewer reads the PR's description itself, so don't restate it. List where the description and the code don't match: what the code does that the description doesn't say ("unstated"), what the description promises that the code doesn't do ("missing"), and what is done otherwise than described ("different"). Each is one sentence and names its groups. Only real mismatches; none is the usual outcome. A limit the description itself states, or lines the diff doesn't show, are not mismatches. Add a diagram only when it makes the change easier to grasp than words (a flow of the parts involved, or the sequence of one request), with nodes linked to groups by key. Keep it small enough to read at a glance: about six nodes at most, labels of two to four words (a caption of one or two sentences, only when the diagram needs it), and flows laid out top to bottom ("TB") unless they have four steps or fewer. Ask scope questions only for real doubts about what is built: changes the description doesn't cover, or intent the code doesn't deliver.`;
 
@@ -44,10 +54,24 @@ Your task now: investigate the risks in one group of the pull request. Two other
 Around 30 tool calls are enough for one group.
 
 Then answer:
-- triage: "needs-you" if a human must decide something about this group's code, else "routine", with the reason: why, in about 15 words for needs-you and a few words for routine. It is about the code, not about the reason given before. It doesn't repeat the summary or say what the questions ask, and it never holds investigation notes. Bugs alone don't make a group need a human: they go to the author as warnings.
+- triage, with the reason: why, in about 15 words for needs-you and a few words otherwise. It is about the code, not about the first guess. It doesn't repeat the summary or say what the questions ask, and it never holds investigation notes. Bugs alone don't make a group need a human: they go to the author as warnings.
+
+${LEVELS}
 - outline: the structure the group adds or changes (modules, classes, functions, routes, tables…), one entry each, anchored at its declaration.
 - questions: the risks a human must decide about, each with its category. Put questions about structure on the "architecture" layer, questions about the code itself on "details".
 - warnings: what a reviewer should see next to the code but needn't decide: a risk or a bug. Each points at the lines it is about and is written as a review comment to the author, ready to send: what is wrong and what to do, in one or two sentences. The reviewer reads exactly what would be sent. A bug you found (something that breaks, leaks or misbehaves in a situation you can name) is always a warning, or a question when a human must decide about it. Advice without such a failure isn't worth a warning, nor is polish (wording, comments, layout). None is fine. Something a human must decide is a question, not a warning.`;
+
+const glance = (style: WritingStyle) => `${shared(style)}
+
+Your task now: check that one group of the pull request is really trivial, as the first guess from the diff says. You can read the repository at the PR's head with Read, Grep and Glob (ignore .git/). Read its changed lines and, where something is renamed or a type changes, check that every use goes along. Around 8 tool calls are enough.
+
+${LEVELS}
+
+Then answer:
+- triage: "trivial" only if nothing in the group can change what the program does. Anything else is "routine" or "needs-you": the group then gets a full investigation, so don't look for risks yourself. The reason in a few words.
+- outline: the structure the group adds or changes, one entry each, anchored at its declaration.
+- questions: none; what a human must decide makes the group "needs-you".
+- warnings: only a concrete mistake you saw (a broken text, a use the rename missed), written as a review comment to the author, ready to send. None is the usual outcome.`;
 
 /** What both passes across the whole PR answer with: questions and warnings, each on its group. */
 const acrossAnswer = `Each question and warning names the key of the group it is about, or an empty key when it is about the PR as a whole. Questions go on the "architecture" layer when they are about structure, on "details" when about specific code. A warning is what a reviewer should see next to the code but needn't decide, written as a review comment to the author, ready to send: what is wrong and what to do, in one or two sentences, pointing at its lines. None at all is a fine outcome: ask only what an experienced reviewer would stop for.`;
@@ -107,6 +131,7 @@ export function systemPrompts(style: WritingStyle) {
   return {
     map: map(style),
     investigate: investigate(style),
+    glance: glance(style),
     patterns: patterns(style),
     evidence: evidence(style),
     edit: edit(style),
@@ -236,6 +261,8 @@ export interface GroupBrief {
   key: string;
   title: string;
   summary: string;
+  /** How much the group needs the reviewer: the map's first guess, or the judgement kept from the last round. */
+  triage: string;
   triageReason: string;
 }
 
@@ -252,7 +279,26 @@ export function investigatePrompt(
     `# The group to investigate: ${group.title}`,
     group.summary,
     "",
-    `Marked as needing a human because: ${group.triageReason}`,
+    `First guess from the diff alone: ${group.triage}, because: ${group.triageReason}`,
+    "",
+    budgetNote(budgets),
+  ]);
+}
+
+/** The short look at a group the map judged trivial: the same facts as an investigation. */
+export function glancePrompt(
+  input: AnalysisInput,
+  group: GroupBrief,
+  files: { file: FileChange; hunks: Hunk[] }[],
+  others: GroupBrief[],
+  about: string,
+  budgets: Budgets
+): string {
+  return groupPrompt(input, group, files, others, about, [
+    `# The group to check: ${group.title}`,
+    group.summary,
+    "",
+    `Judged trivial from the diff alone, because: ${group.triageReason}`,
     "",
     budgetNote(budgets),
   ]);

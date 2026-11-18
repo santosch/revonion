@@ -88,6 +88,9 @@ export const OutlineEntrySchema = z.object({
   anchor: RawAnchorSchema,
 });
 
+/** How much a group needs the reviewer, as the model judges it (proven harmless is the tooling's). */
+export const TRIAGE_LEVELS = ["needs-you", "routine", "trivial"] as const;
+
 export const MapOutputSchema = z.object({
   groups: z.array(
     z.object({
@@ -96,14 +99,14 @@ export const MapOutputSchema = z.object({
       summary: z.string().describe("Markdown, 1-2 sentences: what it changes and why"),
       hunkIds: z.array(z.string()),
       paths: z.array(z.string()).describe("Listed files without hunks that belong here"),
-      triage: z.enum(["routine", "needs-you"]),
-      triageReason: z.string().describe("needs-you: why, in about 15 words; routine: a few words"),
+      triage: z.enum(TRIAGE_LEVELS).describe("The first guess; it sets how deep the group is investigated"),
+      triageReason: z.string().describe("needs-you: why, in about 15 words; routine and trivial: a few words"),
       dependsOn: z.array(z.string()).describe("Keys of groups this one builds on"),
       outline: z
         .array(OutlineEntrySchema)
         .default([])
         .describe(
-          "Routine groups only: the structure the group adds or changes, one entry each, anchored at its declaration; [] for needs-you groups"
+          "Routine and trivial groups: the structure the group adds or changes, one entry each, anchored at its declaration; [] for needs-you groups"
         ),
       section: z
         .string()
@@ -175,7 +178,7 @@ const codeQuestion = <K extends QuestionKind>(kinds: readonly [K, ...K[]]) =>
   });
 
 export const InvestigateOutputSchema = z.object({
-  triage: z.enum(["routine", "needs-you"]),
+  triage: z.enum(TRIAGE_LEVELS),
   triageReason: z.string(),
   outline: z.array(OutlineEntrySchema),
   questions: z.array(codeQuestion(["risk"])),

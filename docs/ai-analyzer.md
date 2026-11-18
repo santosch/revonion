@@ -6,7 +6,7 @@
 
 From the facts the engine already collects (PR, diff, proofs, dependencies, CI checks, screenshots, the checkout), produce the judgment part of a bundle:
 
-- **Groups**: hunks sorted into meaningful slices across files, tests with their code, in an order that tells the story. Each group with a summary, an outline (layer 2), and triage `routine` or `needs-you` (never `verified-harmless`: only the engine proves that).
+- **Groups**: hunks sorted into meaningful slices across files, tests with their code, in an order that tells the story. Each group with a summary, an outline (layer 2), and triage `needs-you`, `routine` or `trivial` (never `verified-harmless`: only the engine proves that). `trivial` is narrow: it can't change what the program does (texts, translations, comments, docs, renames with every use updated, type-only changes); a changed value or a test is `routine`.
 - **Big picture**: a short explanation (the reviewer reads the PR's description itself next to it), the **mismatches** between the description and the code (`unstated`: the code does it, the description doesn't say; `missing`: promised, not done; `different`: done otherwise), each one sentence linked to its groups, and flow/sequence diagrams.
 - **Structure**: only what spans groups (new packages or modules, patterns, how the parts connect); empty when the groups say it all, always empty with one group.
 - **Sections**: from 6 groups to go through, runs of consecutive groups get a section title (at least two groups each), shown as headings between the groups.
@@ -25,7 +25,7 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 ## Pipeline
 
 ```
-facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group) + patterns + evidence (across the PR), in parallel ─▶ 3 edit ─▶ 4 polish ─▶ bundle
+facts (engine) ─▶ 1 map ─▶ 2 investigate (every group; a short look first for trivial ones) + patterns + evidence (across the PR), in parallel ─▶ 3 edit ─▶ 4 polish ─▶ bundle
                                ▲
                  5 feedback checks (open conversations on older commits, batched, parallel)
 ```
@@ -35,15 +35,17 @@ A human is in the review for a few things only: whether the change should be bui
 ### 1 · Map (one call, no tools)
 
 Input: PR description, linked issues, file list with proofs, the full diff (proven-harmless files only listed, not shown), dependency changes, CI results.
-Output (structured): groups with their hunk ids and reading order, first-guess triage per group, big picture (explanation and mismatches), section titles from 6 groups, diagrams as nodes/edges with group links, and scope questions.
+Output (structured): groups with their hunk ids and reading order, first-guess triage per group (it only sets how deep the group is investigated: when in doubt, the higher level), big picture (explanation and mismatches), section titles from 6 groups, diagrams as nodes/edges with group links, and scope questions.
 
 Most of the big picture needs only the diff, which is why this pass doesn't explore. The engine puts every hunk in exactly one group: hunks the map leaves out join the group with the rest of their file, else an "Other changes" group; a hunk claimed twice stays with its first group. If the map fails, the review is sorted without AI, with a warning.
 
-### 2 · Investigate (one agent loop per `needs-you` group, in parallel)
+### 2 · Investigate (one agent loop per group, in parallel)
+
+Risky code can only be flagged where someone looked, so every group that isn't proven harmless is investigated; the map's guess only sets how deep. A group the map guessed `needs-you` or `routine` gets the full investigation (effort `high`, about 30 tool calls). One it guessed `trivial` gets a short look first (`glance`, effort `low`, about 8 tool calls) that only checks that nothing in it can change what the program does. If the look disagrees, or finds anything to decide, the full investigation follows. So a group's triage only goes down after a full investigation.
 
 The risks of one group. It works through a fixed order, so runs look at the same things: read the group's changed code in full; look for bugs in it (edge values, error and retry paths, values two sides must agree on, state used before it is ready, concurrency, text shown to users); and follow what the change starts beyond the diff (where data it adds or makes sensitive ends up, who can reach what it exposes, which callers depend on it). A bug with a failure it can name is always a warning or a question; advice without one isn't. Per group it answers:
 - What could go wrong here that a human must decide about (risk), with which category? What a reviewer should only see becomes a warning at its lines.
-- An outline of the group's structure (layer 2), and whether it is actually `routine`: a group needs the reviewer for a decision, not for bugs alone, which go to the author as warnings.
+- An outline of the group's structure (layer 2), and its triage: `needs-you` only for a decision, not for bugs alone, which go to the author as warnings; `routine` or `trivial` otherwise.
 
 Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. On the API runtime (planned) these, executed by the engine without a shell, confined to the repository root:
 
@@ -120,7 +122,7 @@ Today the Claude Code runtime runs from the CLI (`generate --ai`), locally or in
 
 ### Both runtimes
 
-- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map, patterns, evidence and edit, `low` for polish.
+- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map, patterns, evidence and edit, `low` for glance and polish.
 - **Cost recorded per run:** model, tokens and cost of every pass go into the round's state, so real runs answer the cost question. Claude Code's `total_cost_usd` is an estimate from a price table, not the bill (and may mean little on a subscription); the API runtime computes it from `usage`.
 - **Cost limit:** every analysis is capped by `--max-cost` (default $5 per 1,000 changed lines, proven-harmless files not counted, at least $2). Claude Code gets each run's share of what's left as `--max-budget-usd`; past the limit, remaining passes are skipped with a warning.
 

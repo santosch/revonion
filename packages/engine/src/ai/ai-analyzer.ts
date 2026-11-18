@@ -32,6 +32,7 @@ import { briefOf, feedbackCheck, feedbackDecision, threadsToCheck, THREADS_PER_C
 import {
   acrossPrompt,
   editPrompt,
+  glancePrompt,
   investigatePrompt,
   mapPrompt,
   polishPrompt,
@@ -64,13 +65,14 @@ import {
 // review. The model only points at code; every pointer is checked against the code before it goes
 // into the review.
 
-export type Pass = "map" | "investigate" | "patterns" | "evidence" | "feedback" | "edit" | "polish";
+export type Pass = "map" | "investigate" | "glance" | "patterns" | "evidence" | "feedback" | "edit" | "polish";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
 const EFFORT: Record<Pass, Effort> = {
   map: "medium",
   investigate: "high",
+  glance: "low",
   patterns: "medium",
   evidence: "medium",
   feedback: "medium",
@@ -131,7 +133,7 @@ interface Draft {
   key: string;
   brief: GroupBrief;
   files: { file: FileChange; hunks: Hunk[] }[];
-  /** The structure the map gave a routine group (a needs-you group gets its own from the investigation). */
+  /** The structure the map gave a routine or trivial group, kept if its investigation fails. */
   mapOutline: RawOutlineEntry[];
 }
 
@@ -233,7 +235,13 @@ function buildGroups(
     const reason = proposed.triageReason.trim() || "Flagged by the analysis.";
     return {
       key: proposed.key,
-      brief: { key: proposed.key, title: proposed.title, summary: proposed.summary, triageReason: reason },
+      brief: {
+        key: proposed.key,
+        title: proposed.title,
+        summary: proposed.summary,
+        triage: proposed.triage,
+        triageReason: reason,
+      },
       files,
       mapOutline: proposed.outline,
       group: {
@@ -257,7 +265,7 @@ function buildGroups(
 }
 
 /**
- * A routine group that ends up with a decision of its own (one the edit pass put there, or earlier
+ * A routine or trivial group that ends up with a decision of its own (one the edit pass put there, or earlier
  * feedback about its code) needs the reviewer after all. Big-picture decisions don't count: they
  * are asked up front, about the PR as a whole. Warnings don't either: they show in a routine
  * group's code too, and go to the author without the reviewer deciding anything.
@@ -269,7 +277,7 @@ export function needingYou(groups: Group[], questions: Question[]): Group[] {
   }
   return groups.map((g) => {
     const decisions = decided.get(g.id) ?? 0;
-    if (g.triage.level !== "routine" || decisions === 0) return g;
+    if ((g.triage.level !== "routine" && g.triage.level !== "trivial") || decisions === 0) return g;
     const reason = decisions === 1 ? "A decision about it follows." : `${decisions} decisions about it follow.`;
     return { ...g, triage: { level: "needs-you", reason } };
   });
@@ -531,6 +539,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         key: g.id,
         title: g.title,
         summary: g.summary,
+        triage: g.triage.level,
         triageReason: g.triage.reason,
       }));
       const { previous } = input;
@@ -584,27 +593,31 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const budgets: Budgets = budgetsFor({ changedLines, groups: drafts.length + kept.groups.length }, style);
       progress(`  ${drafts.length} group(s) to analyse, ${dollars(spent())} so far`);
 
-      // 2 · One pass per point a human is needed for, a few at a time: the risks of every group
-      // that needs a human, and across the whole PR the patterns it sets and its evidence.
-      const toInvestigate = drafts.filter((d) => d.group.triage.level === "needs-you");
+      // 2 · One pass per point a human is needed for, a few at a time: the risks of every group,
+      // and across the whole PR the patterns it sets and its evidence. The map's first guess only
+      // sets how deep a group is looked at: a group it judged trivial gets a short look first, and
+      // the full investigation unless that look confirms it.
+      const toInvestigate = drafts.filter((d) => d.group.triage.level !== "trivial");
+      const toGlance = drafts.filter((d) => d.group.triage.level === "trivial");
       progress(
-        `Investigating ${toInvestigate.length} group(s), the patterns and the evidence with ${modelFor("investigate")}…`
+        `Investigating ${toInvestigate.length} group(s), glancing at ${toGlance.length} trivial one(s), the patterns and the evidence with ${modelFor("investigate")}…`
       );
       const times = Math.max(1, Math.floor(options.investigations ?? 1));
-      type Task = { pass: "investigate"; draft: Draft } | { pass: "patterns" | "evidence" };
+      type Task = { pass: "investigate" | "glance"; draft: Draft } | { pass: "patterns" | "evidence" };
       const tasks: Task[] = [
         // The passes across the PR take longest, so they start first.
         ...(drafts.length > 0 ? (["patterns", "evidence"] as const).map((pass) => ({ pass })) : []),
         ...Array.from({ length: times }, () =>
           toInvestigate.map((draft) => ({ pass: "investigate" as const, draft }))
         ).flat(),
+        ...toGlance.map((draft) => ({ pass: "glance" as const, draft })),
       ];
       const about = map.bigPicture.explanation;
       let open = tasks.length;
       type Done = { task: Task; found?: InvestigateOutput; across?: AcrossOutput };
       const done = await inBatches(tasks, options.concurrency ?? 4, async (task): Promise<Done> => {
         try {
-          if (task.pass !== "investigate") {
+          if (!("draft" in task)) {
             const request = {
               system: system[task.pass],
               prompt: acrossPrompt(
@@ -626,23 +639,46 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           }
           const { draft } = task;
           const others = [...drafts.filter((d) => d !== draft).map((d) => d.brief), ...keptBriefs];
-          const found = await call(
-            "investigate",
-            InvestigateOutputSchema,
-            {
-              label: draft.group.title,
-              system: system.investigate,
-              prompt: investigatePrompt(input, draft.brief, draft.files, others, about, budgets),
-              explore: true,
-            },
-            Math.max(1, open)
-          );
+          const investigate = () =>
+            call(
+              "investigate",
+              InvestigateOutputSchema,
+              {
+                label: draft.group.title,
+                system: system.investigate,
+                prompt: investigatePrompt(input, draft.brief, draft.files, others, about, budgets),
+                explore: true,
+              },
+              Math.max(1, open)
+            );
+          if (task.pass === "glance") {
+            const glanced = await call(
+              "glance",
+              InvestigateOutputSchema,
+              {
+                label: draft.group.title,
+                system: system.glance,
+                prompt: glancePrompt(input, draft.brief, draft.files, others, about, budgets),
+                explore: true,
+              },
+              Math.max(1, open)
+            );
+            // Confirmed: trivial it stays. Otherwise the look found what it can't judge in passing.
+            if (glanced.triage === "trivial" && glanced.questions.length === 0) {
+              progress(`  ${draft.group.title}: trivial`);
+              return { task, found: glanced };
+            }
+            progress(`  ${draft.group.title}: not trivial, investigating`);
+          }
+          const found = await investigate();
           progress(`  ${draft.group.title}: ${found.questions.length} question(s)`);
           return { task, found };
         } catch (error) {
           options.signal?.throwIfAborted();
           const what =
-            task.pass === "investigate" ? `investigate "${task.draft.group.title}"` : `check the ${task.pass}`;
+            task.pass === "glance" || task.pass === "investigate"
+              ? `look at "${task.draft.group.title}"`
+              : `check the ${task.pass}`;
           warnings.push(`Couldn't ${what}: ${(error as Error).message}`);
           return { task };
         } finally {
@@ -650,7 +686,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
       });
       const findings = done.flatMap(({ task, found }) =>
-        task.pass === "investigate" ? [{ draft: task.draft, found }] : []
+        task.pass === "investigate" || task.pass === "glance" ? [{ draft: task.draft, found }] : []
       );
       // What the passes across the PR raised, each on the group it names: by key, else (a warning
       // must show in a group's code) the group with the file it points at.
@@ -735,7 +771,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         }
         return outline;
       };
-      // Routine groups keep the structure the map gave them; an investigation gives its group's.
+      // A group's structure is its investigation's, or the map's when the investigation failed.
       for (const draft of drafts) draft.group.outline = await outlineOf(draft.mapOutline);
       // What a group's first investigation says about it: triage, outline. (Further ones only add
       // questions and warnings.)
@@ -744,7 +780,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         if (!found || judged.has(draft)) continue;
         judged.add(draft);
         draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
-        draft.group.outline = await outlineOf(found.outline);
+        if (found.outline.length > 0) draft.group.outline = await outlineOf(found.outline);
       }
 
       // 3 · Edit: one review out of all candidate questions.

@@ -101,6 +101,14 @@ export const Triage = z.discriminatedUnion("level", [
     level: z.literal("routine"),
     reason: z.string(),
   }),
+  /**
+   * Routine that can't change what the program does (texts, translations, comments, docs, renames
+   * with every use updated, type-only changes): the quiet end of routine, walked the same way.
+   */
+  z.object({
+    level: z.literal("trivial"),
+    reason: z.string(),
+  }),
   z.object({
     level: z.literal("needs-you"),
     reason: z.string(),

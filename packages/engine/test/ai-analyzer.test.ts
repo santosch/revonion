@@ -38,7 +38,11 @@ function hunksIn(prompt: string): Map<string, string[]> {
 
 type Script = {
   map?: (hunks: Map<string, string[]>) => MapOutput;
+  /** Investigations of groups the map guessed need you. */
   investigate?: (request: ModelRequest) => InvestigateOutput;
+  /** Investigations of the other groups; they keep the map's guess and find nothing unless scripted. */
+  investigateOthers?: (request: ModelRequest) => InvestigateOutput;
+  glance?: (request: ModelRequest) => InvestigateOutput;
   patterns?: (request: ModelRequest) => AcrossOutput;
   evidence?: (request: ModelRequest) => AcrossOutput;
   edit?: (request: ModelRequest) => EditOutput;
@@ -63,11 +67,30 @@ function scripted(script: Script, cost = 0.1) {
         cacheWriteTokens: 0,
         durationMs: 1,
       };
-      // The passes across the PR find nothing unless a test says otherwise.
+      // The passes across the PR find nothing unless a test says otherwise; a look at a group the
+      // map didn't guess needs you keeps the guess.
       const nothing = () => ({ questions: [], warnings: [] });
+      const guess = (r: ModelRequest) => {
+        const first = /First guess from the diff alone: (\S+), because: (.*)/.exec(r.prompt);
+        const trivial = /Judged trivial from the diff alone, because: (.*)/.exec(r.prompt);
+        return emptyInvestigation(
+          first
+            ? { triage: first[1] as InvestigateOutput["triage"], triageReason: first[2]! }
+            : { triage: "trivial", triageReason: trivial?.[1] ?? "" }
+        );
+      };
+      const others = /First guess from the diff alone: needs-you/.test(request.prompt)
+        ? script.investigate
+        : (script.investigateOthers ?? guess);
       const answer = (
-        { patterns: nothing, evidence: nothing, ...script } as Record<Pass, ((arg: never) => unknown) | undefined>
-      )[request.pass as Pass];
+        {
+          patterns: nothing,
+          evidence: nothing,
+          glance: guess,
+          ...script,
+          investigate: request.pass === "investigate" ? others : script.investigate,
+        } as Record<string, ((arg: never) => unknown) | undefined>
+      )[request.pass];
       if (!answer) throw new ModelError(`no answer for ${request.pass}`, run);
       return { output: answer((request.pass === "map" ? hunksIn(request.prompt) : request) as never), run };
     },
@@ -345,15 +368,19 @@ describe("the AI analyzer", () => {
 
     expect(warnings).toEqual([]);
     expect(findReferenceProblems(bundle)).toEqual([]);
-    // Only the group that needs a human is investigated; patterns and evidence once for the PR.
+    // Every group is investigated, the routine one too; patterns and evidence once for the PR.
     const exploring: Pass[] = ["investigate", "patterns", "evidence"];
     expect(requests.map((r) => [r.pass, r.label])).toEqual([
       ["map", undefined],
       ["patterns", undefined],
       ["evidence", undefined],
       ["investigate", "Invoice route"],
+      ["investigate", "Money with two decimals"],
       ["edit", undefined],
     ]);
+    expect(requests.find((r) => r.label === "Money with two decimals")!.prompt).toContain(
+      "First guess from the diff alone: routine, because: A formatting fix."
+    );
     expect(requests.filter((r) => exploring.includes(r.pass as Pass)).every((r) => r.explore)).toBe(true);
     expect(requests.filter((r) => !exploring.includes(r.pass as Pass)).every((r) => !r.explore)).toBe(true);
 
@@ -373,9 +400,10 @@ describe("the AI analyzer", () => {
       ["patterns", undefined],
       ["evidence", undefined],
       ["investigate", "Invoice route"],
+      ["investigate", "Money with two decimals"],
       ["edit", undefined],
     ]);
-    // A routine group isn't investigated: its structure comes from the map.
+    // An investigation that gives no structure keeps the map's.
     expect(bundle.groups[1]!.outline.map((e) => e.name)).toEqual(["money"]);
 
     const [risk, atypical] = bundle.questions;
@@ -404,7 +432,51 @@ describe("the AI analyzer", () => {
       '- w1 (group "Invoice route", src/api/invoice.ts:2-3): No test calls'
     );
     expect(bundle.generator).toMatchObject({ model: "test-model", runtime: "scripted" });
-    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "edit"]);
+    expect(bundle.generator.runs.map((r) => r.pass)).toEqual([
+      "map",
+      "patterns",
+      "evidence",
+      "investigate",
+      "investigate",
+      "edit",
+    ]);
+  });
+
+  it("glances at a group the map judged trivial, and investigates it fully when the glance disagrees", async () => {
+    const trivialMap = (hunks: Map<string, string[]>) => {
+      const base = map(hunks);
+      const money = { ...base.groups[1]!, triage: "trivial" as const, triageReason: "Only a comment." };
+      return { ...base, groups: [base.groups[0]!, money] };
+    };
+    const confirmed = scripted({ map: trivialMap, investigate: () => emptyInvestigation(), edit: () => NO_EDIT });
+    const { bundle } = await run(confirmed.runtime);
+    expect(confirmed.requests.map((r) => [r.pass, r.label])).toEqual([
+      ["map", undefined],
+      ["patterns", undefined],
+      ["evidence", undefined],
+      ["investigate", "Invoice route"],
+      ["glance", "Money with two decimals"],
+      ["edit", undefined],
+    ]);
+    const glance = confirmed.requests.find((r) => r.pass === "glance")!;
+    expect(glance.effort).toBe("low");
+    expect(glance.system).toContain("check that one group of the pull request is really trivial");
+    expect(bundle.groups[1]!.triage).toEqual({ level: "trivial", reason: "Only a comment." });
+
+    // The glance finds that it changes behaviour: a full investigation judges it.
+    const disagreed = scripted({
+      map: trivialMap,
+      investigate: () => emptyInvestigation(),
+      glance: () => emptyInvestigation({ triage: "routine", triageReason: "Changes the rounding." }),
+      investigateOthers: () => emptyInvestigation({ triage: "routine", triageReason: "Rounds cents differently." }),
+      edit: () => NO_EDIT,
+    });
+    const again = await run(disagreed.runtime);
+    expect(disagreed.requests.filter((r) => r.label === "Money with two decimals").map((r) => r.pass)).toEqual([
+      "glance",
+      "investigate",
+    ]);
+    expect(again.bundle.groups[1]!.triage).toEqual({ level: "routine", reason: "Rounds cents differently." });
   });
 
   it("investigates a group several times when asked, and edits what all of them found", async () => {
@@ -439,7 +511,13 @@ describe("the AI analyzer", () => {
       stateDir: join(repo.dir, ".onion-review"),
       analyzer: aiAnalyzer({ runtime, model: "test-model", investigations: 2 }),
     });
-    expect(requests.filter((r) => r.pass === "investigate")).toHaveLength(2);
+    // Each of the two groups twice.
+    expect(requests.filter((r) => r.pass === "investigate").map((r) => r.label)).toEqual([
+      "Invoice route",
+      "Money with two decimals",
+      "Invoice route",
+      "Money with two decimals",
+    ]);
     const edit = requests.find((r) => r.pass === "edit")!.prompt;
     expect(edit).toContain("Session check");
     expect(edit).toContain("Ownership check");
@@ -773,11 +851,18 @@ describe("the AI analyzer", () => {
     expect(bundle.groups[0]!.triage).toEqual({ level: "needs-you", reason: "New endpoint." });
     expect(bundle.questions.map((q) => [q.kind, q.layer])).toEqual([["scope", "big-picture"]]);
     expect(warnings).toEqual([
-      'Couldn\'t investigate "Invoice route": no answer for investigate',
+      'Couldn\'t look at "Invoice route": no answer for investigate',
       "Couldn't edit the questions, so all of them are kept: no answer for edit",
     ]);
     // Failed runs still count towards the cost.
-    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "edit"]);
+    expect(bundle.generator.runs.map((r) => r.pass)).toEqual([
+      "map",
+      "patterns",
+      "evidence",
+      "investigate",
+      "investigate",
+      "edit",
+    ]);
   });
 
   it("rewrites the texts that break the writing style, and writes the rules into every pass", async () => {
@@ -826,21 +911,22 @@ describe("the AI analyzer", () => {
       investigate: () => emptyInvestigation(),
       edit: () => NO_EDIT,
     };
-    const roomy = scripted(script, 0.2);
+    const roomy = scripted(script, 0.1);
     expect((await run(roomy.runtime, 1)).warnings).toEqual([]);
     // 15% of $1 stays for the edit pass until it's the edit pass's turn; the passes across the PR
-    // and the investigation share what's left after the map ($0.65).
+    // and the two investigations share what's left after the map ($0.75).
     expect(roomy.requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
-      ["patterns", 0.21],
-      ["evidence", 0.21],
-      ["investigate", 0.21],
-      ["edit", 0.17],
+      ["patterns", 0.18],
+      ["evidence", 0.18],
+      ["investigate", 0.18],
+      ["investigate", 0.18],
+      ["edit", 0.47],
     ]);
 
     const tight = scripted(script, 0.2);
     const { warnings } = await run(tight.runtime, 0.5);
-    expect(tight.requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate"]);
+    expect(tight.requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "investigate"]);
     expect(warnings).toContain(
       "Couldn't edit the questions, so all of them are kept: the cost limit of $0.50 is reached"
     );
@@ -854,13 +940,13 @@ describe("the AI analyzer", () => {
         request.pass === "investigate" ? Promise.reject(new ModelError("took too long")) : runtime.run(request, cwd),
     };
     await run(timingOut, 1);
-    // map $0.10 and the patterns and evidence passes $0.10 each reported; the investigation's $0.25
-    // budget counts as spent, so the edit pass gets $1 − $0.55 − the polish pass's 3%.
+    // map $0.10 and the patterns and evidence passes $0.10 each reported; the two investigations'
+    // $0.18 budgets count as spent, so the edit pass gets $1 − $0.66 − the polish pass's 3%.
     expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
-      ["patterns", 0.25],
-      ["evidence", 0.25],
-      ["edit", 0.42],
+      ["patterns", 0.18],
+      ["evidence", 0.18],
+      ["edit", 0.31],
     ]);
   });
 
@@ -971,9 +1057,14 @@ describe("the AI analyzer", () => {
       });
       const { bundle } = await run(runtime);
 
-      // A group analysed anew that needs no human isn't investigated; patterns and evidence are
-      // looked at across the PR.
-      expect(requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "edit"]);
+      // Only the group analysed anew is investigated; patterns and evidence are looked at across the PR.
+      expect(requests.map((r) => [r.pass, r.label])).toEqual([
+        ["map", undefined],
+        ["patterns", undefined],
+        ["evidence", undefined],
+        ["investigate", "Money with two decimals"],
+        ["edit", undefined],
+      ]);
       expect(requests[0]!.prompt).toContain('key "g-invoice-route": Invoice route');
       expect(bundle.round).toMatchObject({ number: 2, previous: { number: 1 } });
       expect(bundle.groups.map((g) => [g.id, g.sinceLastRound, g.dependsOn])).toEqual([
@@ -1070,7 +1161,14 @@ describe("the AI analyzer", () => {
       push(simplerMoney, "Simpler money");
       const later = roundOne();
       const { bundle } = await run(later.runtime);
-      expect(later.requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "edit"]);
+      expect(later.requests.map((r) => r.pass)).toEqual([
+        "map",
+        "patterns",
+        "evidence",
+        "investigate",
+        "investigate",
+        "edit",
+      ]);
       expect(bundle.groups.map((g) => g.sinceLastRound)).toEqual(["changed", "changed", undefined]);
 
       const again = await run(roundOne().runtime);
