@@ -49,12 +49,12 @@ function FilterBar({
   onChange: (filter: PrFilter) => void;
   authors: Person[];
 }) {
-  const control = "h-9 rounded-md border border-(--orv-line-strong) bg-transparent text-sm transition-colors";
+  const control = "h-9 rounded-md border border-(--rv-line-strong) bg-transparent text-sm transition-colors";
   return (
     <div role="search" className="flex flex-wrap items-center gap-2">
       <label className="relative min-w-56 flex-1">
         <span className="sr-only">Search PRs</span>
-        <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-(--orv-subtle)" aria-hidden />
+        <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-(--rv-subtle)" aria-hidden />
         <input
           type="search"
           value={filter.text}
@@ -70,7 +70,7 @@ function FilterBar({
         id="author-filter"
         value={filter.author ?? ""}
         onChange={(event) => onChange({ ...filter, author: event.target.value || null })}
-        className={`${control} max-w-48 px-2.5 focus:border-(--orv-accent) focus:outline-none`}
+        className={`${control} max-w-48 px-2.5 focus:border-(--rv-accent) focus:outline-none`}
       >
         <option value="">Any author</option>
         {authors.map((person) => (
@@ -79,7 +79,7 @@ function FilterBar({
           </option>
         ))}
       </select>
-      <div role="group" aria-label="Drafts" className="flex h-9 rounded-md bg-(--orv-sunken) p-0.5">
+      <div role="group" aria-label="Drafts" className="flex h-9 rounded-md bg-(--rv-sunken) p-0.5">
         {DRAFTS.map(([value, label]) => (
           <button
             key={value}
@@ -88,8 +88,8 @@ function FilterBar({
             onClick={() => onChange({ ...filter, drafts: value })}
             className={`rounded px-3 text-[13px] font-medium transition-colors ${
               filter.drafts === value
-                ? "bg-(--orv-surface) text-(--orv-fg) shadow-sm"
-                : "text-(--orv-muted) hover:text-(--orv-fg)"
+                ? "bg-(--rv-surface) text-(--rv-fg) shadow-sm"
+                : "text-(--rv-muted) hover:text-(--rv-fg)"
             }`}
           >
             {label}
@@ -100,7 +100,7 @@ function FilterBar({
         <button
           type="button"
           onClick={() => onChange(NO_FILTER)}
-          className="px-1 text-[13px] text-(--orv-muted) underline-offset-2 hover:text-(--orv-fg) hover:underline"
+          className="px-1 text-[13px] text-(--rv-muted) underline-offset-2 hover:text-(--rv-fg) hover:underline"
         >
           Clear
         </button>
@@ -137,15 +137,15 @@ function Section({
       <h2 className="text-sm font-semibold">
         {title}
         {rows.length > 0 && (
-          <span className="ml-1.5 font-normal text-(--orv-subtle)">
+          <span className="ml-1.5 font-normal text-(--rv-subtle)">
             {filtered ? `${shown.length} of ${rows.length}` : rows.length}
           </span>
         )}
       </h2>
       {shown.length === 0 ? (
-        <p className="py-3 text-[13px] text-(--orv-subtle)">{rows.length > 0 ? "None match the filters." : empty}</p>
+        <p className="py-3 text-[13px] text-(--rv-subtle)">{rows.length > 0 ? "None match the filters." : empty}</p>
       ) : (
-        <ul className="divide-y divide-(--orv-line)">
+        <ul className="divide-y divide-(--rv-line)">
           {shown.map((row) => (
             <PrRow
               key={row.key}
@@ -216,17 +216,17 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
           }.`;
 
   return (
-    <div data-theme={theme} className="or-root flex h-full flex-col">
-      <header className="shrink-0 border-b border-(--orv-line)">
+    <div data-theme={theme} className="rv-root flex h-full flex-col">
+      <header className="shrink-0 border-b border-(--rv-line)">
         <div className="mx-auto max-w-4xl space-y-6 px-6 pt-7 pb-5">
           <div className="flex items-start gap-4">
             <img src="/revonion.svg" alt="" className="size-12 shrink-0" />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-[12px] font-semibold tracking-wide text-(--orv-subtle)">Revonion</p>
+              <p className="text-[12px] font-semibold tracking-wide text-(--rv-subtle)">Revonion</p>
               <h1 className="text-[22px] leading-tight font-semibold tracking-tight">
                 {greeting(openedAt, data.viewer)}
               </h1>
-              <p className="text-[14px] text-(--orv-muted)" aria-live="polite">
+              <p className="text-[14px] text-(--rv-muted)" aria-live="polite">
                 {summary}
               </p>
             </div>
@@ -264,12 +264,12 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
             <Notice key={notice.text} text={notice.text} onDismiss={notice.dismiss} />
           ))}
           {errors.generations && (
-            <p role="status" className="text-[13px] text-(--orv-needs-text)">
+            <p role="status" className="text-[13px] text-(--rv-needs-text)">
               Generating isn't available: {errors.generations}
             </p>
           )}
           {errors.prs && (
-            <p role="status" className="text-[13px] text-(--orv-needs-text)">
+            <p role="status" className="text-[13px] text-(--rv-needs-text)">
               Your PRs couldn't be listed: {errors.prs}
             </p>
           )}
@@ -320,7 +320,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
               </button>
             </div>
             {linkError && (
-              <p id="pr-link-error" className="text-[13px] text-(--orv-needs-text)">
+              <p id="pr-link-error" className="text-[13px] text-(--rv-needs-text)">
                 {linkError}
               </p>
             )}

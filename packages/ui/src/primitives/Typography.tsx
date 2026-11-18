@@ -7,12 +7,12 @@ import { cx } from "../util";
  */
 export function PageHeader({ title, tags, children }: { title: ReactNode; tags?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="or:space-y-3">
-      <div className="or:flex or:items-start or:justify-between or:gap-4">
-        <h1 className="or:min-w-0 or:flex-1 or:text-[26px] or:leading-tight or:font-semibold or:tracking-tight or:[overflow-wrap:anywhere]">
+    <header className="rv:space-y-3">
+      <div className="rv:flex rv:items-start rv:justify-between rv:gap-4">
+        <h1 className="rv:min-w-0 rv:flex-1 rv:text-[26px] rv:leading-tight rv:font-semibold rv:tracking-tight rv:[overflow-wrap:anywhere]">
           {title}
         </h1>
-        {tags && <div className="or:mt-1.5 or:flex or:shrink-0 or:items-center or:gap-2">{tags}</div>}
+        {tags && <div className="rv:mt-1.5 rv:flex rv:shrink-0 rv:items-center rv:gap-2">{tags}</div>}
       </div>
       {children}
     </header>
@@ -21,10 +21,10 @@ export function PageHeader({ title, tags, children }: { title: ReactNode; tags?:
 
 /** A heading inside a page; spacing above it does the separating, not a box. */
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={cx("or:text-sm or:font-semibold or:text-fg", className)}>{children}</h2>;
+  return <h2 className={cx("rv:text-sm rv:font-semibold rv:text-fg", className)}>{children}</h2>;
 }
 
 /** Larger, calmer body text for the first paragraph of a page. */
 export function Lead({ children }: { children: ReactNode }) {
-  return <div className="or:text-[15px] or:leading-relaxed or:text-muted">{children}</div>;
+  return <div className="rv:text-[15px] rv:leading-relaxed rv:text-muted">{children}</div>;
 }

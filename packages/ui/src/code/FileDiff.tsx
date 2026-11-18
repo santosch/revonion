@@ -86,7 +86,7 @@ export function FileDiff({
           content: hidden === null ? "More unchanged lines" : plural(hidden, "more unchanged line"),
           ...(revealable &&
             hidden !== null && {
-              icon: <Icon className="or:size-3.5" aria-hidden />,
+              icon: <Icon className="rv:size-3.5" aria-hidden />,
               // A transition keeps the highlighted code in place while the new lines are highlighted.
               onClick: () =>
                 startTransition(() =>
@@ -128,9 +128,9 @@ export function FileDiff({
       meta={STATUS[file.status]}
       action={
         <>
-          <span className="or:font-mono or:tabular-nums">
-            <span className="or:text-add">+{(stats ?? file).additions}</span>{" "}
-            <span className="or:text-del">−{(stats ?? file).deletions}</span>
+          <span className="rv:font-mono rv:tabular-nums">
+            <span className="rv:text-add">+{(stats ?? file).additions}</span>{" "}
+            <span className="rv:text-del">−{(stats ?? file).deletions}</span>
           </span>
           {revealable && (
             <button
@@ -138,18 +138,18 @@ export function FileDiff({
               onClick={() => setWhole(true)}
               aria-label="Show the whole file"
               title="Show the whole file"
-              className="or:-m-1.5 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-surface or:hover:text-accent"
+              className="rv:-m-1.5 rv:rounded-md rv:p-1.5 rv:text-muted rv:transition-colors rv:hover:bg-surface rv:hover:text-accent"
             >
-              <Maximize2 className="or:size-4" aria-hidden />
+              <Maximize2 className="rv:size-4" aria-hidden />
             </button>
           )}
         </>
       }
     >
       {codeWarnings && elsewhere.length > 0 && (
-        <ul className="or:space-y-3 or:border-b or:border-line or:px-(--or-code-inset) or:py-3">
+        <ul className="rv:space-y-3 rv:border-b rv:border-line rv:px-(--rv-code-inset) rv:py-3">
           {elsewhere.map((warning) => (
-            <li key={warning.id} className="or:space-y-2">
+            <li key={warning.id} className="rv:space-y-2">
               <WarningView
                 warning={warning}
                 state={codeWarnings.state(warning)}
@@ -160,7 +160,7 @@ export function FileDiff({
                 <button
                   type="button"
                   onClick={() => setWhole(true)}
-                  className="or:text-xs or:text-accent or:underline-offset-2 or:hover:underline"
+                  className="rv:text-xs rv:text-accent rv:underline-offset-2 rv:hover:underline"
                 >
                   Its lines are outside the shown code: open the whole file to comment
                 </button>
@@ -170,7 +170,7 @@ export function FileDiff({
         </ul>
       )}
       {items.length === 0 ? (
-        <p className="or:px-(--or-code-inset) or:py-2.5 or:text-xs or:text-muted">
+        <p className="rv:px-(--rv-code-inset) rv:py-2.5 rv:text-xs rv:text-muted">
           {file.binary
             ? "Binary file, not shown."
             : file.status === "renamed" && file.additions + file.deletions === 0
@@ -185,7 +185,7 @@ export function FileDiff({
           open={whole}
           onClose={() => setWhole(false)}
           size="full"
-          title={<span className="or:font-mono or:text-[13px]">{title}</span>}
+          title={<span className="rv:font-mono rv:text-[13px]">{title}</span>}
         >
           <DiffView items={asItems(wholeFileLines(file))} lang={lang} mode={mode} file={file} commentPath={file.path} />
         </Dialog>

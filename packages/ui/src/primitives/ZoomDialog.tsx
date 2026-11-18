@@ -21,7 +21,7 @@ const PAN_STEP = 80;
 
 const sizeOf = (element: HTMLElement) => ({ width: element.offsetWidth, height: element.offsetHeight });
 
-const ICON_BUTTON = "or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-sunken or:hover:text-fg";
+const ICON_BUTTON = "rv:rounded-md rv:p-1.5 rv:text-muted rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg";
 
 /**
  * Content at its own size in a window-filling dialog, to pan and zoom: drag or scroll to move,
@@ -183,13 +183,13 @@ export function ZoomDialog({
         title="Zoom out (−)"
         className={ICON_BUTTON}
       >
-        <Minus className="or:size-4" aria-hidden />
+        <Minus className="rv:size-4" aria-hidden />
       </button>
       <button
         type="button"
         onClick={() => change((v) => zoomAt(v, 1 / v.scale, centre()))}
         title="Actual size"
-        className="or:w-12 or:rounded-md or:py-1 or:text-center or:text-[13px] or:text-muted or:tabular-nums or:transition-colors or:hover:bg-sunken or:hover:text-fg"
+        className="rv:w-12 rv:rounded-md rv:py-1 rv:text-center rv:text-[13px] rv:text-muted rv:tabular-nums rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
       >
         {view ? `${Math.round(view.scale * 100)}%` : ""}
       </button>
@@ -200,14 +200,14 @@ export function ZoomDialog({
         title="Zoom in (+)"
         className={ICON_BUTTON}
       >
-        <Plus className="or:size-4" aria-hidden />
+        <Plus className="rv:size-4" aria-hidden />
       </button>
       <Button variant="quiet" size="sm" onClick={fit} title="Fit to the window (0)">
         Fit
       </Button>
-      {actions && <span className="or:mx-2 or:h-5 or:w-px or:bg-line" aria-hidden />}
+      {actions && <span className="rv:mx-2 rv:h-5 rv:w-px rv:bg-line" aria-hidden />}
       {actions}
-      <span className="or:mx-2 or:h-5 or:w-px or:bg-line" aria-hidden />
+      <span className="rv:mx-2 rv:h-5 rv:w-px rv:bg-line" aria-hidden />
     </>
   );
 
@@ -227,7 +227,7 @@ export function ZoomDialog({
           event.preventDefault();
           dragged.current = false;
         }}
-        className="or:absolute or:inset-0 or:cursor-grab or:touch-none or:outline-none or:select-none or:active:cursor-grabbing"
+        className="rv:absolute rv:inset-0 rv:cursor-grab rv:touch-none rv:outline-none rv:select-none rv:active:cursor-grabbing"
       >
         <div
           ref={content}
@@ -236,7 +236,7 @@ export function ZoomDialog({
             transform: view ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})` : undefined,
             visibility: view ? undefined : "hidden",
           }}
-          className="or:absolute or:top-0 or:left-0 or:w-max or:origin-top-left"
+          className="rv:absolute rv:top-0 rv:left-0 rv:w-max rv:origin-top-left"
         >
           {children}
         </div>

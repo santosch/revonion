@@ -34,8 +34,8 @@ import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
 export type CodeViewMode = DiffMode | "plain";
 
 const BACKGROUND: Record<CodeLine["kind"], string> = {
-  add: "or:bg-add-soft",
-  del: "or:bg-del-soft",
+  add: "rv:bg-add-soft",
+  del: "rv:bg-del-soft",
   ctx: "",
 };
 
@@ -43,10 +43,10 @@ const SIGN: Record<CodeLine["kind"], string> = { add: "+", del: "−", ctx: "" }
 
 /** The background of a line: lines picked for a comment, the anchor highlight, or its change. */
 const lineBackground = (line: CodeLine, picked = false) =>
-  picked ? "or:bg-accent-soft" : line.marked ? "or:bg-mark" : BACKGROUND[line.kind];
+  picked ? "rv:bg-accent-soft" : line.marked ? "rv:bg-mark" : BACKGROUND[line.kind];
 
 /** The first cell of a line carries the marker bar for anchored lines. */
-const markerBar = (line: CodeLine) => line.marked && "or:shadow-[inset_3px_0_0_var(--orv-accent)]";
+const markerBar = (line: CodeLine) => line.marked && "rv:shadow-[inset_3px_0_0_var(--rv-accent)]";
 
 // Gutters are sized in `ch` like the code.
 const NUMBER = 6;
@@ -55,7 +55,7 @@ const SIGN_WIDTH = 2;
 const CODE_PADDING = 3;
 
 // The first column also holds the code's left padding, so row colours run to the edge.
-const FIRST_NUMBER = `calc(${NUMBER}ch + var(--or-code-inset))`;
+const FIRST_NUMBER = `calc(${NUMBER}ch + var(--rv-code-inset))`;
 const CODE = "minmax(12ch, 1fr)";
 
 /** The columns of a view, and which hold code (in split view: the old side's, then the new side's). */
@@ -68,7 +68,7 @@ const LAYOUT: Record<CodeViewMode, { columns: string; code: number[] }> = {
 /** Code follows the shared sideways scroll. */
 const SHIFTED: CSSProperties = { transform: `translateX(calc(var(${SCROLL_X}, 0px) * -1))` };
 
-const numberCell = "or:pr-[1ch] or:text-right or:text-subtle or:select-none";
+const numberCell = "rv:pr-[1ch] rv:text-right rv:text-subtle rv:select-none";
 
 function NumberCell({
   line,
@@ -90,10 +90,10 @@ function NumberCell({
     <span
       className={cx(
         numberCell,
-        "or:relative",
+        "rv:relative",
         lineBackground(line, picked),
         first && markerBar(line),
-        divider && "or:border-l or:border-line"
+        divider && "rv:border-l rv:border-line"
       )}
     >
       {value}
@@ -106,10 +106,10 @@ function SignCell({ line, picked = false }: { line: CodeLine; picked?: boolean }
   return (
     <span
       className={cx(
-        "or:select-none",
+        "rv:select-none",
         lineBackground(line, picked),
-        line.kind === "add" && "or:text-add",
-        line.kind === "del" && "or:text-del"
+        line.kind === "add" && "rv:text-add",
+        line.kind === "del" && "rv:text-del"
       )}
     >
       {SIGN[line.kind]}
@@ -119,11 +119,11 @@ function SignCell({ line, picked = false }: { line: CodeLine; picked?: boolean }
 
 function CodeCell({ line, tokens, picked = false }: { line: CodeLine; tokens: Token[] | undefined; picked?: boolean }) {
   return (
-    <span className={cx("or:overflow-hidden", lineBackground(line, picked))}>
-      <code className="or:block or:w-max or:pr-[3ch] or:whitespace-pre or:[tab-size:4]" style={SHIFTED}>
+    <span className={cx("rv:overflow-hidden", lineBackground(line, picked))}>
+      <code className="rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]" style={SHIFTED}>
         {tokens
           ? tokens.map((token) => (
-              <span key={token.offset} className="or-tok" style={token.style as CSSProperties}>
+              <span key={token.offset} className="rv-tok" style={token.style as CSSProperties}>
                 {token.content}
               </span>
             ))
@@ -136,9 +136,9 @@ function CodeCell({ line, tokens, picked = false }: { line: CodeLine; tokens: To
 function EmptyHalf({ divider }: { divider: boolean }) {
   return (
     <>
-      <span className={cx("or:bg-sunken/60", divider && "or:border-l or:border-line")} />
-      <span className="or:bg-sunken/60" />
-      <span className="or:bg-sunken/60" />
+      <span className={cx("rv:bg-sunken/60", divider && "rv:border-l rv:border-line")} />
+      <span className="rv:bg-sunken/60" />
+      <span className="rv:bg-sunken/60" />
     </>
   );
 }
@@ -146,13 +146,13 @@ function EmptyHalf({ divider }: { divider: boolean }) {
 /** A full-width row: its icon in the line-number column, its text from the next column on. */
 function FullRow({ row }: { row: Extract<DiffItem, { kind: "row" }> }) {
   const className = cx(
-    "or:col-span-full or:grid or:h-6 or:grid-cols-subgrid or:items-center or:bg-sunken/70 or:text-left or:font-sans or:text-xs or:text-subtle",
-    row.onClick && "or:cursor-pointer or:transition-colors or:hover:bg-accent-soft/60 or:hover:text-accent"
+    "rv:col-span-full rv:grid rv:h-6 rv:grid-cols-subgrid rv:items-center rv:bg-sunken/70 rv:text-left rv:font-sans rv:text-xs rv:text-subtle",
+    row.onClick && "rv:cursor-pointer rv:transition-colors rv:hover:bg-accent-soft/60 rv:hover:text-accent"
   );
   const content = (
     <>
-      <span className={cx(numberCell, "or:flex or:justify-end")}>{row.icon}</span>
-      <span className="or:col-[2/-1] or:truncate">{row.content}</span>
+      <span className={cx(numberCell, "rv:flex rv:justify-end")}>{row.icon}</span>
+      <span className="rv:col-[2/-1] rv:truncate">{row.content}</span>
     </>
   );
   return row.onClick ? (
@@ -208,9 +208,9 @@ function AddComment({
         if (event.detail === 0) commenting.start(side, no, { drag: false, extend: event.shiftKey });
       }}
       onKeyDown={onKeyDown}
-      className="or:absolute or:top-0 or:right-0 or:z-[5] or:flex or:size-5 or:translate-x-1/2 or:cursor-pointer or:items-center or:justify-center or:rounded or:bg-accent or:text-on-accent or:opacity-0 or:transition-opacity or:group-hover/line:opacity-100 or:focus-visible:opacity-100"
+      className="rv:absolute rv:top-0 rv:right-0 rv:z-[5] rv:flex rv:size-5 rv:translate-x-1/2 rv:cursor-pointer rv:items-center rv:justify-center rv:rounded rv:bg-accent rv:text-on-accent rv:opacity-0 rv:transition-opacity rv:group-hover/line:opacity-100 rv:focus-visible:opacity-100"
     >
-      <Plus className="or:size-3.5" aria-hidden />
+      <Plus className="rv:size-3.5" aria-hidden />
     </button>
   );
 }
@@ -218,11 +218,11 @@ function AddComment({
 /** A row under a line for its comments: the content sits in the code column of the line's side. */
 function CommentRow({ column, warning = false, children }: { column: number; warning?: boolean; children: ReactNode }) {
   return (
-    <div className="or:col-span-full or:grid or:grid-cols-subgrid or:border-y or:border-line or:bg-canvas or:font-sans">
+    <div className="rv:col-span-full rv:grid rv:grid-cols-subgrid rv:border-y rv:border-line rv:bg-canvas rv:font-sans">
       <div
         className={cx(
-          "or:min-w-0 or:space-y-3 or:py-3 or:pr-[3ch]",
-          warning && "or:border-l-2 or:border-routine or:pl-3"
+          "rv:min-w-0 rv:space-y-3 rv:py-3 rv:pr-[3ch]",
+          warning && "rv:border-l-2 rv:border-routine rv:pl-3"
         )}
         style={{ gridColumn: column }}
       >
@@ -383,7 +383,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
       ) : null;
     return (
       <div
-        className="or:group/line or:contents"
+        className="rv:group/line rv:contents"
         {...(commenting && place && { [LINE_VIEW]: commenting.view, [LINE_SIDE]: place.side, [LINE_NUMBER]: place.no })}
       >
         {mode === "split" ? (
@@ -443,7 +443,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
 
   // The scrollbars stay outside the blocks of rows, so they stick to the bottom of the whole view.
   return (
-    <div data-comment-grid className="or:grid or:w-full" style={{ gridTemplateColumns: layout.columns }}>
+    <div data-comment-grid className="rv:grid rv:w-full" style={{ gridTemplateColumns: layout.columns }}>
       <RowBlocks rows={rows} columns={layout.columns} />
       {layout.code.map((column) => (
         <div
@@ -451,9 +451,9 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
           ref={scroll.scroller}
           onScroll={(event) => scroll.scrollTo(event.currentTarget.scrollLeft)}
           style={{ gridColumn: column }}
-          className="or:sticky or:bottom-0 or:z-10 or:overflow-x-auto or:bg-surface"
+          className="rv:sticky rv:bottom-0 rv:z-10 rv:overflow-x-auto rv:bg-surface"
         >
-          <div aria-hidden className="or:h-px" style={{ width: `${width + CODE_PADDING}ch` }} />
+          <div aria-hidden className="rv:h-px" style={{ width: `${width + CODE_PADDING}ch` }} />
         </div>
       ))}
     </div>
@@ -499,7 +499,7 @@ export function DiffView({
   }, [file, lines, lang]);
   const tokens = useTokens(highlight, useOnScreen(scroll.view));
   return (
-    <div ref={scroll.view} className="or:font-mono or:text-[12.5px] or:leading-5">
+    <div ref={scroll.view} className="rv:font-mono rv:text-[12.5px] rv:leading-5">
       <Rows
         items={items}
         tokens={tokens}

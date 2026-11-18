@@ -31,7 +31,7 @@ A review is one line of pages, walked group by group: the big picture (the PR's 
 
 ## Tokens
 
-All colours are CSS variables on `.or-root` (`--orv-*`), each defined once with `light-dark()`, so light and dark can't drift apart. `data-theme="system"` follows the OS. Hosts can override any token.
+All colours are CSS variables on `.rv-root` (`--rv-*`), each defined once with `light-dark()`, so light and dark can't drift apart. `data-theme="system"` follows the OS. Hosts can override any token.
 
 | Token | Use |
 |---|---|

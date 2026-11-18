@@ -14,14 +14,14 @@ export function HarmlessPage() {
   return (
     <Page>
       <PageHeader title="Proven harmless">
-        <p className="or:text-[13px] or:text-muted">
+        <p className="rv:text-[13px] rv:text-muted">
           {plural(files, "file")} the tooling proved harmless. Nothing here needs you.
         </p>
       </PageHeader>
       {groups.map((group) => (
-        <section key={group.id} className="or:space-y-3">
+        <section key={group.id} className="rv:space-y-3">
           <SectionTitle>
-            {group.title} <span className="or:font-normal or:text-muted">· {group.triage.reason}</span>
+            {group.title} <span className="rv:font-normal rv:text-muted">· {group.triage.reason}</span>
           </SectionTitle>
           <FileList groups={[group]} />
         </section>

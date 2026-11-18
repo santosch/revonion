@@ -6,7 +6,7 @@ export function Locked(props: ThemeProps) {
     <Screen {...props}>
       <div className="mx-auto max-w-lg space-y-3 px-6 pt-24 text-center">
         <h1 className="text-xl font-semibold">Open Revonion from its link</h1>
-        <p className="text-[15px] leading-relaxed text-(--orv-muted)">
+        <p className="text-[15px] leading-relaxed text-(--rv-muted)">
           Start it with <code className="font-mono">revonion</code>, or open the link that{" "}
           <code className="font-mono">revonion serve</code> printed. The link lets this browser use the reviews on this
           machine.

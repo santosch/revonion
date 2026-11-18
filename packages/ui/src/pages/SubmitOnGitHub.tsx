@@ -54,9 +54,9 @@ export function SubmitOnGitHub() {
 
   return (
     <>
-      <section className="or:space-y-4">
+      <section className="rv:space-y-4">
         <SectionTitle>Submit on GitHub</SectionTitle>
-        <p className="or:text-[13px] or:text-muted" role="status">
+        <p className="rv:text-[13px] rv:text-muted" role="status">
           {!review
             ? github.error
               ? `GitHub can't be reached: ${github.error}`
@@ -68,23 +68,23 @@ export function SubmitOnGitHub() {
                 : "Nothing waits in your pending review on GitHub."}
         </p>
 
-        <label className="or:block or:space-y-1.5">
-          <span className="or:text-xs or:text-muted">The review's text</span>
+        <label className="rv:block rv:space-y-1.5">
+          <span className="rv:text-xs rv:text-muted">The review's text</span>
           <textarea
             rows={3}
             value={answers.summary ?? ""}
             onChange={(e) => setSummary(e.target.value)}
             placeholder="Your words on the PR as a whole. Optional."
-            className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
+            className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:text-sm rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
           />
           {more && (
-            <span className="or:block or:text-xs or:text-muted">
+            <span className="rv:block rv:text-xs rv:text-muted">
               The text also says where you stopped, and the comments GitHub has no place for in the PR's files.
             </span>
           )}
         </label>
 
-        <div role="radiogroup" aria-label="Verdict" className="or:space-y-1.5">
+        <div role="radiogroup" aria-label="Verdict" className="rv:space-y-1.5">
           {EVENTS.map((option) => {
             const disabled = own && option.value !== "COMMENT";
             const selected = event === option.value;
@@ -97,45 +97,45 @@ export function SubmitOnGitHub() {
                 disabled={disabled}
                 onClick={() => setPicked(option.value)}
                 className={cx(
-                  "or:flex or:w-full or:items-start or:gap-3 or:rounded-lg or:border or:px-3.5 or:py-2.5 or:text-left or:transition-colors or:disabled:opacity-45",
+                  "rv:flex rv:w-full rv:items-start rv:gap-3 rv:rounded-lg rv:border rv:px-3.5 rv:py-2.5 rv:text-left rv:transition-colors rv:disabled:opacity-45",
                   selected
-                    ? "or:border-accent or:bg-accent-soft"
-                    : "or:border-line or:enabled:hover:border-line-strong or:enabled:hover:bg-sunken/60"
+                    ? "rv:border-accent rv:bg-accent-soft"
+                    : "rv:border-line rv:enabled:hover:border-line-strong rv:enabled:hover:bg-sunken/60"
                 )}
               >
-                <span className="or:min-w-0 or:flex-1">
-                  <span className="or:block">{option.label}</span>
-                  <span className="or:block or:text-[13px] or:text-muted">
+                <span className="rv:min-w-0 rv:flex-1">
+                  <span className="rv:block">{option.label}</span>
+                  <span className="rv:block rv:text-[13px] rv:text-muted">
                     {disabled ? "Not on your own PR." : option.hint}
                   </span>
                 </span>
-                {selected && <Check className="or:mt-0.5 or:size-4 or:shrink-0 or:text-accent" aria-hidden />}
+                {selected && <Check className="rv:mt-0.5 rv:size-4 rv:shrink-0 rv:text-accent" aria-hidden />}
               </button>
             );
           })}
         </div>
 
-        <div className="or:flex or:flex-wrap or:items-center or:gap-3">
+        <div className="rv:flex rv:flex-wrap rv:items-center rv:gap-3">
           <Button
             variant="primary"
             disabled={!ready || !something}
             onClick={submit}
-            icon={<Send className="or:size-4" aria-hidden />}
+            icon={<Send className="rv:size-4" aria-hidden />}
           >
             {state.submitting ? "Submitting…" : "Submit review"}
           </Button>
-          {state.error && <span className="or:text-[13px] or:text-needs-text">{state.error}</span>}
+          {state.error && <span className="rv:text-[13px] rv:text-needs-text">{state.error}</span>}
           {last && !state.error && (
-            <span className="or:text-[13px] or:text-muted">
+            <span className="rv:text-[13px] rv:text-muted">
               Submitted <span title={when(last.at)}>{ago(last.at)}</span>, {VERDICT[last.event]}.{" "}
               <a
                 href={last.url}
                 target="_blank"
                 rel="noreferrer"
-                className="or:inline-flex or:items-center or:gap-1 or:text-accent or:hover:underline"
+                className="rv:inline-flex rv:items-center rv:gap-1 rv:text-accent rv:hover:underline"
               >
                 On GitHub
-                <ExternalLink className="or:size-3" aria-hidden />
+                <ExternalLink className="rv:size-3" aria-hidden />
               </a>
             </span>
           )}
@@ -143,29 +143,29 @@ export function SubmitOnGitHub() {
       </section>
 
       {elsewhere.length > 0 && (
-        <section className="or:space-y-3">
+        <section className="rv:space-y-3">
           <SectionTitle>Other conversations on GitHub</SectionTitle>
-          <p className="or:text-[13px] or:text-muted">
+          <p className="rv:text-[13px] rv:text-muted">
             Open conversations that aren't on lines of the reviewed code: on a file as a whole, or on code that changed
             since.
           </p>
-          <ul className="or:divide-y or:divide-line or:border-y or:border-line">
+          <ul className="rv:divide-y rv:divide-line rv:border-y rv:border-line">
             {elsewhere.map((thread) => {
               const first = thread.comments[0]!;
               return (
-                <li key={thread.id} className="or:flex or:min-w-0 or:items-center or:gap-2 or:py-2.5 or:text-[13px]">
+                <li key={thread.id} className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:py-2.5 rv:text-[13px]">
                   <Avatar who={first.author} size={18} />
-                  <span className="or:shrink-0 or:font-mono or:text-xs or:text-muted">{thread.path}</span>
+                  <span className="rv:shrink-0 rv:font-mono rv:text-xs rv:text-muted">{thread.path}</span>
                   {thread.outdated && <GitHubTag>Outdated</GitHubTag>}
-                  <span className="or:min-w-0 or:flex-1 or:truncate">{first.body.replace(/\s+/g, " ")}</span>
+                  <span className="rv:min-w-0 rv:flex-1 rv:truncate">{first.body.replace(/\s+/g, " ")}</span>
                   <a
                     href={first.url}
                     target="_blank"
                     rel="noreferrer"
                     aria-label="Open on GitHub"
-                    className="or:shrink-0 or:text-muted or:transition-colors or:hover:text-accent"
+                    className="rv:shrink-0 rv:text-muted rv:transition-colors rv:hover:text-accent"
                   >
-                    <ExternalLink className="or:size-3.5" aria-hidden />
+                    <ExternalLink className="rv:size-3.5" aria-hidden />
                   </a>
                 </li>
               );

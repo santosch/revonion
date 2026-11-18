@@ -41,7 +41,7 @@ export function FlowDiagram({
             ? { width: result.width, height: result.height }
             : { maxWidth: result.width, minWidth: result.width * MIN_SCALE }
         }
-        className={natural ? "or:max-w-none" : "or:h-auto or:w-full"}
+        className={natural ? "rv:max-w-none" : "rv:h-auto rv:w-full"}
         role="group"
         aria-label={diagram.title}
       >
@@ -53,16 +53,16 @@ export function FlowDiagram({
               fill="none"
               strokeDasharray={edge.change === "removed" ? "4 3" : undefined}
               markerEnd={`url(#${id}-${edge.change})`}
-              className={cx(LINK_STROKE[edge.change], "or:stroke-[1.5]")}
+              className={cx(LINK_STROKE[edge.change], "rv:stroke-[1.5]")}
             />
             {edge.label && x !== undefined && y !== undefined && (
               <text
                 x={x}
                 y={y + 4}
                 textAnchor="middle"
-                className="or:fill-muted or:text-[11px]"
+                className="rv:fill-muted rv:text-[11px]"
                 paintOrder="stroke"
-                stroke="var(--orv-canvas)"
+                stroke="var(--rv-canvas)"
                 strokeWidth={4}
               >
                 {edge.label}

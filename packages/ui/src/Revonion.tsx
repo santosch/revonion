@@ -59,7 +59,7 @@ export function Revonion({
       // focus (a heading, empty space) must leave it inside: the browser gives it to the nearest
       // ancestor that can, which is then the review itself, not the host around it.
       {...(shortcuts === "within" ? { tabIndex: -1 } : {})}
-      className={cx("or-root or:h-full or:w-full", shortcuts === "within" && "or:outline-none", className)}
+      className={cx("rv-root rv:h-full rv:w-full", shortcuts === "within" && "rv:outline-none", className)}
     >
       <MotionConfig reducedMotion="user">
         <ReviewProvider

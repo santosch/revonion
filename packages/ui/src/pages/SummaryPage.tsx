@@ -17,12 +17,12 @@ import { RowButton, RowList } from "../primitives/RowList";
 
 function Stat({ label, value, total }: { label: string; value: number; total: number }) {
   return (
-    <div className="or:space-y-0.5">
-      <p className="or:text-[22px] or:font-semibold or:tabular-nums">
+    <div className="rv:space-y-0.5">
+      <p className="rv:text-[22px] rv:font-semibold rv:tabular-nums">
         {value}
-        <span className="or:text-[15px] or:font-normal or:text-subtle"> / {total}</span>
+        <span className="rv:text-[15px] rv:font-normal rv:text-subtle"> / {total}</span>
       </p>
-      <p className="or:text-[13px] or:text-muted">{label}</p>
+      <p className="rv:text-[13px] rv:text-muted">{label}</p>
     </div>
   );
 }
@@ -46,20 +46,20 @@ export function SummaryPage() {
         </Lead>
       </PageHeader>
 
-      <div className="or:flex or:flex-wrap or:gap-x-12 or:gap-y-4 or:border-y or:border-line or:py-5">
+      <div className="rv:flex rv:flex-wrap rv:gap-x-12 rv:gap-y-4 rv:border-y rv:border-line rv:py-5">
         <Stat label="decisions made" value={counts.questions.answered} total={counts.questions.total} />
         <Stat label="groups seen" value={counts.groups.visited} total={counts.groups.total} />
       </div>
 
       {draft.stopped && (
-        <p className="or:flex or:gap-2.5">
-          <OctagonX className="or:mt-0.5 or:size-4 or:shrink-0 or:text-needs-text" aria-hidden />
+        <p className="rv:flex rv:gap-2.5">
+          <OctagonX className="rv:mt-0.5 rv:size-4 rv:shrink-0 rv:text-needs-text" aria-hidden />
           <span>
-            <span className="or:font-medium">Stopped at {draft.stopped.where}.</span> {draft.stopped.note}{" "}
+            <span className="rv:font-medium">Stopped at {draft.stopped.where}.</span> {draft.stopped.note}{" "}
             <button
               type="button"
               onClick={resume}
-              className="or:text-accent or:underline-offset-2 or:transition-colors or:hover:underline"
+              className="rv:text-accent rv:underline-offset-2 rv:transition-colors rv:hover:underline"
             >
               Resume the review
             </button>
@@ -67,25 +67,25 @@ export function SummaryPage() {
         </p>
       )}
 
-      <section className="or:space-y-3">
+      <section className="rv:space-y-3">
         <SectionTitle>For the author</SectionTitle>
         {draft.comments.length === 0 ? (
-          <p className="or:text-muted">Nothing to change so far.</p>
+          <p className="rv:text-muted">Nothing to change so far.</p>
         ) : (
-          <ol className="or:divide-y or:divide-line or:border-y or:border-line">
+          <ol className="rv:divide-y rv:divide-line rv:border-y rv:border-line">
             {draft.comments.map((comment) => (
-              <li key={comment.id} className="or:space-y-1.5 or:py-4">
-                <div className="or:flex or:flex-wrap or:items-baseline or:gap-x-3">
+              <li key={comment.id} className="rv:space-y-1.5 rv:py-4">
+                <div className="rv:flex rv:flex-wrap rv:items-baseline rv:gap-x-3">
                   {comment.questionId && comment.title ? (
                     <button
                       type="button"
                       onClick={() => goToQuestion(comment.questionId!)}
-                      className="or:font-medium or:transition-colors or:hover:text-accent"
+                      className="rv:font-medium rv:transition-colors rv:hover:text-accent"
                     >
                       {comment.title}
                     </button>
                   ) : (
-                    <span className="or:font-medium">Comment on the code</span>
+                    <span className="rv:font-medium">Comment on the code</span>
                   )}
                   {github.available && <CommentOnGitHub comment={comment} />}
                   {comment.quote && (
@@ -93,16 +93,16 @@ export function SummaryPage() {
                       href={comment.quote.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="or:inline-flex or:items-center or:gap-1 or:font-mono or:text-xs or:text-accent or:transition-colors or:hover:underline"
+                      className="rv:inline-flex rv:items-center rv:gap-1 rv:font-mono rv:text-xs rv:text-accent rv:transition-colors rv:hover:underline"
                     >
                       {comment.quote.path}:{comment.quote.startLine}
                       {comment.quote.endLine !== comment.quote.startLine && `–${comment.quote.endLine}`}
-                      <ExternalLink className="or:size-3" aria-hidden />
+                      <ExternalLink className="rv:size-3" aria-hidden />
                     </a>
                   )}
                 </div>
                 {comment.questionId ? (
-                  <Markdown className="or:text-[14px] or:text-muted">{comment.body}</Markdown>
+                  <Markdown className="rv:text-[14px] rv:text-muted">{comment.body}</Markdown>
                 ) : (
                   <CommentBody
                     body={comment.body}
@@ -116,7 +116,7 @@ export function SummaryPage() {
       </section>
 
       {(open.length > 0 || unseen.length > 0) && (
-        <section className="or:space-y-3">
+        <section className="rv:space-y-3">
           <SectionTitle>Still open</SectionTitle>
           <RowList>
             {open.map((q) => (
@@ -127,7 +127,7 @@ export function SummaryPage() {
             {unseen.map((g) => (
               <RowButton key={g.id} onClick={() => goToGroup(g.id)}>
                 <TriageDot triage={g.triage} /> {g.title}{" "}
-                <span className="or:text-[13px] or:text-muted">not seen yet</span>
+                <span className="rv:text-[13px] rv:text-muted">not seen yet</span>
               </RowButton>
             ))}
           </RowList>
@@ -166,9 +166,9 @@ function CopyAsComment({ markdown }: { markdown: string }) {
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <section className="or:space-y-4">
+    <section className="rv:space-y-4">
       <SectionTitle>Send it</SectionTitle>
-      <p className="or:text-[13px] or:text-muted">
+      <p className="rv:text-[13px] rv:text-muted">
         This review isn't connected to GitHub. Opened in the Revonion app, it goes there as you write it.
       </p>
       <Button
@@ -185,7 +185,7 @@ function CopyAsComment({ markdown }: { markdown: string }) {
           );
         }}
         icon={
-          copied === "copied" ? <Check className="or:size-4" aria-hidden /> : <Copy className="or:size-4" aria-hidden />
+          copied === "copied" ? <Check className="rv:size-4" aria-hidden /> : <Copy className="rv:size-4" aria-hidden />
         }
       >
         {copied === "copied"
@@ -198,13 +198,13 @@ function CopyAsComment({ markdown }: { markdown: string }) {
         type="button"
         onClick={() => setPreview((p) => !p)}
         aria-expanded={preview}
-        className="or:flex or:items-center or:gap-1.5 or:text-[13px] or:text-muted or:transition-colors or:hover:text-fg"
+        className="rv:flex rv:items-center rv:gap-1.5 rv:text-[13px] rv:text-muted rv:transition-colors rv:hover:text-fg"
       >
-        <ChevronRight className={cx("or:size-4 or:transition-transform", preview && "or:rotate-90")} aria-hidden />
+        <ChevronRight className={cx("rv:size-4 rv:transition-transform", preview && "rv:rotate-90")} aria-hidden />
         Preview the comment
       </button>
       {preview && (
-        <pre className="or:max-h-[60vh] or:overflow-auto or:rounded-lg or:bg-sunken or:p-4 or:font-mono or:text-[12px] or:whitespace-pre-wrap">
+        <pre className="rv:max-h-[60vh] rv:overflow-auto rv:rounded-lg rv:bg-sunken rv:p-4 rv:font-mono rv:text-[12px] rv:whitespace-pre-wrap">
           {markdown}
         </pre>
       )}
@@ -218,7 +218,7 @@ function GeneratedBy() {
   const { generator } = model.bundle;
   const cost = generator.runs.reduce((sum, run) => sum + run.costUsd, 0);
   return (
-    <p className="or:text-[12px] or:text-subtle">
+    <p className="rv:text-[12px] rv:text-subtle">
       {generator.model
         ? `Explained by ${generator.model}${generator.runtime === "claude-code" ? " via Claude Code" : ""}`
         : generator.runs.length > 0

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* The app shell reuses the review UI's theme variables (--orv-*), so both switch together. */
+/* The app shell reuses the review UI's theme variables (--rv-*), so both switch together. */
 html,
 body,
 #root {

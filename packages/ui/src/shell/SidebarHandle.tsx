@@ -70,7 +70,7 @@ export function SidebarHandle({
       }}
       onKeyDown={key}
       title="Drag to resize; double-click to reset"
-      className="or:relative or:z-30 or:-mx-[3px] or:hidden or:w-[7px] or:shrink-0 or:cursor-col-resize or:touch-none or:after:absolute or:after:inset-y-0 or:after:left-[3px] or:after:w-px or:after:transition-colors or:hover:after:bg-accent or:focus-visible:outline-none or:focus-visible:after:bg-accent or:lg:block"
+      className="rv:relative rv:z-30 rv:-mx-[3px] rv:hidden rv:w-[7px] rv:shrink-0 rv:cursor-col-resize rv:touch-none rv:after:absolute rv:after:inset-y-0 rv:after:left-[3px] rv:after:w-px rv:after:transition-colors rv:hover:after:bg-accent rv:focus-visible:outline-none rv:focus-visible:after:bg-accent rv:lg:block"
     />
   );
 }

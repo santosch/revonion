@@ -216,7 +216,7 @@ export default defineConfig({
   categories: { correctness: "off" },
   env: { builtin: true, node: true },
   jsPlugins: [{ name: "eslint-js", specifier: "oxlint-plugin-eslint" }],
-  ignorePatterns: ["**/node_modules/**", "**/dist/**", "**/.onion-review/**"],
+  ignorePatterns: ["**/node_modules/**", "**/dist/**"],
   rules: { ...general, ...typeaware },
   overrides: [
     {

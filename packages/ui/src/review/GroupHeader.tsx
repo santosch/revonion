@@ -33,21 +33,21 @@ export function GroupHeader({ group, showReason }: { group: Group; showReason: b
         </>
       }
     >
-      <p className="or:text-[13px] or:text-muted">
-        {plural(stats.files, "file")} · <span className="or:font-mono or:text-add">+{stats.additions}</span>{" "}
-        <span className="or:font-mono or:text-del">−{stats.deletions}</span>
+      <p className="rv:text-[13px] rv:text-muted">
+        {plural(stats.files, "file")} · <span className="rv:font-mono rv:text-add">+{stats.additions}</span>{" "}
+        <span className="rv:font-mono rv:text-del">−{stats.deletions}</span>
         {warnings.length > 0 && (
           <>
             {" · "}
-            <span className={open > 0 ? "or:text-routine-text" : undefined}>
+            <span className={open > 0 ? "rv:text-routine-text" : undefined}>
               {plural(warnings.length, "warning")} in the code{open < warnings.length && `, ${open} open`}
             </span>
           </>
         )}
       </p>
-      <Markdown className="or:text-[15px] or:leading-relaxed">{group.summary}</Markdown>
+      <Markdown className="rv:text-[15px] rv:leading-relaxed">{group.summary}</Markdown>
       {showReason && group.triage.reason && (
-        <p className="or:text-[13px] or:text-muted">
+        <p className="rv:text-[13px] rv:text-muted">
           {REASON_PREFIX[group.triage.level]}: {group.triage.reason}
         </p>
       )}

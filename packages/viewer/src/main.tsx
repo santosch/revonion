@@ -9,7 +9,7 @@ import "./app.css";
 
 function Message({ title, detail }: { title: string; detail: string }) {
   return (
-    <div data-theme="system" className="or-root" style={{ padding: 32, height: "100%" }}>
+    <div data-theme="system" className="rv-root" style={{ padding: 32, height: "100%" }}>
       <h1 style={{ fontSize: 20, fontWeight: 600, marginBottom: 8 }}>{title}</h1>
       <pre style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{detail}</pre>
     </div>

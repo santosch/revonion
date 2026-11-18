@@ -30,7 +30,7 @@ export function SequenceDiagram({
       viewBox={`0 0 ${width} ${height}`}
       // Never smaller than readable: a wide diagram scrolls sideways instead.
       style={natural ? { width, height } : { maxWidth: width, minWidth: width * MIN_SCALE }}
-      className={natural ? "or:max-w-none" : "or:h-auto or:w-full"}
+      className={natural ? "rv:max-w-none" : "rv:h-auto rv:w-full"}
       role="group"
       aria-label={diagram.title}
     >
@@ -45,7 +45,7 @@ export function SequenceDiagram({
             y1={SEQUENCE.headerTop + NODE_HEIGHT}
             y2={height - 8}
             strokeDasharray="3 4"
-            className="or:stroke-line-strong"
+            className="rv:stroke-line-strong"
           />
         );
       })}
@@ -62,7 +62,7 @@ export function SequenceDiagram({
                 d={`M${x1},${y - 8} h30 v16 h-28`}
                 fill="none"
                 markerEnd={marker}
-                className={cx(LINK_STROKE[message.change], "or:stroke-[1.5]")}
+                className={cx(LINK_STROKE[message.change], "rv:stroke-[1.5]")}
               />
             ) : (
               <line
@@ -72,7 +72,7 @@ export function SequenceDiagram({
                 y2={y}
                 strokeDasharray={message.style === "return" ? "5 4" : undefined}
                 markerEnd={marker}
-                className={cx(LINK_STROKE[message.change], "or:stroke-[1.5]")}
+                className={cx(LINK_STROKE[message.change], "rv:stroke-[1.5]")}
               />
             )}
             <text
@@ -80,9 +80,9 @@ export function SequenceDiagram({
               y={self ? y + 4 : y - 7}
               textAnchor={self ? "start" : "middle"}
               className={cx(
-                "or:text-[11px]",
-                message.change === "added" ? "or:fill-fg" : "or:fill-muted",
-                message.change === "removed" && "or:line-through"
+                "rv:text-[11px]",
+                message.change === "added" ? "rv:fill-fg" : "rv:fill-muted",
+                message.change === "removed" && "rv:line-through"
               )}
             >
               {message.label}

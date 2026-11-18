@@ -12,30 +12,30 @@ export function Breadcrumbs() {
   return (
     <nav
       aria-label="Breadcrumbs"
-      className={cx("or:flex or:h-10 or:shrink-0 or:items-center or:border-b or:border-line", PAGE_INSET)}
+      className={cx("rv:flex rv:h-10 rv:shrink-0 rv:items-center rv:border-b rv:border-line", PAGE_INSET)}
     >
       <motion.ol
         key={stepKey(step)}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.15 }}
-        className="or:flex or:min-w-0 or:items-center or:gap-1.5 or:text-[12.5px] or:text-muted"
+        className="rv:flex rv:min-w-0 rv:items-center rv:gap-1.5 rv:text-[12.5px] rv:text-muted"
       >
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
           return (
-            <li key={crumb.index ?? `section:${crumb.label}`} className="or:flex or:min-w-0 or:items-center or:gap-1.5">
-              {index > 0 && <ChevronRight className="or:size-3.5 or:shrink-0 or:text-subtle" aria-hidden />}
-              <span className="or:min-w-0 or:truncate">
+            <li key={crumb.index ?? `section:${crumb.label}`} className="rv:flex rv:min-w-0 rv:items-center rv:gap-1.5">
+              {index > 0 && <ChevronRight className="rv:size-3.5 rv:shrink-0 rv:text-subtle" aria-hidden />}
+              <span className="rv:min-w-0 rv:truncate">
                 {last ? (
-                  <span aria-current="page" className="or:text-fg">
+                  <span aria-current="page" className="rv:text-fg">
                     {crumb.label}
                   </span>
                 ) : crumb.index !== undefined ? (
                   <button
                     type="button"
                     onClick={() => go(crumb.index!)}
-                    className="or:transition-colors or:hover:text-accent"
+                    className="rv:transition-colors rv:hover:text-accent"
                   >
                     {crumb.label}
                   </button>

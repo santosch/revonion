@@ -5,10 +5,10 @@ import { Kbd } from "./Kbd";
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "or:bg-accent or:text-on-accent or:hover:opacity-90 or:transition-colors",
-  secondary: "or:border or:border-line-strong or:text-fg or:hover:bg-sunken or:transition-colors",
-  quiet: "or:text-muted or:hover:bg-sunken or:hover:text-fg or:transition-colors",
-  danger: "or:border or:border-needs/40 or:text-needs-text or:hover:bg-needs-soft or:transition-colors",
+  primary: "rv:bg-accent rv:text-on-accent rv:hover:opacity-90 rv:transition-colors",
+  secondary: "rv:border rv:border-line-strong rv:text-fg rv:hover:bg-sunken rv:transition-colors",
+  quiet: "rv:text-muted rv:hover:bg-sunken rv:hover:text-fg rv:transition-colors",
+  danger: "rv:border rv:border-needs/40 rv:text-needs-text rv:hover:bg-needs-soft rv:transition-colors",
 };
 
 export interface ButtonProps extends ComponentProps<"button"> {
@@ -33,8 +33,8 @@ export function Button({
     <button
       type={type}
       className={cx(
-        "or:inline-flex or:shrink-0 or:items-center or:gap-2 or:rounded-md or:font-medium or:whitespace-nowrap or:transition-colors or:disabled:opacity-40",
-        size === "sm" ? "or:h-7 or:px-2.5 or:text-[13px]" : "or:h-9 or:px-3.5 or:text-sm",
+        "rv:inline-flex rv:shrink-0 rv:items-center rv:gap-2 rv:rounded-md rv:font-medium rv:whitespace-nowrap rv:transition-colors rv:disabled:opacity-40",
+        size === "sm" ? "rv:h-7 rv:px-2.5 rv:text-[13px]" : "rv:h-9 rv:px-3.5 rv:text-sm",
         VARIANTS[variant],
         className
       )}

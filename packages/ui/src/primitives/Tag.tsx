@@ -4,13 +4,13 @@ import { cx } from "../util";
 export type Tone = "approve" | "harmless" | "routine" | "trivial" | "needs" | "accent" | "neutral";
 
 const TONES: Record<Tone, string> = {
-  approve: "or:bg-approve-soft or:text-approve-text",
-  harmless: "or:bg-harmless-soft or:text-muted",
-  routine: "or:bg-routine-soft or:text-routine-text",
-  trivial: "or:bg-trivial-soft or:text-trivial-text",
-  needs: "or:bg-needs-soft or:text-needs-text",
-  accent: "or:bg-accent-soft or:text-accent",
-  neutral: "or:bg-sunken or:text-muted",
+  approve: "rv:bg-approve-soft rv:text-approve-text",
+  harmless: "rv:bg-harmless-soft rv:text-muted",
+  routine: "rv:bg-routine-soft rv:text-routine-text",
+  trivial: "rv:bg-trivial-soft rv:text-trivial-text",
+  needs: "rv:bg-needs-soft rv:text-needs-text",
+  accent: "rv:bg-accent-soft rv:text-accent",
+  neutral: "rv:bg-sunken rv:text-muted",
 };
 
 /** A small coloured label. Colour carries meaning only: see the tones in docs/design.md. */
@@ -19,7 +19,7 @@ export function Tag({ tone, children, title }: { tone: Tone; children: ReactNode
     <span
       title={title}
       className={cx(
-        "or:inline-flex or:shrink-0 or:items-center or:gap-1 or:rounded-full or:px-2 or:py-px or:text-xs or:font-medium or:whitespace-nowrap",
+        "rv:inline-flex rv:shrink-0 rv:items-center rv:gap-1 rv:rounded-full rv:px-2 rv:py-px rv:text-xs rv:font-medium rv:whitespace-nowrap",
         TONES[tone]
       )}
     >
@@ -29,13 +29,13 @@ export function Tag({ tone, children, title }: { tone: Tone; children: ReactNode
 }
 
 const DOTS: Record<Tone, string> = {
-  approve: "or:bg-approve",
-  harmless: "or:bg-harmless",
-  routine: "or:bg-routine",
-  trivial: "or:bg-trivial",
-  needs: "or:bg-needs",
-  accent: "or:bg-accent",
-  neutral: "or:bg-subtle",
+  approve: "rv:bg-approve",
+  harmless: "rv:bg-harmless",
+  routine: "rv:bg-routine",
+  trivial: "rv:bg-trivial",
+  needs: "rv:bg-needs",
+  accent: "rv:bg-accent",
+  neutral: "rv:bg-subtle",
 };
 
 export function Dot({ tone, label }: { tone: Tone; label?: string | undefined }) {
@@ -44,7 +44,7 @@ export function Dot({ tone, label }: { tone: Tone; label?: string | undefined })
       role={label ? "img" : undefined}
       aria-label={label}
       title={label}
-      className={cx("or:inline-block or:size-2 or:shrink-0 or:rounded-full", DOTS[tone])}
+      className={cx("rv:inline-block rv:size-2 rv:shrink-0 rv:rounded-full", DOTS[tone])}
     />
   );
 }

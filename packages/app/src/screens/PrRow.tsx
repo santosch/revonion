@@ -23,9 +23,9 @@ const STATE_SPOKEN: Record<Generation["state"], string> = {
 const GENERATE = { "generate": "Generate", "new-round": "New round", "retry": "Try again" } as const;
 
 const CHECKS = {
-  success: { icon: CircleCheck, label: "Checks pass", tone: "text-(--orv-approve-text)" },
-  failure: { icon: CircleX, label: "Checks fail", tone: "text-(--orv-needs-text)" },
-  pending: { icon: CircleDashed, label: "Checks running", tone: "text-(--orv-routine-text)" },
+  success: { icon: CircleCheck, label: "Checks pass", tone: "text-(--rv-approve-text)" },
+  failure: { icon: CircleX, label: "Checks fail", tone: "text-(--rv-needs-text)" },
+  pending: { icon: CircleDashed, label: "Checks running", tone: "text-(--rv-routine-text)" },
 } as const;
 
 /** The PR's state on GitHub at a glance: CI, and whether it merges. */
@@ -35,7 +35,7 @@ function Signals({ listing }: { listing: PrListing }) {
     <span className="flex shrink-0 items-center gap-2">
       {listing.mergeable === "conflicting" && (
         <span
-          className="inline-flex items-center gap-1 text-[12px] text-(--orv-needs-text)"
+          className="inline-flex items-center gap-1 text-[12px] text-(--rv-needs-text)"
           title="It has merge conflicts"
         >
           <GitMerge className="size-3.5" aria-hidden />
@@ -66,23 +66,23 @@ function GenerationStatus({
     <p className="flex min-w-0 flex-1 items-center gap-1.5">
       {generation.state === "running" ? (
         <>
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-(--orv-accent)" aria-hidden />
-          <span className="truncate text-(--orv-muted)">
+          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-(--rv-accent)" aria-hidden />
+          <span className="truncate text-(--rv-muted)">
             Generating {WHERE[generation.runner]}
             {last ? `: ${last}` : "…"}
           </span>
         </>
       ) : generation.state === "cancelled" ? (
-        <span className="truncate text-(--orv-muted)">Generating was cancelled.</span>
+        <span className="truncate text-(--rv-muted)">Generating was cancelled.</span>
       ) : (
-        <span className="truncate text-(--orv-needs-text)">Generating failed. See the log.</span>
+        <span className="truncate text-(--rv-needs-text)">Generating failed. See the log.</span>
       )}
       {generation.log.length > 0 && (
         <button
           type="button"
           onClick={onToggleLog}
           aria-expanded={showLog}
-          className="shrink-0 text-(--orv-muted) underline-offset-2 hover:text-(--orv-fg) hover:underline"
+          className="shrink-0 text-(--rv-muted) underline-offset-2 hover:text-(--rv-fg) hover:underline"
         >
           {showLog ? "Hide log" : "Log"}
         </button>
@@ -94,9 +94,9 @@ function GenerationStatus({
 /** A generation's log, under the PR across its whole width. */
 function GenerationLog({ generation }: { generation: Generation }) {
   return (
-    <pre className="max-h-48 overflow-auto rounded-md bg-(--orv-sunken) px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-(--orv-muted)">
+    <pre className="max-h-48 overflow-auto rounded-md bg-(--rv-sunken) px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-(--rv-muted)">
       {generation.log.map((line) => (
-        <span key={`${line.at}${line.message}`} className={line.error ? "block text-(--orv-needs-text)" : "block"}>
+        <span key={`${line.at}${line.message}`} className={line.error ? "block text-(--rv-needs-text)" : "block"}>
           {`${time(line.at)}  ${line.message}`}
         </span>
       ))}
@@ -107,14 +107,14 @@ function GenerationLog({ generation }: { generation: Generation }) {
 /** Where the review on this machine stands, or that there is none. */
 function ReviewStatus({ row }: { row: DashboardRow }) {
   const { review } = row;
-  if (!review) return <span className="text-(--orv-subtle)">No review yet</span>;
+  if (!review) return <span className="text-(--rv-subtle)">No review yet</span>;
   return (
-    <span className="min-w-0 truncate text-(--orv-muted)" title={`Generated ${when(review.generatedAt)}`}>
+    <span className="min-w-0 truncate text-(--rv-muted)" title={`Generated ${when(review.generatedAt)}`}>
       Review round {review.round} · {review.answered}/{review.questions} decided ·{" "}
       {row.newCommits ? (
-        <span className="text-(--orv-routine-text)">new commits since</span>
+        <span className="text-(--rv-routine-text)">new commits since</span>
       ) : row.listing ? (
-        <span className="text-(--orv-approve-text)">up to date</span>
+        <span className="text-(--rv-approve-text)">up to date</span>
       ) : (
         ago(review.generatedAt)
       )}
@@ -191,12 +191,12 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             href={url}
             target="_blank"
             rel="noreferrer"
-            className="min-w-0 truncate font-medium transition-colors hover:text-(--orv-accent)"
+            className="min-w-0 truncate font-medium transition-colors hover:text-(--rv-accent)"
           >
             {title}
           </a>
           {draft && (
-            <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--orv-muted) ring-1 ring-(--orv-line-strong)">
+            <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--rv-muted) ring-1 ring-(--rv-line-strong)">
               Draft
             </span>
           )}
@@ -204,15 +204,15 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
           {listing && <Signals listing={listing} />}
           {actions}
         </div>
-        <p className="truncate text-[13px] text-(--orv-muted)">
+        <p className="truncate text-[13px] text-(--rv-muted)">
           {row.key}
           {author && ` · ${author.login}`}
           {listing && (
             <>
               {" · "}
               {listing.changedFiles} {listing.changedFiles === 1 ? "file" : "files"}{" "}
-              <span className="font-mono text-[12px] text-(--orv-add)">+{listing.additions}</span>{" "}
-              <span className="font-mono text-[12px] text-(--orv-del)">−{listing.deletions}</span>
+              <span className="font-mono text-[12px] text-(--rv-add)">+{listing.additions}</span>{" "}
+              <span className="font-mono text-[12px] text-(--rv-del)">−{listing.deletions}</span>
               {listing.reviewRequestedAt && (
                 <span title={when(listing.reviewRequestedAt)}> · requested {ago(listing.reviewRequestedAt)}</span>
               )}

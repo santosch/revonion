@@ -25,8 +25,8 @@ function Notice({
       exit={{ opacity: 0 }}
       transition={EASE}
       className={cx(
-        "or:flex or:min-w-0 or:items-center or:gap-1.5 or:text-xs",
-        tone === "needs" ? "or:text-needs-text" : "or:text-muted"
+        "rv:flex rv:min-w-0 rv:items-center rv:gap-1.5 rv:text-xs",
+        tone === "needs" ? "rv:text-needs-text" : "rv:text-muted"
       )}
     >
       <button
@@ -36,14 +36,14 @@ function Notice({
         aria-label={label}
         title={text}
         className={cx(
-          "or:flex or:rounded-md or:p-1 or:transition-colors",
-          tone === "needs" ? "or:hover:bg-needs-soft" : "or:hover:bg-sunken"
+          "rv:flex rv:rounded-md rv:p-1 rv:transition-colors",
+          tone === "needs" ? "rv:hover:bg-needs-soft" : "rv:hover:bg-sunken"
         )}
       >
-        <Icon className="or:size-4" aria-hidden />
+        <Icon className="rv:size-4" aria-hidden />
       </button>
       {open && (
-        <span role="status" className="or:max-w-80 or:truncate" title={text}>
+        <span role="status" className="rv:max-w-80 rv:truncate" title={text}>
           {text}
         </span>
       )}

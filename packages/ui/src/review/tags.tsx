@@ -30,7 +30,7 @@ export function KindTag({ question }: { question: Question }) {
   const Icon = KIND_ICON[question.kind];
   return (
     <Tag tone={question.kind === "risk" ? "needs" : "neutral"}>
-      <Icon className="or:size-3.5" aria-hidden />
+      <Icon className="rv:size-3.5" aria-hidden />
       {KIND_LABEL[question.kind]}
       {question.kind === "risk" && ` · ${question.category.replaceAll("-", " ")}`}
     </Tag>

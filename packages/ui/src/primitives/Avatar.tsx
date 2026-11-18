@@ -13,12 +13,12 @@ export function Avatar({ who, size }: { who: Person | { team: string }; size: nu
       alt=""
       style={style}
       onError={() => setFailed(true)}
-      className="or:shrink-0 or:rounded-full or:bg-sunken"
+      className="rv:shrink-0 rv:rounded-full rv:bg-sunken"
     />
   ) : (
     <span
       style={style}
-      className="or:flex or:shrink-0 or:items-center or:justify-center or:rounded-full or:bg-sunken or:text-[10px] or:font-semibold or:text-muted or:uppercase"
+      className="rv:flex rv:shrink-0 rv:items-center rv:justify-center rv:rounded-full rv:bg-sunken rv:text-[10px] rv:font-semibold rv:text-muted rv:uppercase"
       aria-hidden
     >
       {name.slice(0, 1)}

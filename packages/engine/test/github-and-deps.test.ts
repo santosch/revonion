@@ -13,8 +13,8 @@ import {
 
 describe("parseRemote", () => {
   it.each([
-    ["https://github.com/santosch/onion-review.git", { owner: "santosch", repo: "onion-review" }],
-    ["git@github.com:santosch/onion-review.git", { owner: "santosch", repo: "onion-review" }],
+    ["https://github.com/santosch/revonion.git", { owner: "santosch", repo: "revonion" }],
+    ["git@github.com:santosch/revonion.git", { owner: "santosch", repo: "revonion" }],
     ["https://github.com/acme/shop", { owner: "acme", repo: "shop" }],
     ["https://gitlab.com/acme/shop.git", null],
   ])("%s", (url, expected) => {

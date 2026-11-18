@@ -148,7 +148,7 @@ export function App() {
   const error = result && !result.ok ? result.error : null;
   const screen = { theme, onThemeChange: changeTheme };
   // An empty page in the chosen theme while the host is asked.
-  if (reviews === undefined) return <div data-theme={theme} className="or-root h-full" />;
+  if (reviews === undefined) return <div data-theme={theme} className="rv-root h-full" />;
   if (reviews === "locked") return <Locked {...screen} />;
   if (reviews === null) return <Welcome {...screen} error={error} onLoaded={open} />;
   return <Dashboard {...screen} reviews={reviews} error={error} onLoaded={open} />;

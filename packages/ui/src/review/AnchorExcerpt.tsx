@@ -24,9 +24,9 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
       <button
         type="button"
         onClick={() => goToGroup(group.id)}
-        className="or:inline-flex or:items-center or:gap-1 or:text-accent or:transition-colors or:hover:underline"
+        className="rv:inline-flex rv:items-center rv:gap-1 rv:text-accent rv:transition-colors rv:hover:underline"
       >
-        {group.title} <ArrowRight className="or:size-3" aria-hidden />
+        {group.title} <ArrowRight className="rv:size-3" aria-hidden />
       </button>
     ) : undefined;
 
@@ -56,5 +56,5 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
       </CodeBlock>
     );
   }
-  return <p className="or:font-mono or:text-xs or:text-muted">{title}</p>;
+  return <p className="rv:font-mono rv:text-xs rv:text-muted">{title}</p>;
 }

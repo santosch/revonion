@@ -123,7 +123,7 @@ Rules for questions:
 - React 19 as a **peer dependency**.
 - Tailwind **v4**, shipped as **precompiled, prefixed CSS without global preflight**. Never style `html`, `body` or `*`.
 - Light and dark theme. The default follows the OS (`prefers-color-scheme`); hosts can force one with the `theme` prop.
-- Theme via CSS variables (`--orv-*` on `.or-root`) so hosts can map their own tokens.
+- Theme via CSS variables (`--rv-*` on `.rv-root`) so hosts can map their own tokens.
 - Its own scroll container (hosts may set `body { overflow: hidden }`).
 - Ships compiled JS + `.d.ts` + `style.css`; consumers don't compile our source. Inside this monorepo, packages also export a `source` condition, so the app and tests use the sources directly (no build step, HMR across packages).
 

@@ -31,19 +31,19 @@ export function CodeBlock({
   const name = title.slice(slash);
   const heading = (
     <>
-      <FileCode className="or:size-4 or:shrink-0 or:text-muted" aria-hidden />
-      <span className="or:min-w-0 or:truncate or:font-mono">
-        <span className="or:text-muted">{folder}</span>
-        <span className="or:font-medium or:text-fg">{name}</span>
+      <FileCode className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
+      <span className="rv:min-w-0 rv:truncate rv:font-mono">
+        <span className="rv:text-muted">{folder}</span>
+        <span className="rv:font-medium rv:text-fg">{name}</span>
       </span>
-      {meta && <span className="or:shrink-0 or:text-xs or:text-subtle">{meta}</span>}
+      {meta && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{meta}</span>}
     </>
   );
   return (
-    <figure className={cx(framed && FULL_BLEED, framed && "or:border-y or:border-line")}>
+    <figure className={cx(framed && FULL_BLEED, framed && "rv:border-y rv:border-line")}>
       <figcaption
         className={cx(
-          "or:sticky or:top-0 or:z-20 or:flex or:h-11 or:items-center or:gap-2.5 or:bg-sunken or:text-[13px]",
+          "rv:sticky rv:top-0 rv:z-20 rv:flex rv:h-11 rv:items-center rv:gap-2.5 rv:bg-sunken rv:text-[13px]",
           CODE_INSET
         )}
       >
@@ -52,17 +52,17 @@ export function CodeBlock({
             type="button"
             onClick={onFold}
             aria-expanded
-            className="or:flex or:min-w-0 or:flex-1 or:items-center or:gap-2.5 or:self-stretch or:text-left or:transition-colors or:hover:text-accent"
+            className="rv:flex rv:min-w-0 rv:flex-1 rv:items-center rv:gap-2.5 rv:self-stretch rv:text-left rv:transition-colors rv:hover:text-accent"
           >
-            <ChevronDown className="or:size-3.5 or:shrink-0 or:text-subtle" aria-hidden />
+            <ChevronDown className="rv:size-3.5 rv:shrink-0 rv:text-subtle" aria-hidden />
             {heading}
           </button>
         ) : (
           heading
         )}
-        {action && <span className="or:ml-auto or:flex or:shrink-0 or:items-center or:gap-4 or:text-xs">{action}</span>}
+        {action && <span className="rv:ml-auto rv:flex rv:shrink-0 rv:items-center rv:gap-4 rv:text-xs">{action}</span>}
       </figcaption>
-      <div className="or:bg-surface">{children}</div>
+      <div className="rv:bg-surface">{children}</div>
     </figure>
   );
 }

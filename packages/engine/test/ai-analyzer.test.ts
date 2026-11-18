@@ -230,7 +230,7 @@ describe("the AI analyzer", () => {
     return generate({
       cwd: repo.dir,
       github,
-      stateDir: join(repo.dir, ".onion-review"),
+      stateDir: join(repo.dir, ".revonion"),
       analyzer: aiAnalyzer({
         runtime,
         model: "test-model",
@@ -508,7 +508,7 @@ describe("the AI analyzer", () => {
     const { bundle } = await generate({
       cwd: repo.dir,
       github,
-      stateDir: join(repo.dir, ".onion-review"),
+      stateDir: join(repo.dir, ".revonion"),
       analyzer: aiAnalyzer({ runtime, model: "test-model", investigations: 2 }),
     });
     // Each of the two groups twice.
@@ -899,7 +899,7 @@ describe("the AI analyzer", () => {
       generate({
         cwd: repo.dir,
         github,
-        stateDir: join(repo.dir, ".onion-review"),
+        stateDir: join(repo.dir, ".revonion"),
         analyzer: aiAnalyzer({ runtime, model: "test-model", fallBack: false }),
       })
     ).rejects.toThrow();
@@ -1024,7 +1024,7 @@ describe("the AI analyzer", () => {
     /** The reviewer's answers to a round, saved where the app keeps them. */
     const answer = (round: number, questionId: string, optionId: string, dismissed: string[] = []) =>
       writeFileSync(
-        join(repo.dir, ".onion-review", "acme", "shop", "7", `round-${round}.answers.json`),
+        join(repo.dir, ".revonion", "acme", "shop", "7", `round-${round}.answers.json`),
         JSON.stringify({
           schemaVersion: SCHEMA_VERSION,
           pr: { owner: "acme", repo: "shop", number: 7 },
@@ -1157,7 +1157,7 @@ describe("the AI analyzer", () => {
     });
 
     it("keeps nothing of a round sorted without AI, and labels nothing when the same commit is generated again", async () => {
-      await generate({ cwd: repo.dir, github, stateDir: join(repo.dir, ".onion-review") });
+      await generate({ cwd: repo.dir, github, stateDir: join(repo.dir, ".revonion") });
       push(simplerMoney, "Simpler money");
       const later = roundOne();
       const { bundle } = await run(later.runtime);

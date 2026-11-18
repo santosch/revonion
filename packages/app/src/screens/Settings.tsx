@@ -47,18 +47,18 @@ function Choices<T extends string>({
       {choices.map((choice) => (
         <label
           key={choice.value}
-          className="flex cursor-pointer gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-(--orv-sunken)"
+          className="flex cursor-pointer gap-2.5 rounded-md px-2 py-2 transition-colors hover:bg-(--rv-sunken)"
         >
           <input
             type="radio"
             name={name}
             checked={value === choice.value}
             onChange={() => onChange(choice.value)}
-            className="mt-1 accent-(--orv-accent)"
+            className="mt-1 accent-(--rv-accent)"
           />
           <span className="space-y-0.5">
             <span className="block text-[13px] font-medium">{choice.label}</span>
-            <span className="block text-[12px] leading-snug text-(--orv-muted)">{choice.text}</span>
+            <span className="block text-[12px] leading-snug text-(--rv-muted)">{choice.text}</span>
           </span>
         </label>
       ))}
@@ -106,7 +106,7 @@ export function Settings({ runner, onRunnerChange, style, onStyleChange }: Props
         <SlidersHorizontal className="size-4" aria-hidden />
       </button>
       {open && (
-        <div className="absolute top-9 right-0 z-20 w-84 space-y-4 rounded-lg bg-(--orv-surface) p-4 shadow-lg ring-1 ring-(--orv-line)">
+        <div className="absolute top-9 right-0 z-20 w-84 space-y-4 rounded-lg bg-(--rv-surface) p-4 shadow-lg ring-1 ring-(--rv-line)">
           <Choices
             name="runner"
             legend="Where new reviews are made"

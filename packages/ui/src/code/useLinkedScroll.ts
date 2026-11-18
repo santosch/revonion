@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /** The property the code cells shift by: how far the code is scrolled sideways. */
-export const SCROLL_X = "--or-scroll-x";
+export const SCROLL_X = "--rv-scroll-x";
 
 /**
  * Sideways scrolling shared by every code column of a view: each column has its own scrollbar,

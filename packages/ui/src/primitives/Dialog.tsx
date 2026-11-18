@@ -48,38 +48,38 @@ export function Dialog({
         if (event.target === ref.current) close(); // a click on the backdrop
       }}
       className={cx(
-        "or:max-h-none or:max-w-none or:border-0 or:bg-canvas or:p-0 or:text-fg or:backdrop:bg-black/40",
+        "rv:max-h-none rv:max-w-none rv:border-0 rv:bg-canvas rv:p-0 rv:text-fg rv:backdrop:bg-black/40",
         // Fades in, backdrop included; its content leaves with it at once.
-        "or:transition-opacity or:duration-150 or:starting:open:opacity-0",
-        "or:backdrop:transition-opacity or:backdrop:duration-150 or:starting:open:backdrop:opacity-0",
+        "rv:transition-opacity rv:duration-150 rv:starting:open:opacity-0",
+        "rv:backdrop:transition-opacity rv:backdrop:duration-150 rv:starting:open:backdrop:opacity-0",
         size === "small"
-          ? "or:m-auto or:w-[min(92vw,480px)] or:rounded-xl or:shadow-2xl"
-          : "or:inset-0 or:m-0 or:h-full or:w-full"
+          ? "rv:m-auto rv:w-[min(92vw,480px)] rv:rounded-xl rv:shadow-2xl"
+          : "rv:inset-0 rv:m-0 rv:h-full rv:w-full"
       )}
     >
       {open && (
-        <div className="or:flex or:h-full or:flex-col">
-          <div className="or:flex or:h-12 or:shrink-0 or:items-center or:justify-between or:gap-4 or:border-b or:border-line or:pr-3 or:pl-6">
-            <h2 id={titleId} className="or:min-w-0 or:truncate or:text-[15px] or:font-semibold">
+        <div className="rv:flex rv:h-full rv:flex-col">
+          <div className="rv:flex rv:h-12 rv:shrink-0 rv:items-center rv:justify-between rv:gap-4 rv:border-b rv:border-line rv:pr-3 rv:pl-6">
+            <h2 id={titleId} className="rv:min-w-0 rv:truncate rv:text-[15px] rv:font-semibold">
               {title}
             </h2>
-            <div className="or:flex or:shrink-0 or:items-center or:gap-1">
+            <div className="rv:flex rv:shrink-0 rv:items-center rv:gap-1">
               {actions}
               <button
                 type="button"
                 onClick={close}
                 aria-label="Close"
-                className="or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-sunken or:hover:text-fg"
+                className="rv:rounded-md rv:p-1.5 rv:text-muted rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
               >
-                <X className="or:size-4" aria-hidden />
+                <X className="rv:size-4" aria-hidden />
               </button>
             </div>
           </div>
           <div
             className={cx(
-              "or:min-h-0 or:flex-1",
-              size === "stage" ? "or:relative or:overflow-hidden" : "or:overflow-auto",
-              size === "small" && "or:p-6"
+              "rv:min-h-0 rv:flex-1",
+              size === "stage" ? "rv:relative rv:overflow-hidden" : "rv:overflow-auto",
+              size === "small" && "rv:p-6"
             )}
           >
             {children}

@@ -4,10 +4,10 @@ import { Check, MessageSquare, Minus, X } from "lucide-react";
 
 /** Each review state's badge; those still asked to review show faded, without one. */
 const STATE: Record<ReviewerState, { label: string; icon: typeof Check | null; badge: string }> = {
-  "approved": { label: "approved", icon: Check, badge: "bg-(--orv-approve) text-white" },
-  "changes-requested": { label: "asked for changes", icon: X, badge: "bg-(--orv-needs) text-white" },
-  "commented": { label: "commented", icon: MessageSquare, badge: "bg-(--orv-muted) text-(--orv-canvas)" },
-  "dismissed": { label: "review dismissed", icon: Minus, badge: "bg-(--orv-subtle) text-(--orv-canvas)" },
+  "approved": { label: "approved", icon: Check, badge: "bg-(--rv-approve) text-white" },
+  "changes-requested": { label: "asked for changes", icon: X, badge: "bg-(--rv-needs) text-white" },
+  "commented": { label: "commented", icon: MessageSquare, badge: "bg-(--rv-muted) text-(--rv-canvas)" },
+  "dismissed": { label: "review dismissed", icon: Minus, badge: "bg-(--rv-subtle) text-(--rv-canvas)" },
   "requested": { label: "not reviewed yet", icon: null, badge: "" },
 };
 
@@ -28,7 +28,7 @@ export function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
             <Avatar who={reviewer.who} size={20} />
             {Icon && (
               <span
-                className={`absolute -right-1 -bottom-1 flex size-3 items-center justify-center rounded-full ring-2 ring-(--orv-canvas) ${badge}`}
+                className={`absolute -right-1 -bottom-1 flex size-3 items-center justify-center rounded-full ring-2 ring-(--rv-canvas) ${badge}`}
               >
                 <Icon className="size-2" strokeWidth={3.5} aria-hidden />
               </span>
@@ -36,7 +36,7 @@ export function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
           </span>
         );
       })}
-      {reviewers.length > SHOWN && <span className="text-[12px] text-(--orv-muted)">+{reviewers.length - SHOWN}</span>}
+      {reviewers.length > SHOWN && <span className="text-[12px] text-(--rv-muted)">+{reviewers.length - SHOWN}</span>}
     </span>
   );
 }

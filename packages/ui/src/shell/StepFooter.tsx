@@ -22,32 +22,32 @@ export function StepFooter() {
   const stopFirst = Boolean(chosen?.stopsReview) && !answers.stop;
 
   return (
-    <footer className="or:flex or:h-14 or:shrink-0 or:items-center or:gap-3 or:border-t or:border-line or:px-4">
+    <footer className="rv:flex rv:h-14 rv:shrink-0 rv:items-center rv:gap-3 rv:border-t rv:border-line rv:px-4">
       <Button onClick={previous} disabled={position.index === 0} shortcut="←">
         Back
       </Button>
       {step.kind !== "summary" &&
         (answers.stop ? (
-          <Button onClick={goToSummary} icon={<OctagonX className="or:size-4" aria-hidden />}>
+          <Button onClick={goToSummary} icon={<OctagonX className="rv:size-4" aria-hidden />}>
             Stopped: to submit
           </Button>
         ) : (
           <Button
             variant={stopFirst ? "danger" : "secondary"}
             onClick={() => setStopping(true)}
-            icon={<OctagonX className="or:size-4" aria-hidden />}
+            icon={<OctagonX className="rv:size-4" aria-hidden />}
           >
             Stop
           </Button>
         ))}
-      <span className="or:ml-auto" />
+      <span className="rv:ml-auto" />
       {seenHere &&
         (allSeen ? (
-          <span className="or:inline-flex or:items-center or:gap-1.5 or:text-[13px] or:text-approve-text">
+          <span className="rv:inline-flex rv:items-center rv:gap-1.5 rv:text-[13px] rv:text-approve-text">
             {seenHere.state === "reviewed" ? (
-              <CircleCheck className="or:size-4" aria-hidden />
+              <CircleCheck className="rv:size-4" aria-hidden />
             ) : (
-              <Eye className="or:size-4" aria-hidden />
+              <Eye className="rv:size-4" aria-hidden />
             )}
             {seenHere.state === "reviewed" ? "Reviewed" : "Skimmed"}
           </span>

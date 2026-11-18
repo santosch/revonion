@@ -4,7 +4,7 @@ import { cx } from "../util";
 /** A list of rows between hairlines (no boxes), e.g. pages to go to. */
 export function RowList({ ordered = false, children }: { ordered?: boolean; children: ReactNode }) {
   const List = ordered ? "ol" : "ul";
-  return <List className="or:divide-y or:divide-line or:border-y or:border-line">{children}</List>;
+  return <List className="rv:divide-y rv:divide-line rv:border-y rv:border-line">{children}</List>;
 }
 
 /** One row of a RowList that leads somewhere: the whole row is the button. */
@@ -26,7 +26,7 @@ export function RowButton({
         onClick={onClick}
         disabled={disabled}
         className={cx(
-          "or:group or:flex or:w-full or:items-center or:gap-2.5 or:py-2.5 or:text-left or:transition-colors or:enabled:hover:text-accent",
+          "rv:group rv:flex rv:w-full rv:items-center rv:gap-2.5 rv:py-2.5 rv:text-left rv:transition-colors rv:enabled:hover:text-accent",
           className
         )}
       >

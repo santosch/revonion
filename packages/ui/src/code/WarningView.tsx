@@ -22,15 +22,15 @@ export function WarningView({ warning, state, onComment, onDismiss, onReopen }: 
   if (state !== "open") {
     const Icon = state === "dismissed" ? EyeOff : MessageSquare;
     return (
-      <p className="or:flex or:min-w-0 or:items-center or:gap-2 or:text-xs or:text-muted">
-        <Icon className="or:size-3.5 or:shrink-0" aria-hidden />
-        <span className="or:shrink-0">{state === "dismissed" ? "Dismissed:" : "You commented on this warning:"}</span>
-        <span className="or:min-w-0 or:truncate">{warning.text.replace(/[`*_]/g, "")}</span>
+      <p className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
+        <Icon className="rv:size-3.5 rv:shrink-0" aria-hidden />
+        <span className="rv:shrink-0">{state === "dismissed" ? "Dismissed:" : "You commented on this warning:"}</span>
+        <span className="rv:min-w-0 rv:truncate">{warning.text.replace(/[`*_]/g, "")}</span>
         {state === "dismissed" && (
           <button
             type="button"
             onClick={onReopen}
-            className="or:shrink-0 or:text-accent or:underline-offset-2 or:hover:underline"
+            className="rv:shrink-0 rv:text-accent rv:underline-offset-2 rv:hover:underline"
           >
             Undo
           </button>
@@ -39,14 +39,14 @@ export function WarningView({ warning, state, onComment, onDismiss, onReopen }: 
     );
   }
   return (
-    <article className="or:space-y-2" aria-label="Warning">
-      <header className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
-        <TriangleAlert className="or:size-3.5 or:text-routine-text" aria-hidden />
-        <span className="or:font-medium or:text-routine-text">Warning</span>
+    <article className="rv:space-y-2" aria-label="Warning">
+      <header className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
+        <TriangleAlert className="rv:size-3.5 rv:text-routine-text" aria-hidden />
+        <span className="rv:font-medium rv:text-routine-text">Warning</span>
         <span>{lineLabel(side, startLine, endLine)}</span>
       </header>
-      <Markdown className="or:text-[13.5px] or:leading-relaxed">{warning.text}</Markdown>
-      <div className="or:flex or:gap-2">
+      <Markdown className="rv:text-[13.5px] rv:leading-relaxed">{warning.text}</Markdown>
+      <div className="rv:flex rv:gap-2">
         {onComment && (
           <Button size="sm" onClick={onComment}>
             Comment…

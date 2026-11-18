@@ -25,8 +25,8 @@ function Background({ question }: { question: Question }) {
       const snippets = question.kind === "pattern" ? question.existing : question.typical;
       if (snippets.length === 0) return null;
       return (
-        <div className="or:space-y-1.5">
-          <p className="or:text-xs or:text-muted">
+        <div className="rv:space-y-1.5">
+          <p className="rv:text-xs rv:text-muted">
             {question.kind === "pattern"
               ? "How it's done elsewhere in the repository"
               : "What's typical in this repository"}
@@ -58,8 +58,8 @@ function DecisionOnGitHub({ question }: { question: Question }) {
   const record = answers.github.comments.find((r) => r.key === key);
   const thread = threadOf(answers, github.review, key);
   return (
-    <div className="or:space-y-3">
-      <p className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
+    <div className="rv:space-y-3">
+      <p className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
         Your answer goes to the author as a comment.
         <OnGitHub
           url={record?.deleted ? undefined : record?.url}
@@ -85,34 +85,34 @@ export function Decision({ question }: { question: Question }) {
   const anchors = question.kind === "feedback" ? [] : question.anchors;
 
   return (
-    <article data-current-decision aria-label={question.title} className="or:space-y-6">
+    <article data-current-decision aria-label={question.title} className="rv:space-y-6">
       <PageHeader title={question.title} tags={<KindTag question={question} />}>
-        <Markdown className="or:text-[15px] or:leading-relaxed">{question.context}</Markdown>
+        <Markdown className="rv:text-[15px] rv:leading-relaxed">{question.context}</Markdown>
       </PageHeader>
       {anchors.map((anchor) => (
         <AnchorExcerpt key={anchorKey(anchor)} anchor={anchor} />
       ))}
       <Background question={question} />
       {question.previousAnswer && (
-        <p className="or:flex or:gap-2 or:text-[13px] or:text-muted">
-          <History className="or:mt-0.5 or:size-4 or:shrink-0" aria-hidden />
+        <p className="rv:flex rv:gap-2 rv:text-[13px] rv:text-muted">
+          <History className="rv:mt-0.5 rv:size-4 rv:shrink-0" aria-hidden />
           <span>
             In round {question.previousAnswer.round} you answered{" "}
-            <span className="or:text-fg">{previousOption ? `“${previousOption.label}”` : "this"}</span>
+            <span className="rv:text-fg">{previousOption ? `“${previousOption.label}”` : "this"}</span>
             {question.previousAnswer.comment && <> and wrote “{question.previousAnswer.comment}”</>}. The code changed
             since, so it's back.
           </span>
         </p>
       )}
-      <div className="or:space-y-3 or:border-t or:border-line or:pt-6">
-        <p className="or:font-medium">{question.question}</p>
+      <div className="rv:space-y-3 rv:border-t rv:border-line rv:pt-6">
+        <p className="rv:font-medium">{question.question}</p>
         <OptionList
           question={question}
           selected={current?.optionId}
           onChoose={(optionId) => answer(question.id, { optionId })}
         />
-        <label className="or:block or:space-y-1.5">
-          <span className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
+        <label className="rv:block rv:space-y-1.5">
+          <span className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
             Comment for the author <Kbd>c</Kbd>
           </span>
           <textarea
@@ -120,7 +120,7 @@ export function Decision({ question }: { question: Question }) {
             value={current?.comment ?? ""}
             onChange={(event) => answer(question.id, { comment: event.target.value })}
             placeholder="Optional. Leave it empty when there's nothing to add."
-            className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
+            className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:text-sm rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
           />
         </label>
         <DecisionOnGitHub question={question} />

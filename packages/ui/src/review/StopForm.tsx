@@ -11,7 +11,7 @@ export function StopForm({ onStop, onCancel }: { onStop: (note: string) => void;
     <form
       // Ctrl+Enter submits here; it must not reach the review's "next".
       data-own-keys
-      className="or:space-y-3"
+      className="rv:space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
         onStop(note.trim());
@@ -26,18 +26,18 @@ export function StopForm({ onStop, onCancel }: { onStop: (note: string) => void;
         }
       }}
     >
-      <label className="or:block or:space-y-1.5">
-        <span className="or:text-sm or:font-medium">What has to change before the review continues? (optional)</span>
+      <label className="rv:block rv:space-y-1.5">
+        <span className="rv:text-sm rv:font-medium">What has to change before the review continues? (optional)</span>
         <textarea
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens because the reviewer asked to stop
           autoFocus
           rows={3}
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          className="or:block or:w-full or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:text-sm or:transition-colors or:focus:border-accent or:focus:outline-none"
+          className="rv:block rv:w-full rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:text-sm rv:transition-colors rv:focus:border-accent rv:focus:outline-none"
         />
       </label>
-      <div className="or:flex or:gap-2">
+      <div className="rv:flex rv:gap-2">
         <Button type="submit" variant="danger" shortcut="Ctrl+Enter">
           Stop the review here
         </Button>

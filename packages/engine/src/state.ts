@@ -42,15 +42,6 @@ export class InvalidPrRef extends Error {
   }
 }
 
-/**
- * Where a repository's own `.onion-review/` folder kept a PR's rounds (`owner-repo-number`), for
- * taking them over into revonion's storage.
- */
-export function legacyPrDir(root: string, pr: PrRef): string {
-  const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_");
-  return join(root, ".onion-review", `${safe(pr.owner)}-${safe(pr.repo)}-${pr.number}`);
-}
-
 export class StateDir {
   readonly dir: string;
 
@@ -110,23 +101,6 @@ export class StateDir {
     } catch {
       return null;
     }
-  }
-
-  /** Copies a PR's rounds from another folder (e.g. a repository's old `.onion-review/`); how many. */
-  async adopt(pr: PrRef, from: string): Promise<number> {
-    const names = await readdir(from).catch(() => [] as string[]);
-    let adopted = 0;
-    for (const name of names.filter((n) => /^round-\d+\.json$/.test(n))) {
-      try {
-        const parsed = parseBundle(JSON.parse(await readFile(join(from, name), "utf8")));
-        if (!parsed.ok || !samePr(parsed.value.pr, pr)) continue;
-        await this.save(parsed.value);
-        adopted++;
-      } catch {
-        // An unreadable round stays where it is.
-      }
-    }
-    return adopted;
   }
 
   /** Where the reviewer's answers to a round are kept, next to its bundle. */

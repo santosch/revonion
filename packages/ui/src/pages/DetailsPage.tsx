@@ -15,12 +15,12 @@ export function DetailsPage({ groupId }: { groupId: string }) {
   return (
     <Page>
       <PageHeader title="Code">
-        <p className="or:text-[13px] or:text-muted">
+        <p className="rv:text-[13px] rv:text-muted">
           “{group.title}”
           {warnings.length > 0 && (
             <>
               {" · "}
-              <span className={open > 0 ? "or:text-routine-text" : undefined}>
+              <span className={open > 0 ? "rv:text-routine-text" : undefined}>
                 {plural(warnings.length, "warning")}
                 {open < warnings.length && `, ${open} open`}
               </span>

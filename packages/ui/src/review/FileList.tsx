@@ -29,9 +29,9 @@ const KIND_LABEL: Record<OutlineEntry["kind"], string> = {
 };
 
 const CHANGE_CLASS: Record<OutlineEntry["change"], string> = {
-  added: "or:text-add",
-  modified: "or:text-muted",
-  removed: "or:text-del or:line-through",
+  added: "rv:text-add",
+  modified: "rv:text-muted",
+  removed: "rv:text-del rv:line-through",
 };
 
 const STATUS: Partial<Record<string, string>> = {
@@ -64,25 +64,25 @@ function OutlineRow({ entry }: { entry: OutlineEntry }) {
         aria-expanded={open}
         className={cx(
           // Indented under the file's name: past its chevron and icon.
-          "or:flex or:w-full or:items-baseline or:gap-3 or:py-1.5 or:pr-(--or-code-inset) or:pl-[calc(var(--or-code-inset)+3.25rem)] or:text-left or:transition-colors or:hover:text-accent"
+          "rv:flex rv:w-full rv:items-baseline rv:gap-3 rv:py-1.5 rv:pr-(--rv-code-inset) rv:pl-[calc(var(--rv-code-inset)+3.25rem)] rv:text-left rv:transition-colors rv:hover:text-accent"
         )}
       >
         <ChevronRight
           className={cx(
-            "or:size-3.5 or:shrink-0 or:self-center or:text-subtle or:transition-transform",
-            open && "or:rotate-90"
+            "rv:size-3.5 rv:shrink-0 rv:self-center rv:text-subtle rv:transition-transform",
+            open && "rv:rotate-90"
           )}
           aria-hidden
         />
-        <span className="or:w-20 or:shrink-0 or:text-xs or:text-subtle">{KIND_LABEL[entry.kind]}</span>
-        <span className="or:min-w-0 or:flex-1 or:truncate or:font-mono or:text-[13px]">
-          <span className={cx("or:font-semibold", CHANGE_CLASS[entry.change])}>{entry.name}</span>
-          {entry.signature && <span className="or:ml-2 or:text-muted">{entry.signature}</span>}
+        <span className="rv:w-20 rv:shrink-0 rv:text-xs rv:text-subtle">{KIND_LABEL[entry.kind]}</span>
+        <span className="rv:min-w-0 rv:flex-1 rv:truncate rv:font-mono rv:text-[13px]">
+          <span className={cx("rv:font-semibold", CHANGE_CLASS[entry.change])}>{entry.name}</span>
+          {entry.signature && <span className="rv:ml-2 rv:text-muted">{entry.signature}</span>}
         </span>
-        <span className={cx("or:shrink-0 or:text-xs", CHANGE_CLASS[entry.change])}>{entry.change}</span>
+        <span className={cx("rv:shrink-0 rv:text-xs", CHANGE_CLASS[entry.change])}>{entry.change}</span>
       </button>
       {open && (
-        <div className="or:pb-3">
+        <div className="rv:pb-3">
           <AnchorExcerpt anchor={entry.anchor} />
         </div>
       )}
@@ -127,24 +127,24 @@ function FileRow({
         onClick={() => setOpen(true)}
         aria-expanded={false}
         className={cx(
-          "or:flex or:h-11 or:w-full or:items-center or:gap-2.5 or:text-left or:text-[13px] or:transition-colors or:hover:bg-sunken",
+          "rv:flex rv:h-11 rv:w-full rv:items-center rv:gap-2.5 rv:text-left rv:text-[13px] rv:transition-colors rv:hover:bg-sunken",
           CODE_INSET
         )}
       >
-        <ChevronRight className="or:size-3.5 or:shrink-0 or:text-subtle" aria-hidden />
-        <FileCode className="or:size-4 or:shrink-0 or:text-muted" aria-hidden />
-        <span className="or:min-w-0 or:truncate or:font-mono">
-          <span className="or:text-muted">{title.slice(0, slash)}</span>
-          <span className="or:font-medium or:text-fg">{title.slice(slash)}</span>
+        <ChevronRight className="rv:size-3.5 rv:shrink-0 rv:text-subtle" aria-hidden />
+        <FileCode className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
+        <span className="rv:min-w-0 rv:truncate rv:font-mono">
+          <span className="rv:text-muted">{title.slice(0, slash)}</span>
+          <span className="rv:font-medium rv:text-fg">{title.slice(slash)}</span>
         </span>
-        {STATUS[file.status] && <span className="or:shrink-0 or:text-xs or:text-subtle">{STATUS[file.status]}</span>}
-        <span className="or:ml-auto or:shrink-0 or:font-mono or:text-xs or:tabular-nums">
-          <span className="or:text-add">+{stats.additions}</span>{" "}
-          <span className="or:text-del">−{stats.deletions}</span>
+        {STATUS[file.status] && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{STATUS[file.status]}</span>}
+        <span className="rv:ml-auto rv:shrink-0 rv:font-mono rv:text-xs rv:tabular-nums">
+          <span className="rv:text-add">+{stats.additions}</span>{" "}
+          <span className="rv:text-del">−{stats.deletions}</span>
         </span>
       </button>
       {outline.length > 0 && (
-        <ul className="or:pb-2">
+        <ul className="rv:pb-2">
           {outline.map((entry) => (
             <OutlineRow key={`${entry.anchor.startLine}:${entry.kind}:${entry.name}`} entry={entry} />
           ))}
@@ -173,7 +173,7 @@ export function FileList({ groups, open = false }: { groups: Group[]; open?: boo
   );
   return (
     <CodeWarningsContext value={warnings}>
-      <div className={cx(FULL_BLEED, "or:divide-y or:divide-line or:border-y or:border-line")}>
+      <div className={cx(FULL_BLEED, "rv:divide-y rv:divide-line rv:border-y rv:border-line")}>
         {files.map(({ groupFile, outline, key }) => (
           <FileRow key={key} groupFile={groupFile} outline={outline} startOpen={open} />
         ))}

@@ -14,26 +14,26 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
   const { pr, round } = model.bundle;
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   return (
-    <header className="or:flex or:h-14 or:shrink-0 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
-      <div className="or:flex or:min-w-0 or:flex-1 or:items-center or:gap-2 or:text-[13px]">
-        <LayerLogo layer={layerOf(step)} className="or:mr-1 or:size-7 or:shrink-0" />
+    <header className="rv:flex rv:h-14 rv:shrink-0 rv:items-center rv:gap-4 rv:border-b rv:border-line rv:px-4">
+      <div className="rv:flex rv:min-w-0 rv:flex-1 rv:items-center rv:gap-2 rv:text-[13px]">
+        <LayerLogo layer={layerOf(step)} className="rv:mr-1 rv:size-7 rv:shrink-0" />
         <a
           href={pr.url}
           target="_blank"
           rel="noreferrer"
-          className="or:inline-flex or:shrink-0 or:items-center or:gap-1.5 or:text-muted or:transition-colors or:hover:text-accent"
+          className="rv:inline-flex rv:shrink-0 rv:items-center rv:gap-1.5 rv:text-muted rv:transition-colors rv:hover:text-accent"
         >
-          <GitPullRequest className="or:size-4" aria-hidden />#{pr.number}
+          <GitPullRequest className="rv:size-4" aria-hidden />#{pr.number}
         </a>
-        <span className="or:min-w-0 or:truncate or:font-medium" title={pr.title}>
+        <span className="rv:min-w-0 rv:truncate rv:font-medium" title={pr.title}>
           {pr.title}
         </span>
-        {round.number > 1 && <span className="or:shrink-0 or:text-muted">· round {round.number}</span>}
+        {round.number > 1 && <span className="rv:shrink-0 rv:text-muted">· round {round.number}</span>}
       </div>
-      <div className="or:flex or:flex-1 or:items-center or:justify-end or:gap-3">
+      <div className="rv:flex rv:flex-1 rv:items-center rv:justify-end rv:gap-3">
         <SyncNotice />
         <span
-          className="or:hidden or:text-xs or:whitespace-nowrap or:text-muted or:xl:inline"
+          className="rv:hidden rv:text-xs rv:whitespace-nowrap rv:text-muted rv:xl:inline"
           title="Decisions made and groups seen (here or viewed on GitHub)"
         >
           {counts.questions.answered}/{counts.questions.total} decided · {counts.groups.visited}/{counts.groups.total}{" "}

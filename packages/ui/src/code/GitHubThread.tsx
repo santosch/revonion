@@ -16,8 +16,8 @@ export function GitHubTag({ children, tone = "muted" }: { children: string; tone
   return (
     <span
       className={cx(
-        "or:rounded or:px-1.5 or:py-px or:text-[11px] or:font-medium",
-        tone === "needs" ? "or:bg-needs-soft or:text-needs-text" : "or:bg-sunken or:text-muted"
+        "rv:rounded rv:px-1.5 rv:py-px rv:text-[11px] rv:font-medium",
+        tone === "needs" ? "rv:bg-needs-soft rv:text-needs-text" : "rv:bg-sunken rv:text-muted"
       )}
     >
       {children}
@@ -27,16 +27,16 @@ export function GitHubTag({ children, tone = "muted" }: { children: string; tone
 
 function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?: (() => void) | undefined }) {
   return (
-    <article className="or:space-y-1.5">
-      <header className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
+    <article className="rv:space-y-1.5">
+      <header className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
         <Avatar who={comment.author} size={18} />
-        <span className="or:font-medium or:text-fg">{comment.mine ? "You" : comment.author.login}</span>
+        <span className="rv:font-medium rv:text-fg">{comment.mine ? "You" : comment.author.login}</span>
         <a
           href={comment.url}
           target="_blank"
           rel="noreferrer"
           title={when(comment.createdAt)}
-          className="or:hover:underline"
+          className="rv:hover:underline"
         >
           {ago(comment.createdAt)}
         </a>
@@ -47,13 +47,13 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
             onClick={onDelete}
             aria-label="Delete reply"
             title="Delete"
-            className="or:ml-auto or:rounded-md or:p-1 or:transition-colors or:hover:bg-needs-soft or:hover:text-needs-text"
+            className="rv:ml-auto rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
           >
-            <Trash2 className="or:size-3.5" aria-hidden />
+            <Trash2 className="rv:size-3.5" aria-hidden />
           </button>
         )}
       </header>
-      <Markdown className="or:pl-[26px] or:text-[13.5px] or:leading-relaxed">{comment.body}</Markdown>
+      <Markdown className="rv:pl-[26px] rv:text-[13.5px] rv:leading-relaxed">{comment.body}</Markdown>
     </article>
   );
 }
@@ -81,7 +81,7 @@ function ReplyForm({ onSend, onClose }: { onSend: (body: string) => Promise<void
   return (
     <form
       data-own-keys
-      className="or:space-y-2"
+      className="rv:space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
         send();
@@ -95,10 +95,10 @@ function ReplyForm({ onSend, onClose }: { onSend: (body: string) => Promise<void
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Reply. It goes into your pending review. Ctrl+Enter sends."
-        className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:font-sans or:text-[13.5px] or:leading-relaxed or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
+        className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:font-sans rv:text-[13.5px] rv:leading-relaxed rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
       />
-      <div className="or:flex or:items-center or:justify-end or:gap-2">
-        {state.error && <span className="or:mr-auto or:text-xs or:text-needs-text">{state.error}</span>}
+      <div className="rv:flex rv:items-center rv:justify-end rv:gap-2">
+        {state.error && <span className="rv:mr-auto rv:text-xs rv:text-needs-text">{state.error}</span>}
         <Button variant="quiet" size="sm" onClick={onClose}>
           Cancel
         </Button>
@@ -128,18 +128,18 @@ function ThreadActions({ thread, github }: { thread: GitHubThread; github: GitHu
     github.resolve(thread.id, !thread.resolved).catch((reason: unknown) => setError((reason as Error).message));
   };
   return (
-    <div className="or:flex or:items-center or:gap-2">
+    <div className="rv:flex rv:items-center rv:gap-2">
       {thread.canReply && (
         <Button size="sm" onClick={() => setReplying(true)}>
           Reply…
         </Button>
       )}
       {thread.canResolve && (
-        <Button size="sm" variant="quiet" onClick={resolve} icon={<Check className="or:size-3.5" aria-hidden />}>
+        <Button size="sm" variant="quiet" onClick={resolve} icon={<Check className="rv:size-3.5" aria-hidden />}>
           {thread.resolved ? "Unresolve" : "Resolve"}
         </Button>
       )}
-      {error && <span className="or:text-xs or:text-needs-text">{error}</span>}
+      {error && <span className="rv:text-xs rv:text-needs-text">{error}</span>}
     </div>
   );
 }
@@ -168,7 +168,7 @@ function Comments({
           onDelete={comment.mine && comment.pending ? () => remove(comment) : undefined}
         />
       ))}
-      {error && <p className="or:text-xs or:text-needs-text">Couldn't delete the reply: {error}</p>}
+      {error && <p className="rv:text-xs rv:text-needs-text">Couldn't delete the reply: {error}</p>}
     </>
   );
 }
@@ -183,22 +183,22 @@ export function GitHubThreadView({ thread, github }: { thread: GitHubThread; git
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="or:flex or:w-full or:min-w-0 or:items-center or:gap-2 or:text-left or:text-xs or:text-muted or:transition-colors or:hover:text-fg"
+        className="rv:flex rv:w-full rv:min-w-0 rv:items-center rv:gap-2 rv:text-left rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
       >
-        <ChevronRight className="or:size-3.5 or:shrink-0" aria-hidden />
-        <span className="or:shrink-0">Resolved conversation</span>
+        <ChevronRight className="rv:size-3.5 rv:shrink-0" aria-hidden />
+        <span className="rv:shrink-0">Resolved conversation</span>
         <Avatar who={first.author} size={16} />
-        <span className="or:min-w-0 or:truncate">{first.body.replace(/\s+/g, " ").slice(0, 160)}</span>
-        <span className="or:shrink-0">· {plural(thread.comments.length, "comment")}</span>
+        <span className="rv:min-w-0 rv:truncate">{first.body.replace(/\s+/g, " ").slice(0, 160)}</span>
+        <span className="rv:shrink-0">· {plural(thread.comments.length, "comment")}</span>
       </button>
     );
   }
   return (
-    <section className="or:space-y-3" aria-label={`Conversation started by ${first.author.login}`}>
+    <section className="rv:space-y-3" aria-label={`Conversation started by ${first.author.login}`}>
       {(thread.resolved || thread.outdated) && (
-        <p className="or:flex or:items-center or:gap-2 or:text-xs or:text-muted">
+        <p className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
           {thread.resolved && (
-            <button type="button" onClick={() => setOpen(false)} className="or:hover:text-fg">
+            <button type="button" onClick={() => setOpen(false)} className="rv:hover:text-fg">
               Resolved · fold
             </button>
           )}
@@ -215,7 +215,7 @@ export function GitHubThreadView({ thread, github }: { thread: GitHubThread; git
 export function GitHubReplies({ thread, github }: { thread: GitHubThread; github: GitHubStatus }) {
   const replies = thread.comments.slice(1);
   return (
-    <div className="or:space-y-3 or:border-l-2 or:border-line or:pl-3">
+    <div className="rv:space-y-3 rv:border-l-2 rv:border-line rv:pl-3">
       <Comments thread={thread} comments={replies} github={github} />
       <ThreadActions thread={thread} github={github} />
     </div>
@@ -241,12 +241,12 @@ export function OnGitHub({
       href={url}
       target="_blank"
       rel="noreferrer"
-      className="or:inline-flex or:items-center or:gap-1 or:text-xs or:text-muted or:transition-colors or:hover:text-accent"
+      className="rv:inline-flex rv:items-center rv:gap-1 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-accent"
       title={placement === "file" ? "On GitHub, on the file: its lines changed since the reviewed commit" : "On GitHub"}
     >
       {pending ? "Pending on GitHub" : "On GitHub"}
       {placement === "file" && " (on the file)"}
-      <ExternalLink className="or:size-3" aria-hidden />
+      <ExternalLink className="rv:size-3" aria-hidden />
     </a>
   );
 }

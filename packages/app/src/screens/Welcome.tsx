@@ -43,18 +43,18 @@ export function Welcome({ error, onLoaded, ...theme }: Props) {
           <h1 className="text-[32px] leading-tight font-semibold tracking-tight">
             Review the PR, not the wall of code.
           </h1>
-          <p className="text-[15px] leading-relaxed text-(--orv-muted)">
+          <p className="text-[15px] leading-relaxed text-(--rv-muted)">
             Revonion walks you through a pull request from the outside in, one decision at a time, and only asks what a
             human needs to decide.
           </p>
           <ol className="space-y-2 pt-2">
             {LAYERS.map(([title, text], i) => (
               <li key={title} className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--orv-accent-soft) text-xs font-semibold text-(--orv-accent)">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--rv-accent-soft) text-xs font-semibold text-(--rv-accent)">
                   {i + 1}
                 </span>
                 <p>
-                  <span className="font-medium">{title}.</span> <span className="text-(--orv-muted)">{text}</span>
+                  <span className="font-medium">{title}.</span> <span className="text-(--rv-muted)">{text}</span>
                 </p>
               </li>
             ))}
@@ -75,11 +75,11 @@ export function Welcome({ error, onLoaded, ...theme }: Props) {
             }}
             onDrop={onDrop}
             className={`space-y-4 rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
-              dragging ? "border-(--orv-accent) bg-(--orv-accent-soft)" : "border-(--orv-line-strong)"
+              dragging ? "border-(--rv-accent) bg-(--rv-accent-soft)" : "border-(--rv-line-strong)"
             }`}
           >
             <p className="font-medium">Drop a review bundle here</p>
-            <p className="text-[13px] text-(--orv-muted)">
+            <p className="text-[13px] text-(--rv-muted)">
               The <code className="font-mono">review.json</code> that{" "}
               <code className="font-mono">revonion generate</code> writes.
             </p>

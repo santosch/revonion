@@ -42,7 +42,7 @@ const urlTransform = (url: string, key: string) =>
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
   return (
-    <div className={cx("or-prose", className)}>
+    <div className={cx("rv-prose", className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS} urlTransform={urlTransform}>
         {children}
       </ReactMarkdown>

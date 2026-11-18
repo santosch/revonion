@@ -4,10 +4,10 @@
 // adds horizontal padding.
 
 /** Horizontal padding of a page's text column. */
-export const PAGE_INSET = "or:px-(--or-page-inset)";
+export const PAGE_INSET = "rv:px-(--rv-page-inset)";
 
 /** Pulls an element out of the text column to the full width of the content area. */
-export const FULL_BLEED = "or:-ml-(--or-page-inset) or:w-[100cqi]";
+export const FULL_BLEED = "rv:-ml-(--rv-page-inset) rv:w-[100cqi]";
 
 /** Horizontal padding inside full-width code: line numbers start where the text starts. */
-export const CODE_INSET = "or:px-(--or-code-inset)";
+export const CODE_INSET = "rv:px-(--rv-code-inset)";

@@ -11,7 +11,7 @@ const COLOURS: Record<LayerId, string> = {
 
 /** The colour of a layer's part: its own on that layer, else the muted line colour. */
 const tint = (part: LayerId, current: LayerId | null) =>
-  current === null || current === part ? COLOURS[part] : "var(--orv-line-strong)";
+  current === null || current === part ? COLOURS[part] : "var(--rv-line-strong)";
 
 export function LayerLogo({ layer, className }: { layer: LayerId | null; className?: string }) {
   const style = { transition: "stroke 300ms, fill 300ms" };

@@ -15,20 +15,20 @@ const keyed = (lines: string[], side: "old" | "new") => lines.map((text, at) => 
 /** A suggestion as a small diff: the commented lines out, the proposed lines in. */
 function Suggestion({ original, code }: { original: string[] | undefined; code: string }) {
   const proposed = code === "" ? [] : code.split("\n");
-  const row = "or:block or:px-3 or:whitespace-pre";
+  const row = "rv:block rv:px-3 rv:whitespace-pre";
   return (
-    <figure className="or:space-y-1">
-      <figcaption className="or:text-xs or:text-muted">Suggested change</figcaption>
-      <pre className="or:overflow-x-auto or:border-y or:border-line or:py-1 or:font-mono or:text-[12.5px] or:leading-5">
+    <figure className="rv:space-y-1">
+      <figcaption className="rv:text-xs rv:text-muted">Suggested change</figcaption>
+      <pre className="rv:overflow-x-auto rv:border-y rv:border-line rv:py-1 rv:font-mono rv:text-[12.5px] rv:leading-5">
         {keyed(original ?? [], "old").map(({ key, text }) => (
-          <span key={key} className={cx(row, "or:bg-del-soft")}>
-            <span className="or:mr-2 or:text-del or:select-none">−</span>
+          <span key={key} className={cx(row, "rv:bg-del-soft")}>
+            <span className="rv:mr-2 rv:text-del rv:select-none">−</span>
             {text || " "}
           </span>
         ))}
         {keyed(proposed, "new").map(({ key, text }) => (
-          <span key={key} className={cx(row, "or:bg-add-soft")}>
-            <span className="or:mr-2 or:text-add or:select-none">+</span>
+          <span key={key} className={cx(row, "rv:bg-add-soft")}>
+            <span className="rv:mr-2 rv:text-add rv:select-none">+</span>
             {text || " "}
           </span>
         ))}
@@ -41,7 +41,7 @@ function Suggestion({ original, code }: { original: string[] | undefined; code: 
 export function CommentBody({ body, original }: { body: string; original: string[] | undefined }) {
   return bodyParts(body).map((part) =>
     part.kind === "text" ? (
-      <Markdown key={part.at} className="or:text-[13.5px] or:leading-relaxed">
+      <Markdown key={part.at} className="rv:text-[13.5px] rv:leading-relaxed">
         {part.text}
       </Markdown>
     ) : (
@@ -65,29 +65,29 @@ export function LineCommentView({
   onDelete: () => void;
 }) {
   return (
-    <article className="or:space-y-2">
-      <header className="or:flex or:items-center or:gap-3 or:text-xs or:text-muted">
-        <span className="or:font-medium or:text-fg">Your comment</span>
+    <article className="rv:space-y-2">
+      <header className="rv:flex rv:items-center rv:gap-3 rv:text-xs rv:text-muted">
+        <span className="rv:font-medium rv:text-fg">Your comment</span>
         <span>{lineLabel(comment.side, comment.startLine, comment.endLine)}</span>
         {status}
-        <span className="or:ml-auto or:flex or:gap-1">
+        <span className="rv:ml-auto rv:flex rv:gap-1">
           <button
             type="button"
             onClick={onEdit}
             aria-label="Edit comment"
             title="Edit"
-            className="or:rounded-md or:p-1 or:transition-colors or:hover:bg-sunken or:hover:text-fg"
+            className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
           >
-            <Pencil className="or:size-3.5" aria-hidden />
+            <Pencil className="rv:size-3.5" aria-hidden />
           </button>
           <button
             type="button"
             onClick={onDelete}
             aria-label="Delete comment"
             title="Delete"
-            className="or:rounded-md or:p-1 or:transition-colors or:hover:bg-needs-soft or:hover:text-needs-text"
+            className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
           >
-            <Trash2 className="or:size-3.5" aria-hidden />
+            <Trash2 className="rv:size-3.5" aria-hidden />
           </button>
         </span>
       </header>
@@ -156,20 +156,20 @@ export function LineCommentForm({
   return (
     <form
       data-own-keys
-      className="or:space-y-2"
+      className="rv:space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
         save();
       }}
     >
-      <div className="or:flex or:items-center or:gap-3 or:text-xs or:text-muted">
-        <span className="or:font-medium or:text-fg">{editing ? "Edit comment" : "New comment"}</span>
+      <div className="rv:flex rv:items-center rv:gap-3 rv:text-xs rv:text-muted">
+        <span className="rv:font-medium rv:text-fg">{editing ? "Edit comment" : "New comment"}</span>
         <span>{lineLabel(side, startLine, endLine)}</span>
         {side === "new" && original && (
           <button
             type="button"
             onClick={suggest}
-            className="or:ml-auto or:rounded-md or:px-2 or:py-1 or:text-accent or:transition-colors or:hover:bg-accent-soft"
+            className="rv:ml-auto rv:rounded-md rv:px-2 rv:py-1 rv:text-accent rv:transition-colors rv:hover:bg-accent-soft"
           >
             Suggest a change
           </button>
@@ -184,9 +184,9 @@ export function LineCommentForm({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Markdown. Ctrl+Enter saves, Escape cancels."
-        className="or:block or:w-full or:resize-y or:rounded-lg or:border or:border-line-strong or:bg-surface or:px-3 or:py-2 or:font-sans or:text-[13.5px] or:leading-relaxed or:transition-colors or:placeholder:text-subtle or:focus:border-accent or:focus:outline-none"
+        className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:font-sans rv:text-[13.5px] rv:leading-relaxed rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
       />
-      <div className="or:flex or:items-center or:justify-end or:gap-2">
+      <div className="rv:flex rv:items-center rv:justify-end rv:gap-2">
         <Button variant="quiet" size="sm" onClick={onCancel}>
           Cancel
         </Button>

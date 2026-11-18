@@ -52,7 +52,7 @@ function RowBlock({ rows, index, columns }: { rows: ReactElement[]; index: numbe
   const height = `${rows.length * LINE_PX}px`;
   return (
     <div
-      className="or:col-span-full or:grid or:[content-visibility:auto]"
+      className="rv:col-span-full rv:grid rv:[content-visibility:auto]"
       style={{
         gridTemplateColumns: columns,
         containIntrinsicSize: `auto ${height}`,

@@ -10,7 +10,7 @@ export function Page({ children }: { children: ReactNode }) {
   return (
     <div
       className={cx(
-        "or:w-full or:max-w-[calc(48rem+2*var(--or-page-inset))] or:space-y-10 or:pt-10 or:pb-16",
+        "rv:w-full rv:max-w-[calc(48rem+2*var(--rv-page-inset))] rv:space-y-10 rv:pt-10 rv:pb-16",
         PAGE_INSET
       )}
     >

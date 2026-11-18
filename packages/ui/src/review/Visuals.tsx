@@ -16,18 +16,18 @@ type Diagram = Extract<Visual, { kind: "flow-diagram" | "sequence-diagram" }>;
 function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
   const [failed, setFailed] = useState(false);
   return (
-    <figure className="or:space-y-2">
+    <figure className="rv:space-y-2">
       {failed ? (
         // An image that isn't embedded, from a private repository, only loads when signed in to GitHub.
         <a
           href={screenshot.source ?? screenshot.url}
           target="_blank"
           rel="noreferrer"
-          className="or:flex or:h-40 or:flex-col or:items-center or:justify-center or:gap-2 or:rounded-lg or:border or:border-dashed or:border-line-strong or:text-muted or:transition-colors or:hover:text-accent"
+          className="rv:flex rv:h-40 rv:flex-col rv:items-center rv:justify-center rv:gap-2 rv:rounded-lg rv:border rv:border-dashed rv:border-line-strong rv:text-muted rv:transition-colors rv:hover:text-accent"
         >
-          <ImageOff className="or:size-5" aria-hidden />
-          <span className="or:inline-flex or:items-center or:gap-1 or:text-xs">
-            Couldn't load the image. Open it on GitHub <ExternalLink className="or:size-3" aria-hidden />
+          <ImageOff className="rv:size-5" aria-hidden />
+          <span className="rv:inline-flex rv:items-center rv:gap-1 rv:text-xs">
+            Couldn't load the image. Open it on GitHub <ExternalLink className="rv:size-3" aria-hidden />
           </span>
         </a>
       ) : (
@@ -36,10 +36,10 @@ function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
           alt={screenshot.alt}
           source={screenshot.source}
           onError={() => setFailed(true)}
-          className="or:w-full or:rounded-lg or:shadow-[0_0_0_1px_var(--orv-line)]"
+          className="rv:w-full rv:rounded-lg rv:shadow-[0_0_0_1px_var(--rv-line)]"
         />
       )}
-      {screenshot.caption && <figcaption className="or:text-[13px] or:text-muted">{screenshot.caption}</figcaption>}
+      {screenshot.caption && <figcaption className="rv:text-[13px] rv:text-muted">{screenshot.caption}</figcaption>}
     </figure>
   );
 }
@@ -68,20 +68,20 @@ function DiagramDrawing({
 function DiagramFigure({ diagram, onOpenGroup }: { diagram: Diagram; onOpenGroup: (groupId: string) => void }) {
   const [full, setFull] = useState(false);
   return (
-    <figure className="or:space-y-4">
-      <div className="or:flex or:items-start or:justify-between or:gap-4">
-        <figcaption className="or:space-y-0.5">
-          <span className="or:block or:font-medium">{diagram.title}</span>
-          {diagram.caption && <span className="or:block or:text-[13px] or:text-muted">{diagram.caption}</span>}
+    <figure className="rv:space-y-4">
+      <div className="rv:flex rv:items-start rv:justify-between rv:gap-4">
+        <figcaption className="rv:space-y-0.5">
+          <span className="rv:block rv:font-medium">{diagram.title}</span>
+          {diagram.caption && <span className="rv:block rv:text-[13px] rv:text-muted">{diagram.caption}</span>}
         </figcaption>
         <button
           type="button"
           onClick={() => setFull(true)}
           aria-label={`Open ${diagram.title} full screen`}
           title="Full screen"
-          className="or:-mt-1 or:shrink-0 or:rounded-md or:p-1.5 or:text-muted or:transition-colors or:hover:bg-sunken or:hover:text-fg"
+          className="rv:-mt-1 rv:shrink-0 rv:rounded-md rv:p-1.5 rv:text-muted rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
         >
-          <Maximize2 className="or:size-4" aria-hidden />
+          <Maximize2 className="rv:size-4" aria-hidden />
         </button>
       </div>
       {/* Focusable, so a diagram wider than the page can be scrolled with the keyboard. */}
@@ -92,7 +92,7 @@ function DiagramFigure({ diagram, onOpenGroup }: { diagram: Diagram; onOpenGroup
         className={cx(
           FULL_BLEED,
           PAGE_INSET,
-          "or:overflow-x-auto or:focus-visible:outline-2 or:focus-visible:outline-accent"
+          "rv:overflow-x-auto rv:focus-visible:outline-2 rv:focus-visible:outline-accent"
         )}
       >
         <DiagramDrawing diagram={diagram} onOpenGroup={onOpenGroup} />
@@ -117,7 +117,7 @@ export function Visuals({ visuals }: { visuals: Visual[] }) {
   const { goToGroup } = useReview();
   const openGroup = (groupId: string) => goToGroup(groupId);
   return (
-    <div className="or:space-y-12">
+    <div className="rv:space-y-12">
       {visuals.map((visual) => {
         switch (visual.kind) {
           case "screenshot":

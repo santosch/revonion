@@ -19,7 +19,7 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="or:inline-flex or:rounded-md or:bg-sunken or:p-0.5">
+    <div role="radiogroup" aria-label={label} className="rv:inline-flex rv:rounded-md rv:bg-sunken rv:p-0.5">
       {segments.map((segment) => (
         <button
           key={segment.value}
@@ -29,10 +29,10 @@ export function SegmentedControl<T extends string>({
           title={segment.title}
           onClick={() => onChange(segment.value)}
           className={cx(
-            "or:h-6 or:rounded or:px-2 or:text-xs or:font-medium or:whitespace-nowrap or:transition-colors",
+            "rv:h-6 rv:rounded rv:px-2 rv:text-xs rv:font-medium rv:whitespace-nowrap rv:transition-colors",
             segment.value === value
-              ? "or:bg-surface or:text-fg or:shadow-xs"
-              : "or:text-muted or:transition-colors or:hover:text-fg"
+              ? "rv:bg-surface rv:text-fg rv:shadow-xs"
+              : "rv:text-muted rv:transition-colors rv:hover:text-fg"
           )}
         >
           {segment.label}

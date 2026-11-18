@@ -33,7 +33,7 @@ export function ZoomableImage({
           setOpen(true);
         }}
         title="Open full screen"
-        className="or:block or:max-w-full or:cursor-zoom-in"
+        className="rv:block rv:max-w-full rv:cursor-zoom-in"
       >
         <img src={src} alt={alt} loading="lazy" onError={onError} className={className} />
       </button>
@@ -48,16 +48,16 @@ export function ZoomableImage({
               target="_blank"
               rel="noreferrer"
               className={cx(
-                "or:inline-flex or:items-center or:gap-1 or:rounded-md or:px-2 or:py-1 or:text-[13px] or:text-muted",
-                "or:transition-colors or:hover:bg-sunken or:hover:text-fg"
+                "rv:inline-flex rv:items-center rv:gap-1 rv:rounded-md rv:px-2 rv:py-1 rv:text-[13px] rv:text-muted",
+                "rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
               )}
             >
-              Original <ExternalLink className="or:size-3" aria-hidden />
+              Original <ExternalLink className="rv:size-3" aria-hidden />
             </a>
           )
         }
       >
-        <img src={src} alt={alt} draggable={false} className="or:max-w-none" />
+        <img src={src} alt={alt} draggable={false} className="rv:max-w-none" />
       </ZoomDialog>
     </>
   );

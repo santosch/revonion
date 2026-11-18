@@ -33,22 +33,22 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
   }, [position.index]);
 
   return (
-    <div className="or:flex or:h-full or:min-h-0 or:flex-col">
+    <div className="rv:flex rv:h-full rv:min-h-0 rv:flex-col">
       <TopBar actions={actions} />
-      <div className="or:flex or:min-h-0 or:flex-1">
+      <div className="rv:flex rv:min-h-0 rv:flex-1">
         <PathNav width={sidebarWidth} />
         <SidebarHandle width={sidebarWidth} onResize={setSidebarWidth} onDone={saveSidebarWidth} />
-        <div className="or:flex or:min-w-0 or:flex-1 or:flex-col">
+        <div className="rv:flex rv:min-w-0 rv:flex-1 rv:flex-col">
           <Breadcrumbs />
           <main
             ref={main}
             tabIndex={-1}
-            className="or:relative or:min-h-0 or:flex-1 or:overflow-x-hidden or:overflow-y-auto or:outline-none"
+            className="rv:relative rv:min-h-0 rv:flex-1 rv:overflow-x-hidden rv:overflow-y-auto rv:outline-none"
           >
             <AnimatePresence mode="popLayout" initial={false} custom={position.direction}>
               <motion.div
                 key={stepKey(step)}
-                className="or:@container"
+                className="rv:@container"
                 custom={position.direction}
                 variants={slide}
                 initial="enter"

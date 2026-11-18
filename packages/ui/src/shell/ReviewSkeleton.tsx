@@ -1,7 +1,7 @@
 import { PAGE_INSET } from "../primitives/layout";
 import { cx } from "../util";
 
-const bar = (width: string, height = "or:h-3") => cx("or:rounded or:bg-line", height, width);
+const bar = (width: string, height = "rv:h-3") => cx("rv:rounded rv:bg-line", height, width);
 
 /** Stands in for a review while it loads: the same layout, so nothing jumps when it arrives. */
 export function ReviewSkeleton({ theme = "system" }: { theme?: "light" | "dark" | "system" }) {
@@ -11,32 +11,32 @@ export function ReviewSkeleton({ theme = "system" }: { theme?: "light" | "dark" 
       role="status"
       aria-busy="true"
       aria-label="Loading the review"
-      className="or-root or:flex or:h-full or:flex-col or:motion-safe:animate-pulse"
+      className="rv-root rv:flex rv:h-full rv:flex-col rv:motion-safe:animate-pulse"
     >
-      <div className="or:flex or:h-14 or:items-center or:gap-4 or:border-b or:border-line or:px-4">
-        <div className={bar("or:w-64")} />
-        <div className={cx(bar("or:w-80"), "or:mx-auto")} />
+      <div className="rv:flex rv:h-14 rv:items-center rv:gap-4 rv:border-b rv:border-line rv:px-4">
+        <div className={bar("rv:w-64")} />
+        <div className={cx(bar("rv:w-80"), "rv:mx-auto")} />
       </div>
-      <div className="or:flex or:flex-1">
-        <div className="or:hidden or:w-72 or:shrink-0 or:space-y-3 or:border-r or:border-line or:bg-sidebar or:px-5 or:py-6 or:lg:block">
-          {["or:w-40", "or:w-32", "or:w-44", "or:w-36"].map((w) => (
+      <div className="rv:flex rv:flex-1">
+        <div className="rv:hidden rv:w-72 rv:shrink-0 rv:space-y-3 rv:border-r rv:border-line rv:bg-sidebar rv:px-5 rv:py-6 rv:lg:block">
+          {["rv:w-40", "rv:w-32", "rv:w-44", "rv:w-36"].map((w) => (
             <div key={w} className={bar(w)} />
           ))}
         </div>
-        <div className="or:flex or:min-w-0 or:flex-1 or:flex-col">
-          <div className={cx("or:flex or:h-10 or:items-center or:border-b or:border-line", PAGE_INSET)}>
-            <div className={bar("or:w-40")} />
+        <div className="rv:flex rv:min-w-0 rv:flex-1 rv:flex-col">
+          <div className={cx("rv:flex rv:h-10 rv:items-center rv:border-b rv:border-line", PAGE_INSET)}>
+            <div className={bar("rv:w-40")} />
           </div>
           <div
-            className={cx("or:w-full or:max-w-[calc(48rem+2*var(--or-page-inset))] or:space-y-4 or:pt-10", PAGE_INSET)}
+            className={cx("rv:w-full rv:max-w-[calc(48rem+2*var(--rv-page-inset))] rv:space-y-4 rv:pt-10", PAGE_INSET)}
           >
-            <div className={bar("or:w-2/3", "or:h-7")} />
-            <div className={bar("or:w-full")} />
-            <div className={bar("or:w-5/6")} />
+            <div className={bar("rv:w-2/3", "rv:h-7")} />
+            <div className={bar("rv:w-full")} />
+            <div className={bar("rv:w-5/6")} />
           </div>
         </div>
       </div>
-      <div className="or:h-14 or:border-t or:border-line" />
+      <div className="rv:h-14 rv:border-t rv:border-line" />
     </div>
   );
 }
