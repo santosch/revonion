@@ -156,34 +156,49 @@ const WarningSchema = z.object({
   anchor: RawAnchorSchema.describe("The lines it is about"),
 });
 
+const QUESTION_KINDS = ["risk", "pattern", "atypical", "evidence"] as const;
+type QuestionKind = (typeof QUESTION_KINDS)[number];
+
+/** A question about code, of the kinds `kinds` (each pass asks about its own point). */
+const codeQuestion = <K extends QuestionKind>(kinds: readonly [K, ...K[]]) =>
+  z.object({
+    kind: z.enum(kinds),
+    layer: z
+      .enum(["architecture", "details"])
+      .describe('"architecture": structure, patterns, dependencies; "details": the code itself'),
+    category: z.enum(RISK_CATEGORIES).describe("Risk questions; for the others 'other'"),
+    ...QuestionFields,
+    related: z
+      .array(RawAnchorSchema)
+      .describe("pattern: existing code doing the same thing; atypical: how the repository usually does it; else []"),
+    evidenceIds: z.array(z.string()).describe("evidence: the checks the question is about; else []"),
+  });
+
 export const InvestigateOutputSchema = z.object({
   triage: z.enum(["routine", "needs-you"]),
   triageReason: z.string(),
   outline: z.array(OutlineEntrySchema),
-  questions: z.array(
-    z.object({
-      kind: z.enum(["risk", "pattern", "atypical", "evidence"]),
-      layer: z
-        .enum(["architecture", "details"])
-        .describe('"architecture": structure, patterns, dependencies; "details": the code itself'),
-      category: z.enum(RISK_CATEGORIES).describe("Risk questions; for the others 'other'"),
-      ...QuestionFields,
-      related: z
-        .array(RawAnchorSchema)
-        .describe("pattern: existing code doing the same thing; atypical: how the repository usually does it"),
-      evidenceIds: z.array(z.string()).describe("evidence: the checks the question is about"),
-    })
-  ),
+  questions: z.array(codeQuestion(["risk"])),
   warnings: z
     .array(WarningSchema)
-    .describe("Risks, small bugs and what tests and CI won't catch, next to the code; no decision needed"),
+    .describe("Risks and bugs a reviewer should see next to the code; no decision needed"),
 });
-
-export const HuntOutputSchema = z.object({
-  warnings: z.array(WarningSchema).describe("Bugs with a failure you can name, each at its lines; [] when none"),
-});
-export type HuntOutput = z.infer<typeof HuntOutputSchema>;
 export type InvestigateOutput = z.infer<typeof InvestigateOutputSchema>;
+
+const groupKey = z.string().describe("The key of the group it is about; an empty string for the PR as a whole");
+
+/** What a pass across the whole PR asks: questions of its kinds and warnings, each with its group. */
+const acrossOutput = <K extends QuestionKind>(kinds: readonly [K, ...K[]]) =>
+  z.object({
+    questions: z.array(codeQuestion(kinds).extend({ groupKey })),
+    warnings: z
+      .array(WarningSchema.extend({ groupKey }))
+      .describe("What a reviewer should see next to the code but needn't decide; [] when none"),
+  });
+
+export const PatternsOutputSchema = acrossOutput(["pattern", "atypical"]);
+export const EvidenceOutputSchema = acrossOutput(["evidence"]);
+export type AcrossOutput = z.infer<typeof PatternsOutputSchema> | z.infer<typeof EvidenceOutputSchema>;
 
 export const EditOutputSchema = z.object({
   choices: z

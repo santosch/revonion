@@ -1,10 +1,10 @@
 import { parseBundle, type ReviewBundle } from "@revonion/schema";
 import { demoBundle } from "@revonion/ui/demo";
 import { describe, expect, it } from "vitest";
-import type { GitHubSource } from "@revonion/engine";
+import type { GitHubSource, PassAnswer } from "@revonion/engine";
 import { candidatesOf, findingsOf, type Finding } from "../src/findings.ts";
 import { normalize, type Matching } from "../src/match.ts";
-import { evaluate, groupingAgreement } from "../src/metrics.ts";
+import { attentionOf, evaluate, groupingAgreement, triageAgreement } from "../src/metrics.ts";
 import { reportMarkdown, summaryMarkdown } from "../src/report.ts";
 import { pinnedSource } from "../src/run.ts";
 import { readingStats } from "../src/stats.ts";
@@ -26,15 +26,31 @@ describe("findings", () => {
     expect(new Set(findings.map((f) => f.id)).size).toBe(findings.length);
     expect(findings.find((f) => f.kind === "warning")!.places[0]).toMatch(/^src\/.+:\d+/);
   });
+
+  it("know the human point of each decision, and whether the review leads the reviewer to them", () => {
+    const b = demo();
+    const findings = findingsOf(b, 1);
+    const decisions = findings.filter((f) => f.kind === "decision");
+    expect(decisions.map((f) => f.point)).toEqual(
+      b.questions.map((q) => (q.kind === "atypical" ? "pattern" : q.kind === "feedback" ? undefined : q.kind))
+    );
+    expect(decisions.every((f) => f.inFocus)).toBe(true);
+    // A warning leads there only in a group that needs the reviewer.
+    const needsYou = new Set(b.groups.filter((g) => g.triage.level === "needs-you").map((g) => g.id));
+    expect(findings.filter((f) => f.kind === "warning").map((f) => f.inFocus)).toEqual(
+      b.warnings.map((w) => needsYou.has(w.groupId))
+    );
+  });
 });
 
-const finding = (id: string, run: number, kind: Finding["kind"] = "decision"): Finding => ({
+const finding = (id: string, run: number, kind: Finding["kind"] = "decision", inFocus = true): Finding => ({
   id,
   run,
   kind,
   title: id,
   text: id,
   places: [],
+  inFocus,
 });
 
 describe("matching", () => {
@@ -99,9 +115,61 @@ describe("the evaluation", () => {
     // Runs 1–2 share 1 of 2 issues, 1–3 1 of 2, 2–3 1 of 1.
     expect(e.agreement).toBeCloseTo((0.5 + 0.5 + 1) / 3);
     expect(e.recall).toEqual([0, 1, 0]);
+    expect(e.recallInFocus).toEqual([0, 1, 0]);
     expect(e.groupingAgreement).toBe(1);
     expect(reportMarkdown("Demo", e)).toContain("| Shared | high | D | D | W |");
-    expect(summaryMarkdown([{ name: "before", evaluation: e }])).toContain("| before | 3 | 67% | 1/1 | 1/2 |");
+    expect(summaryMarkdown([{ name: "before", evaluation: e }])).toMatch(
+      /\| before \| 3 \| \d+% \| 100% \| 33% \| \d+% \| 67% \| 1\/1 \| 1\/2 \|/
+    );
+  });
+
+  it("measures the reviewer's part: the points asked about, the triage and the decisions", () => {
+    // The same review three times: every run asks about the same points and judges alike.
+    expect(e.triageAgreement).toBe(1);
+    const asked = (kind: string) =>
+      b.questions.some((q) => q.kind === kind || (kind === "pattern" && q.kind === "atypical"));
+    expect(e.coverage).toEqual({
+      scope: asked("scope") ? 1 : 0,
+      risk: asked("risk") ? 1 : 0,
+      pattern: asked("pattern") ? 1 : 0,
+      evidence: asked("evidence") ? 1 : 0,
+    });
+    // Runs 1 and 2 raised the shared issue as a decision, run 3 as a warning: only 1–2 agree.
+    expect(e.decisionAgreement).toBeCloseTo((1 + 0 + 0) / 3);
+    expect(e.runs[0]!.attention).toBeGreaterThan(0);
+    expect(e.runs[0]!.attention).toBeLessThanOrEqual(1);
+    expect(reportMarkdown("Demo", e)).toContain("## The reviewer's part");
+  });
+});
+
+describe("triage agreement", () => {
+  it("is the share of hunks two runs send the reviewer to alike", () => {
+    const b = demo();
+    expect(triageAgreement(b, b)).toBe(1);
+    const routine: ReviewBundle = {
+      ...b,
+      groups: b.groups.map((g) =>
+        g.triage.level === "needs-you" ? { ...g, triage: { level: "routine", reason: "Plain." } } : g
+      ),
+    };
+    expect(triageAgreement(b, routine)).toBeLessThan(1);
+    expect(attentionOf(routine)).toBe(0);
+  });
+});
+
+describe("expected findings", () => {
+  it("count as led to only when the review takes the reviewer there", () => {
+    const b = demo();
+    const runs = [1, 2].map((run) => ({ run, bundle: b, durationMs: 0 }));
+    // Run 1 raised it as a warning in a routine group, run 2 as a decision.
+    const findings = [finding("r1.w1", 1, "warning", false), finding("r2.d1", 2)];
+    const matching: Matching = {
+      issues: [{ name: "Leak", weight: "high", findings: ["r1.w1", "r2.d1"] }],
+      expected: [{ id: "e1", findings: ["r1.w1", "r2.d1"] }],
+    };
+    const e = evaluate(runs, findings, matching, [{ id: "e1", text: "leak" }]);
+    expect(e.recall).toEqual([1, 1]);
+    expect(e.recallInFocus).toEqual([0, 1]);
   });
 });
 
@@ -150,7 +218,7 @@ describe("reading stats", () => {
 });
 
 describe("candidates", () => {
-  it("are what the map, the investigations and the bug hunts proposed", () => {
+  it("are what the map, the investigations, the PR-wide passes and older runs' bug hunts proposed", () => {
     const anchor = { path: "src/a.ts", side: "new", startLine: 3, endLine: 4 };
     const candidates = candidatesOf(
       [
@@ -160,15 +228,25 @@ describe("candidates", () => {
           label: "G",
           output: { questions: [{ title: "Risk", question: "Safe?", context: "…", anchors: [anchor] }], warnings: [] },
         },
-        { pass: "hunt", label: "G", output: { warnings: [{ text: "Off by one in the loop.", anchor }] } },
+        // A pass of an older version, as its runs' passes.json has it.
+        {
+          pass: "hunt" as PassAnswer["pass"],
+          label: "G",
+          output: { warnings: [{ text: "Off by one in the loop.", anchor }] },
+        },
+        {
+          pass: "evidence",
+          output: { questions: [{ title: "Proof", question: "Enough?", context: "…", anchors: [] }], warnings: [] },
+        },
         { pass: "edit", output: { questions: [{ title: "Not a proposal" }] } },
       ],
       2
     );
-    expect(candidates.map((c) => [c.id, c.kind, c.title, c.places])).toEqual([
-      ["r2.c1", "candidate", "Scope", []],
-      ["r2.c2", "candidate", "Risk", ["src/a.ts:3-4"]],
-      ["r2.c3", "candidate", "Off by one in the loop.", ["src/a.ts:3-4"]],
+    expect(candidates.map((c) => [c.id, c.kind, c.title, c.places, c.inFocus])).toEqual([
+      ["r2.c1", "candidate", "Scope", [], false],
+      ["r2.c2", "candidate", "Risk", ["src/a.ts:3-4"], false],
+      ["r2.c3", "candidate", "Off by one in the loop.", ["src/a.ts:3-4"], false],
+      ["r2.c4", "candidate", "Proof", [], false],
     ]);
   });
 

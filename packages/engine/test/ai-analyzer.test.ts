@@ -12,9 +12,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aiAnalyzer, needingYou, sectioned, type Pass, type PassAnswer } from "../src/ai/ai-analyzer.ts";
 import { ModelError, type ModelRequest, type Runtime } from "../src/ai/runtime.ts";
 import type {
+  AcrossOutput,
   EditOutput,
   FeedbackOutput,
-  HuntOutput,
   InvestigateOutput,
   MapOutput,
   PolishOutput,
@@ -39,7 +39,8 @@ function hunksIn(prompt: string): Map<string, string[]> {
 type Script = {
   map?: (hunks: Map<string, string[]>) => MapOutput;
   investigate?: (request: ModelRequest) => InvestigateOutput;
-  hunt?: (request: ModelRequest) => HuntOutput;
+  patterns?: (request: ModelRequest) => AcrossOutput;
+  evidence?: (request: ModelRequest) => AcrossOutput;
   edit?: (request: ModelRequest) => EditOutput;
   feedback?: (request: ModelRequest) => FeedbackOutput;
   polish?: (request: ModelRequest) => PolishOutput;
@@ -62,9 +63,10 @@ function scripted(script: Script, cost = 0.1) {
         cacheWriteTokens: 0,
         durationMs: 1,
       };
-      // The bug hunt finds nothing unless a test says otherwise.
+      // The passes across the PR find nothing unless a test says otherwise.
+      const nothing = () => ({ questions: [], warnings: [] });
       const answer = (
-        { hunt: () => ({ warnings: [] }), ...script } as Record<Pass, ((arg: never) => unknown) | undefined>
+        { patterns: nothing, evidence: nothing, ...script } as Record<Pass, ((arg: never) => unknown) | undefined>
       )[request.pass as Pass];
       if (!answer) throw new ModelError(`no answer for ${request.pass}`, run);
       return { output: answer((request.pass === "map" ? hunksIn(request.prompt) : request) as never), run };
@@ -291,21 +293,27 @@ describe("the AI analyzer", () => {
               related: [],
               evidenceIds: [],
             },
-            {
-              kind: "atypical",
-              layer: "details",
-              category: "other",
-              title: "Different auth helper",
-              context: "Elsewhere auth goes through withAuth.",
-              question: "Keep it?",
-              options: options(["Keep", "Use withAuth"]),
-              anchors: [{ path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 2 }],
-              priority: 40,
-              related: [{ path: "src/api/auth.ts", side: "new", startLine: 1, endLine: 3 }],
-              evidenceIds: ["check-1", "check-404"],
-            },
           ],
         }),
+      patterns: () => ({
+        questions: [
+          {
+            groupKey: "invoice-route",
+            kind: "atypical",
+            layer: "details",
+            category: "other",
+            title: "Different auth helper",
+            context: "Elsewhere auth goes through withAuth.",
+            question: "Keep it?",
+            options: options(["Keep", "Use withAuth"]),
+            anchors: [{ path: "src/api/invoice.ts", side: "new", startLine: 2, endLine: 2 }],
+            priority: 40,
+            related: [{ path: "src/api/auth.ts", side: "new", startLine: 1, endLine: 3 }],
+            evidenceIds: [],
+          },
+        ],
+        warnings: [],
+      }),
       edit: (request) => {
         const kept = keeping(request);
         kept.questions[0]!.options = [
@@ -335,16 +343,17 @@ describe("the AI analyzer", () => {
 
     expect(warnings).toEqual([]);
     expect(findReferenceProblems(bundle)).toEqual([]);
-    // Only the group that needs a human is investigated; every group is checked for bugs.
+    // Only the group that needs a human is investigated; patterns and evidence once for the PR.
+    const exploring: Pass[] = ["investigate", "patterns", "evidence"];
     expect(requests.map((r) => [r.pass, r.label])).toEqual([
       ["map", undefined],
+      ["patterns", undefined],
+      ["evidence", undefined],
       ["investigate", "Invoice route"],
-      ["hunt", "Invoice route"],
-      ["hunt", "Money with two decimals"],
       ["edit", undefined],
     ]);
-    expect(requests.filter((r) => r.pass === "investigate" || r.pass === "hunt").every((r) => r.explore)).toBe(true);
-    expect(requests.filter((r) => r.pass !== "investigate" && r.pass !== "hunt").every((r) => !r.explore)).toBe(true);
+    expect(requests.filter((r) => exploring.includes(r.pass as Pass)).every((r) => r.explore)).toBe(true);
+    expect(requests.filter((r) => !exploring.includes(r.pass as Pass)).every((r) => !r.explore)).toBe(true);
 
     expect(bundle.groups.map((g) => [g.id, g.triage.level])).toEqual([
       ["g-invoice-route", "needs-you"],
@@ -356,12 +365,12 @@ describe("the AI analyzer", () => {
       name: "invoice",
       anchor: { hunkId: expect.stringMatching(/^h-/) },
     });
-    // Each pass's answer is reported as it arrives, investigations and bug hunts with their group.
+    // Each pass's answer is reported as it arrives, investigations with their group.
     expect(answers.map((a) => [a.pass, a.label])).toEqual([
       ["map", undefined],
+      ["patterns", undefined],
+      ["evidence", undefined],
       ["investigate", "Invoice route"],
-      ["hunt", "Invoice route"],
-      ["hunt", "Money with two decimals"],
       ["edit", undefined],
     ]);
     // A routine group isn't investigated: its structure comes from the map.
@@ -393,7 +402,7 @@ describe("the AI analyzer", () => {
       '- w1 (group "Invoice route", src/api/invoice.ts:2-3): No test calls'
     );
     expect(bundle.generator).toMatchObject({ model: "test-model", runtime: "scripted" });
-    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "hunt", "hunt", "edit"]);
+    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "edit"]);
   });
 
   it("investigates a group several times when asked, and edits what all of them found", async () => {
@@ -436,35 +445,53 @@ describe("the AI analyzer", () => {
     expect(bundle.groups[0]!.triage).toEqual({ level: "needs-you", reason: "First look." });
   });
 
-  it("hunts for bugs in routine groups too, and a routine group with one needs the reviewer", async () => {
+  it("looks across the PR for the patterns it sets and its evidence, each finding on its group", async () => {
+    const evidenceQuestion = {
+      groupKey: "",
+      kind: "evidence" as const,
+      layer: "architecture" as const,
+      category: "other" as const,
+      title: "Nothing renders an invoice",
+      context: "No test or check calls the route.",
+      question: "Is that enough to merge?",
+      options: options(["Enough", "Add a route test"]),
+      anchors: [],
+      priority: 60,
+      related: [],
+      evidenceIds: ["check-1"],
+    };
     const { runtime, requests } = scripted({
       map: (hunks) => map(hunks),
       investigate: () => emptyInvestigation(),
-      hunt: (request) =>
-        request.label === "Money with two decimals"
-          ? {
-              warnings: [
-                {
-                  text: "`money(-5)` prints `-0.05`, but refunds need the minus before the currency. Format the sign first.",
-                  anchor: { path: "src/util/format.ts", side: "new", startLine: 1, endLine: 1 },
-                },
-              ],
-            }
-          : { warnings: [] },
-      edit: (request) => ({ ...keeping(request), warnings: [{ from: ["w1"], text: "Negative amounts print wrong." }] }),
+      evidence: () => ({
+        questions: [evidenceQuestion],
+        warnings: [
+          {
+            // No such group: the warning goes to the group with its file.
+            groupKey: "made-up",
+            text: "The test only checks that `money` returns a string. Assert the formatted value.",
+            anchor: { path: "src/util/format.ts", side: "new", startLine: 1, endLine: 1 },
+          },
+        ],
+      }),
+      edit: (request) => ({ ...keeping(request), warnings: [{ from: ["w1"], text: "The test can't fail." }] }),
     });
     const { bundle } = await run(runtime);
-    const hunt = requests.find((r) => r.pass === "hunt")!;
-    expect(hunt.system).toContain("hunt for bugs");
-    expect(hunt.prompt).toContain("# The group to check for bugs:");
-    expect(requests.find((r) => r.pass === "edit")!.prompt).toContain('- w1 (group "Money with two decimals"');
-    expect(bundle.warnings.map((w) => [w.groupId, w.text])).toEqual([
-      ["g-money-format", "Negative amounts print wrong."],
-    ]);
-    expect(bundle.groups.find((g) => g.id === "g-money-format")!.triage).toEqual({
-      level: "needs-you",
-      reason: "A problem in its code to look at.",
-    });
+    const patterns = requests.find((r) => r.pass === "patterns")!;
+    expect(patterns.system).toContain("find what in this pull request sets a pattern");
+    expect(requests.find((r) => r.pass === "evidence")!.system).toContain("read the evidence");
+    // Both see every group with its key and diff.
+    expect(patterns.prompt).toContain('### Group key "invoice-route": Invoice route');
+    expect(patterns.prompt).toContain('### Group key "money-format": Money with two decimals');
+    expect(patterns.prompt).toMatch(/#### hunk h-/);
+    const edit = requests.find((r) => r.pass === "edit")!.prompt;
+    expect(edit).toContain('evidence, architecture layer, group "(the PR as a whole)"');
+    expect(edit).toContain('- w1 (group "Money with two decimals"');
+    // The question about the PR as a whole belongs to no group.
+    expect(bundle.questions.map((q) => [q.kind, q.groupId])).toEqual([["evidence", undefined]]);
+    expect(bundle.warnings.map((w) => [w.groupId, w.text])).toEqual([["g-money-format", "The test can't fail."]]);
+    // A warning alone doesn't make a routine group need the reviewer.
+    expect(bundle.groups.find((g) => g.id === "g-money-format")!.triage.level).toBe("routine");
   });
 
   it("places hunks the map left out, ignores made-up ones, and gives each hunk one group", async () => {
@@ -508,7 +535,7 @@ describe("the AI analyzer", () => {
   });
 
   it("asks a merged decision as a risk when its atypical lead has no usual code to show", async () => {
-    const candidate = (kind: "atypical" | "risk", title: string) => ({
+    const candidate = <K extends "atypical" | "risk">(kind: K, title: string) => ({
       kind,
       layer: "details" as const,
       category: kind === "risk" ? ("security" as const) : ("other" as const),
@@ -523,11 +550,15 @@ describe("the AI analyzer", () => {
     });
     const { runtime } = scripted({
       map: (hunks) => map(hunks),
-      investigate: () =>
-        emptyInvestigation({ questions: [candidate("atypical", "Unusual"), candidate("risk", "Unsafe")] }),
+      investigate: () => emptyInvestigation({ questions: [candidate("risk", "Unsafe")] }),
+      patterns: () => ({
+        questions: [{ ...candidate("atypical", "Unusual"), groupKey: "invoice-route" }],
+        warnings: [],
+      }),
+      // The atypical question (c2) leads.
       edit: (request) => ({
         ...keeping(request),
-        questions: [{ ...keeping(request).questions[0]!, from: ["c1", "c2"] }],
+        questions: [{ ...keeping(request).questions[1]!, from: ["c2", "c1"] }],
       }),
     });
     const { bundle, warnings } = await run(runtime);
@@ -709,7 +740,7 @@ describe("the AI analyzer", () => {
       "Couldn't edit the questions, so all of them are kept: no answer for edit",
     ]);
     // Failed runs still count towards the cost.
-    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "investigate", "hunt", "hunt", "edit"]);
+    expect(bundle.generator.runs.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "edit"]);
   });
 
   it("rewrites the texts that break the writing style, and writes the rules into every pass", async () => {
@@ -760,19 +791,19 @@ describe("the AI analyzer", () => {
     };
     const roomy = scripted(script, 0.2);
     expect((await run(roomy.runtime, 1)).warnings).toEqual([]);
-    // 15% of $1 stays for the edit pass until it's the edit pass's turn; the investigation and the
-    // two bug hunts share what's left after the map ($0.65).
+    // 15% of $1 stays for the edit pass until it's the edit pass's turn; the passes across the PR
+    // and the investigation share what's left after the map ($0.65).
     expect(roomy.requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
+      ["patterns", 0.21],
+      ["evidence", 0.21],
       ["investigate", 0.21],
-      ["hunt", 0.21],
-      ["hunt", 0.21],
       ["edit", 0.17],
     ]);
 
     const tight = scripted(script, 0.2);
     const { warnings } = await run(tight.runtime, 0.5);
-    expect(tight.requests.map((r) => r.pass)).toEqual(["map", "investigate", "hunt", "hunt"]);
+    expect(tight.requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate"]);
     expect(warnings).toContain(
       "Couldn't edit the questions, so all of them are kept: the cost limit of $0.50 is reached"
     );
@@ -786,12 +817,12 @@ describe("the AI analyzer", () => {
         request.pass === "investigate" ? Promise.reject(new ModelError("took too long")) : runtime.run(request, cwd),
     };
     await run(timingOut, 1);
-    // map $0.10 and the two bug hunts $0.10 each reported; the investigation's $0.25 budget counts
-    // as spent, so the edit pass gets $1 − $0.55 − the polish pass's 3%.
+    // map $0.10 and the patterns and evidence passes $0.10 each reported; the investigation's $0.25
+    // budget counts as spent, so the edit pass gets $1 − $0.55 − the polish pass's 3%.
     expect(requests.map((r) => [r.pass, r.maxBudgetUsd])).toEqual([
       ["map", 0.85],
-      ["hunt", 0.25],
-      ["hunt", 0.25],
+      ["patterns", 0.25],
+      ["evidence", 0.25],
       ["edit", 0.42],
     ]);
   });
@@ -903,8 +934,9 @@ describe("the AI analyzer", () => {
       });
       const { bundle } = await run(runtime);
 
-      // Only the group analysed anew is checked for bugs; a group that needs no human isn't investigated.
-      expect(requests.map((r) => r.pass)).toEqual(["map", "hunt", "edit"]);
+      // A group analysed anew that needs no human isn't investigated; patterns and evidence are
+      // looked at across the PR.
+      expect(requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "edit"]);
       expect(requests[0]!.prompt).toContain('key "g-invoice-route": Invoice route');
       expect(bundle.round).toMatchObject({ number: 2, previous: { number: 1 } });
       expect(bundle.groups.map((g) => [g.id, g.sinceLastRound, g.dependsOn])).toEqual([
@@ -1001,7 +1033,7 @@ describe("the AI analyzer", () => {
       push(simplerMoney, "Simpler money");
       const later = roundOne();
       const { bundle } = await run(later.runtime);
-      expect(later.requests.map((r) => r.pass)).toEqual(["map", "investigate", "hunt", "hunt", "edit"]);
+      expect(later.requests.map((r) => r.pass)).toEqual(["map", "patterns", "evidence", "investigate", "edit"]);
       expect(bundle.groups.map((g) => g.sinceLastRound)).toEqual(["changed", "changed", undefined]);
 
       const again = await run(roundOne().runtime);
@@ -1151,5 +1183,6 @@ describe("needingYou", () => {
       ["g-a", "needs-you"],
       ["g-b", "routine"],
     ]);
+    expect(groups[0]!.triage.reason).toBe("A decision about it follows.");
   });
 });

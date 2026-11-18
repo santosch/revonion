@@ -1,11 +1,15 @@
-import type { ReviewBundle } from "@revonion/schema";
-import type { Finding, FindingKind } from "./findings.ts";
+import type { Hunk, ReviewBundle } from "@revonion/schema";
+import { pointOf, POINTS, type Finding, type FindingKind, type Point } from "./findings.ts";
 import type { Expected, Matching, Weight } from "./match.ts";
 import { readingStats } from "./stats.ts";
 
 // The numbers that say how alike the runs of one PR are: what each run produced, which issues come
 // back in every run and which only once, whether an issue keeps its form (decision or warning),
 // whether the runs group the code alike, and how many of the expected findings each run finds.
+//
+// And the reviewer's part, what the review is for: does every run ask about each point a human is
+// needed for (whether to build it, risky code, patterns, evidence), do the runs agree on which code
+// needs the reviewer and on the decisions, and how much of the code they send the reviewer to.
 
 export interface RunResult {
   run: number;
@@ -22,6 +26,10 @@ export interface RunNumbers {
   mismatches: number;
   needsYou: number;
   routine: number;
+  /** The share of the changed lines to go through (not proven harmless) in groups that need the reviewer. */
+  attention: number;
+  /** Decisions per human point. */
+  points: Record<Point, number>;
   words: number;
   minutes: number;
   costUsd: number;
@@ -60,6 +68,14 @@ export interface LabelRow {
   /** The same for the agreed issues of high weight. */
   highRaised: number;
   costUsd: number;
+  /** Per human point, the share of its runs with a decision about it. */
+  coverage: Record<Point, number>;
+  /** Between its own runs: see Evaluation. */
+  triageAgreement: number;
+  decisionAgreement: number;
+  attention: number;
+  /** The share of the expected findings the review leads to, per run on average; null without any. */
+  recallInFocus: number | null;
 }
 
 export interface Evaluation {
@@ -76,9 +92,17 @@ export interface Evaluation {
   sameForm: number;
   /** Mean over pairs of runs: the share of pairs of hunks both runs put together or both apart. */
   groupingAgreement: number;
-  expected: { id: string; text: string; source?: string; perRun: boolean[] }[];
+  /** Mean over pairs of runs: the share of hunks both give the same triage (needs you, routine). */
+  triageAgreement: number;
+  /** Like `agreement`, for the issues raised as decisions only. */
+  decisionAgreement: number;
+  /** Per human point, the share of runs with a decision about it. */
+  coverage: Record<Point, number>;
+  expected: { id: string; text: string; source?: string; perRun: boolean[]; inFocus: boolean[] }[];
   /** Per run: the share of the expected findings it found. */
   recall: number[];
+  /** Per run: the share of the expected findings its review leads the reviewer to (see Finding.inFocus). */
+  recallInFocus: number[];
   /** Found by a pass but not in the run's review, over all runs: how often, and in how many issues. */
   dropped: { occurrences: number; issues: number; high: number };
   /**
@@ -100,8 +124,29 @@ function spreadOf(values: number[]): Spread {
   };
 }
 
+const changedLines = (hunk: Hunk) => hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
+
+/** The share of the changed lines to go through (not proven harmless) in groups that need the reviewer. */
+export function attentionOf(bundle: ReviewBundle): number {
+  const lines = new Map(bundle.files.flatMap((f) => f.hunks.map((h) => [h.id, changedLines(h)] as const)));
+  let all = 0;
+  let focus = 0;
+  for (const g of bundle.groups) {
+    if (g.triage.level === "verified-harmless") continue;
+    const n = g.hunkIds.reduce((sum, id) => sum + (lines.get(id) ?? 0), 0);
+    all += n;
+    if (g.triage.level === "needs-you") focus += n;
+  }
+  return all === 0 ? 0 : focus / all;
+}
+
 function numbersOf({ run, bundle, durationMs }: RunResult): RunNumbers {
   const stats = readingStats(bundle);
+  const points = Object.fromEntries(POINTS.map((p) => [p, 0])) as Record<Point, number>;
+  for (const q of bundle.questions) {
+    const point = pointOf(q.kind);
+    if (point) points[point]++;
+  }
   return {
     run,
     decisions: bundle.questions.length,
@@ -109,6 +154,8 @@ function numbersOf({ run, bundle, durationMs }: RunResult): RunNumbers {
     mismatches: bundle.layers.bigPicture.mismatches.length,
     needsYou: bundle.groups.filter((g) => g.triage.level === "needs-you").length,
     routine: bundle.groups.filter((g) => g.triage.level === "routine").length,
+    attention: attentionOf(bundle),
+    points,
     words: stats.words,
     minutes: stats.minutes,
     costUsd: bundle.generator.runs.reduce((sum, r) => sum + r.costUsd, 0),
@@ -143,6 +190,34 @@ export function groupingAgreement(a: ReviewBundle, b: ReviewBundle): number {
     if ((ga.get(x) === ga.get(y)) === (gb.get(x) === gb.get(y))) agree++;
   }
   return agree / total;
+}
+
+/**
+ * How alike two runs judge where the reviewer is needed: the share of hunks both give the same
+ * triage. Hunks proven harmless in both are left out: the tooling, not the model, proves them.
+ */
+export function triageAgreement(a: ReviewBundle, b: ReviewBundle): number {
+  const levelOf = (bundle: ReviewBundle) =>
+    new Map(bundle.groups.flatMap((g) => g.hunkIds.map((h) => [h, g.triage.level] as const)));
+  const la = levelOf(a);
+  const lb = levelOf(b);
+  const hunks = [...la.keys()].filter(
+    (h) => lb.has(h) && !(la.get(h) === "verified-harmless" && lb.get(h) === "verified-harmless")
+  );
+  if (hunks.length === 0) return 1;
+  return hunks.filter((h) => la.get(h) === lb.get(h)).length / hunks.length;
+}
+
+/** The mean of `f` over every pair of `items`; 1 with fewer than two. */
+function meanOverPairs<T>(items: T[], f: (a: T, b: T) => number): number {
+  const all = pairs(items);
+  return all.length === 0 ? 1 : all.reduce((sum, [a, b]) => sum + f(a, b), 0) / all.length;
+}
+
+/** The overlap of two sets: shared over either, 1 when both are empty. */
+function jaccard(a: Set<number>, b: Set<number>): number {
+  const union = new Set([...a, ...b]).size;
+  return union === 0 ? 1 : [...a].filter((x) => b.has(x)).length / union;
 }
 
 export function evaluate(
@@ -187,32 +262,24 @@ export function evaluate(
     high: issues.filter((i) => i.weight === "high").reduce((s, i) => s + droppedIn(i), 0),
   };
   const agreedIssues = issues.filter((i) => i.found >= Math.max(2, Math.ceil(n / 4)));
-  const labels = [...new Set(results.map((r) => r.label ?? ""))];
   const share = (rows: IssueRow[], at: number, raised: boolean) =>
     rows.length === 0 ? 1 : rows.filter((i) => i.perRun[at] || (!raised && i.proposed[at])).length / rows.length;
   const highAgreed = agreedIssues.filter((i) => i.weight === "high");
-  const byLabel: LabelRow[] = labels.map((label) => {
-    const at = results.flatMap((r, i) => ((r.label ?? "") === label ? [i] : []));
-    const mean = (f: (i: number) => number) => at.reduce((s, i) => s + f(i), 0) / Math.max(1, at.length);
-    return {
-      label,
-      runs: at.length,
-      agreedRaised: mean((i) => share(agreedIssues, i, true)),
-      agreedFound: mean((i) => share(agreedIssues, i, false)),
-      highRaised: mean((i) => share(highAgreed, i, true)),
-      costUsd: mean((i) => runs[i]!.costUsd),
-    };
-  });
-  const setOf = (index: number) => new Set(issues.flatMap((issue, i) => (issue.perRun[index] ? [i] : [])));
-  const agreement =
-    n < 2
-      ? 1
-      : pairs(results.map((_, i) => setOf(i)))
-          .map(([a, b]) => {
-            const union = new Set([...a, ...b]).size;
-            return union === 0 ? 1 : [...a].filter((x) => b.has(x)).length / union;
-          })
-          .reduce((s, v) => s + v, 0) / pairs(results).length;
+
+  // The issues a run raised, and those it raised as a decision, by their index in `issues`.
+  const setOf = (index: number, kind?: FindingKind) =>
+    new Set(issues.flatMap((issue, i) => (issue.perRun[index]?.some((k) => !kind || k === kind) ? [i] : [])));
+  const raised = results.map((_, i) => setOf(i));
+  const decided = results.map((_, i) => setOf(i, "decision"));
+  const all = results.map((_, i) => i);
+  const coverageOf = (at: number[]) =>
+    Object.fromEntries(
+      POINTS.map((p) => [p, at.filter((i) => runs[i]!.points[p] > 0).length / Math.max(1, at.length)])
+    ) as Record<Point, number>;
+  const triageOf = (at: number[]) =>
+    meanOverPairs(at, (a, b) => triageAgreement(results[a]!.bundle, results[b]!.bundle));
+  const decisionsAlike = (at: number[]) => meanOverPairs(at, (a, b) => jaccard(decided[a]!, decided[b]!));
+  const agreement = meanOverPairs(all, (a, b) => jaccard(raised[a]!, raised[b]!));
 
   const byWeight = Object.fromEntries(
     (["high", "medium", "low"] as const).map((w) => {
@@ -230,26 +297,49 @@ export function evaluate(
       : repeated.filter((i) => new Set(i.perRun.filter((k) => k !== null).map((k) => asDecision(k))).size === 1)
           .length / repeated.length;
 
-  const groupingPairs = pairs(results.map((r) => r.bundle));
-  const grouping =
-    groupingPairs.length === 0
-      ? 1
-      : groupingPairs.reduce((s, [a, b]) => s + groupingAgreement(a, b), 0) / groupingPairs.length;
+  const grouping = meanOverPairs(
+    results.map((r) => r.bundle),
+    groupingAgreement
+  );
 
   const covered = new Map(matching.expected.map((e) => [e.id, e.findings]));
   const expectedRows = expected.map((e) => {
     // Found means raised by the run's review; a proposal the review dropped doesn't count.
-    const runsFound = new Set(
-      (covered.get(e.id) ?? []).flatMap((id) => {
-        const f = byId.get(id);
-        return f && f.kind !== "candidate" ? [f.run] : [];
-      })
-    );
-    return { ...e, perRun: results.map(({ run }) => runsFound.has(run)) };
+    const raisedBy = (covered.get(e.id) ?? []).flatMap((id) => {
+      const f = byId.get(id);
+      return f && f.kind !== "candidate" ? [f] : [];
+    });
+    const runsFound = new Set(raisedBy.map((f) => f.run));
+    const runsInFocus = new Set(raisedBy.filter((f) => f.inFocus).map((f) => f.run));
+    return {
+      ...e,
+      perRun: results.map(({ run }) => runsFound.has(run)),
+      inFocus: results.map(({ run }) => runsInFocus.has(run)),
+    };
   });
-  const recall = results.map((_, i) =>
-    expected.length === 0 ? 1 : expectedRows.filter((e) => e.perRun[i]).length / expected.length
-  );
+  const shareOfExpected = (at: number, of: "perRun" | "inFocus") =>
+    expected.length === 0 ? 1 : expectedRows.filter((e) => e[of][at]).length / expected.length;
+  const recall = all.map((i) => shareOfExpected(i, "perRun"));
+  const recallInFocus = all.map((i) => shareOfExpected(i, "inFocus"));
+
+  const labels = [...new Set(results.map((r) => r.label ?? ""))];
+  const byLabel: LabelRow[] = labels.map((label) => {
+    const at = all.filter((i) => (results[i]!.label ?? "") === label);
+    const mean = (f: (i: number) => number) => at.reduce((s, i) => s + f(i), 0) / Math.max(1, at.length);
+    return {
+      label,
+      runs: at.length,
+      agreedRaised: mean((i) => share(agreedIssues, i, true)),
+      agreedFound: mean((i) => share(agreedIssues, i, false)),
+      highRaised: mean((i) => share(highAgreed, i, true)),
+      costUsd: mean((i) => runs[i]!.costUsd),
+      coverage: coverageOf(at),
+      triageAgreement: triageOf(at),
+      decisionAgreement: decisionsAlike(at),
+      attention: mean((i) => runs[i]!.attention),
+      recallInFocus: expected.length === 0 ? null : mean((i) => recallInFocus[i]!),
+    };
+  });
 
   return {
     runs,
@@ -265,8 +355,12 @@ export function evaluate(
     byWeight,
     sameForm,
     groupingAgreement: grouping,
+    triageAgreement: triageOf(all),
+    decisionAgreement: decisionsAlike(all),
+    coverage: coverageOf(all),
     expected: expectedRows,
     recall,
+    recallInFocus,
     dropped,
     agreed: agreedIssues.length,
     byLabel,

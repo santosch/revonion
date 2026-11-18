@@ -1,10 +1,56 @@
-import type { FindingKind } from "./findings.ts";
-import type { Evaluation } from "./metrics.ts";
+import { POINTS, type FindingKind, type Point } from "./findings.ts";
+import type { Evaluation, LabelRow } from "./metrics.ts";
 
-// The evaluation as Markdown: the summary first, then each run's numbers, every issue with the
-// runs that raised it, and the expected findings.
+// The evaluation as Markdown: the summary first, the reviewer's part (per version, when several
+// are compared), then each run's numbers, every issue with the runs that raised it, and the
+// expected findings.
 
 const pct = (share: number) => `${Math.round(share * 100)}%`;
+const POINT_NAMES: Record<Point, string> = {
+  scope: "Whether to build it",
+  risk: "Risky code",
+  pattern: "Patterns",
+  evidence: "Evidence",
+};
+
+/** The reviewer's part as table rows: one per version, or one for all runs. */
+function reviewerPart(e: Evaluation): string[] {
+  type Row = Pick<
+    LabelRow,
+    "label" | "runs" | "coverage" | "triageAgreement" | "decisionAgreement" | "attention" | "recallInFocus"
+  >;
+  const rows: Row[] =
+    e.byLabel.length > 1
+      ? e.byLabel
+      : [
+          {
+            label: "all runs",
+            runs: e.runs.length,
+            coverage: e.coverage,
+            triageAgreement: e.triageAgreement,
+            decisionAgreement: e.decisionAgreement,
+            attention: e.runs.reduce((s, r) => s + r.attention, 0) / Math.max(1, e.runs.length),
+            recallInFocus:
+              e.expected.length > 0
+                ? e.recallInFocus.reduce((s, r) => s + r, 0) / Math.max(1, e.recallInFocus.length)
+                : null,
+          },
+        ];
+  const withExpected = e.expected.length > 0;
+  return [
+    "## The reviewer's part",
+    "",
+    "Per point a human is needed for, the share of runs with a decision about it (as the review labels its decisions). Same triage: hunks two runs both send the reviewer to, or both don't. Same decisions: the overlap of the issues two runs raise as decisions. Changed lines needing you: the share of the code to go through that is in groups needing the reviewer.",
+    "",
+    `| Version | Runs | ${POINTS.map((p) => POINT_NAMES[p]).join(" | ")} | Same triage | Same decisions | Changed lines needing you |${withExpected ? " Expected findings led to |" : ""}`,
+    `|---|---|${POINTS.map(() => "---").join("|")}|---|---|---|${withExpected ? "---|" : ""}`,
+    ...rows.map(
+      (r) =>
+        `| ${r.label} | ${r.runs} | ${POINTS.map((p) => pct(r.coverage[p])).join(" | ")} | ${pct(r.triageAgreement)} | ${pct(r.decisionAgreement)} | ${pct(r.attention)} |${withExpected ? ` ${r.recallInFocus === null ? "–" : pct(r.recallInFocus)} |` : ""}`
+    ),
+    "",
+  ];
+}
 const KIND: Record<FindingKind, string> = { decision: "D", warning: "W", mismatch: "M", candidate: "c" };
 /** How a run raised an issue; `c` when a pass proposed it but the review doesn't have it. */
 const cell = (kinds: FindingKind[] | null, proposed: boolean) =>
@@ -26,9 +72,13 @@ export function reportMarkdown(title: string, e: Evaluation): string {
       .join(", ")}.`,
     `- **Same form:** ${pct(e.sameForm)} of the issues raised by two runs or more come up the same way each time (as a decision, or not).`,
     `- **Grouping:** the runs group the code ${pct(e.groupingAgreement)} alike (pairs of hunks together or apart in both).`,
+    `- **Where you're needed:** two runs give ${pct(e.triageAgreement)} of the hunks the same triage, and share ${pct(e.decisionAgreement)} of the issues they raise as decisions.`,
     `- **Decisions per run:** ${e.spread.decisions.min}–${e.spread.decisions.max} (variation ${pct(e.spread.decisions.variation)}); warnings ${e.spread.warnings.min}–${e.spread.warnings.max}; words ${e.spread.words.min}–${e.spread.words.max}.`,
     ...(e.expected.length > 0
-      ? [`- **Expected findings found:** ${e.recall.map((r, i) => `run ${i + 1} ${pct(r)}`).join(", ")}.`]
+      ? [
+          `- **Expected findings found:** ${e.recall.map((r, i) => `run ${i + 1} ${pct(r)}`).join(", ")}.`,
+          `- **Expected findings led to** (a decision, a mismatch, or a warning in a group that needs you): ${e.recallInFocus.map((r, i) => `run ${i + 1} ${pct(r)}`).join(", ")}.`,
+        ]
       : []),
     ...(e.dropped.occurrences > 0
       ? [
@@ -36,6 +86,7 @@ export function reportMarkdown(title: string, e: Evaluation): string {
         ]
       : []),
     "",
+    ...reviewerPart(e),
     ...(e.byLabel.length > 1
       ? [
           "## By version",
@@ -53,11 +104,11 @@ export function reportMarkdown(title: string, e: Evaluation): string {
       : []),
     "## Runs",
     "",
-    "| Run | Decisions | Warnings | Mismatches | Needs you | Routine | Words | Minutes to read | Cost | Took |",
-    "|---|---|---|---|---|---|---|---|---|---|",
+    "| Run | Decisions | Scope / risk / pattern / evidence | Warnings | Mismatches | Needs you | Routine | Changed lines needing you | Words | Minutes to read | Cost | Took |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ...e.runs.map(
       (r) =>
-        `| ${r.run} | ${r.decisions} | ${r.warnings} | ${r.mismatches} | ${r.needsYou} | ${r.routine} | ${r.words} | ${r.minutes.toFixed(1)} | $${r.costUsd.toFixed(2)} | ${r.durationMin.toFixed(0)} min |`
+        `| ${r.run} | ${r.decisions} | ${POINTS.map((p) => r.points[p]).join(" / ")} | ${r.warnings} | ${r.mismatches} | ${r.needsYou} | ${r.routine} | ${pct(r.attention)} | ${r.words} | ${r.minutes.toFixed(1)} | $${r.costUsd.toFixed(2)} | ${r.durationMin.toFixed(0)} min |`
     ),
     "",
     `## Issues (D decision, W warning, M mismatch, c proposed but dropped, · not found)`,
@@ -89,17 +140,22 @@ export function reportMarkdown(title: string, e: Evaluation): string {
 export function summaryMarkdown(rows: { name: string; evaluation: Evaluation }[]): string {
   const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / Math.max(1, values.length);
   const lines = [
-    "| Evaluation | Runs | Agreement | High in every run | Issues in one run only | Same form | Expected found | Decisions | Warnings | Words | Cost per run |",
-    "|---|---|---|---|---|---|---|---|---|---|---|",
+    "| Evaluation | Runs | Points covered | Same triage | Same decisions | Changed lines needing you | Agreement | High in every run | Issues in one run only | Same form | Expected found | Expected led to | Decisions | Warnings | Words | Cost per run |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ...rows.map(({ name, evaluation: e }) => {
       const cells = [
         name,
         e.runs.length,
+        pct(mean(POINTS.map((p) => e.coverage[p]))),
+        pct(e.triageAgreement),
+        pct(e.decisionAgreement),
+        pct(mean(e.runs.map((r) => r.attention))),
         pct(e.agreement),
         `${e.byWeight.high.inEveryRun}/${e.byWeight.high.issues}`,
         `${e.byRuns[0] ?? 0}/${e.issues.length}`,
         pct(e.sameForm),
         e.expected.length > 0 ? pct(mean(e.recall)) : "–",
+        e.expected.length > 0 ? pct(mean(e.recallInFocus)) : "–",
         e.spread.decisions.mean.toFixed(1),
         e.spread.warnings.mean.toFixed(1),
         Math.round(e.spread.words.mean),

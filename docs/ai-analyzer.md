@@ -1,6 +1,6 @@
 # AI analyzer
 
-> Status: the **Claude Code runtime** with the map, investigate, hunt, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: the **Claude Code runtime** with the map, investigate, patterns, evidence, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
@@ -10,7 +10,7 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 - **Big picture**: a short explanation (the reviewer reads the PR's description itself next to it), the **mismatches** between the description and the code (`unstated`: the code does it, the description doesn't say; `missing`: promised, not done; `different`: done otherwise), each one sentence linked to its groups, and flow/sequence diagrams.
 - **Structure**: only what spans groups (new packages or modules, patterns, how the parts connect); empty when the groups say it all, always empty with one group.
 - **Sections**: from 6 groups to go through, runs of consecutive groups get a section title (at least two groups each), shown as headings between the groups.
-- **Warnings** next to the code: risks, small bugs and what tests and CI won't catch, each anchored at its lines and written as the review comment to the author, so the reviewer reads exactly what would be sent. They need no decision; the reviewer dismisses them or sends them.
+- **Warnings** next to the code: risks, small bugs and tests that prove less than they say, each anchored at its lines and written as the review comment to the author, so the reviewer reads exactly what would be sent. They need no decision; the reviewer dismisses them or sends them. A warning alone doesn't make a group need the reviewer: routine groups show theirs in their code too.
 - **Questions**: scope, risk, pattern, atypical, evidence, feedback, each with neutral context, concrete options, and anchors into the code. Each option says what it means for the output: `fine` (nothing to tell the author) or `change` (becomes a review comment).
 - **Feedback checks** (round ≥ 2): for each earlier review thread, whether and how it was addressed.
 
@@ -25,10 +25,12 @@ From the facts the engine already collects (PR, diff, proofs, dependencies, CI c
 ## Pipeline
 
 ```
-facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group) + hunt (per group, routine ones too), in parallel ─▶ 3 edit ─▶ 4 polish ─▶ bundle
+facts (engine) ─▶ 1 map ─▶ 2 investigate (per needs-you group) + patterns + evidence (across the PR), in parallel ─▶ 3 edit ─▶ 4 polish ─▶ bundle
                                ▲
                  5 feedback checks (open conversations on older commits, batched, parallel)
 ```
+
+A human is in the review for a few things only: whether the change should be built at all, risky code, code that sets a pattern, and reading the evidence (owning the outcome is what they do at the end, on the submit page). Each has its pass, at the level where it lives: whether to build it in the map (the whole PR against its description), risks per group in the investigations, patterns and evidence across the whole PR, since both span groups. A pass that looks at one thing only asks about it more reliably than one that looks at everything; none of them has to find something.
 
 ### 1 · Map (one call, no tools)
 
@@ -39,12 +41,9 @@ Most of the big picture needs only the diff, which is why this pass doesn't expl
 
 ### 2 · Investigate (one agent loop per `needs-you` group, in parallel)
 
-The only place the model explores the repository. It works through a fixed order, so runs look at the same things: read the group's changed code in full; look for bugs in it (edge values, error and retry paths, values two sides must agree on, state used before it is ready, concurrency, text shown to users); follow what the change starts beyond the diff (where data it adds or makes sensitive ends up, who can reach what it exposes, which callers depend on it, how the repository does the same elsewhere); and check what the tests prove. A bug with a failure it can name is always a warning or a question; advice without one isn't. Per group it answers:
-- What could go wrong here (risk), with which category?
-- Does this introduce a pattern others will copy, and how is it done elsewhere (find the existing code)?
-- What is atypical compared to the repository's conventions (find the typical code)?
-- What does the evidence (tests, CI) actually prove, and what not? What a human needs to decide becomes a question; what a reviewer should only see becomes a warning at its lines.
-- An outline of the group's structure (layer 2), and whether it is actually `routine`.
+The risks of one group. It works through a fixed order, so runs look at the same things: read the group's changed code in full; look for bugs in it (edge values, error and retry paths, values two sides must agree on, state used before it is ready, concurrency, text shown to users); and follow what the change starts beyond the diff (where data it adds or makes sensitive ends up, who can reach what it exposes, which callers depend on it). A bug with a failure it can name is always a warning or a question; advice without one isn't. Per group it answers:
+- What could go wrong here that a human must decide about (risk), with which category? What a reviewer should only see becomes a warning at its lines.
+- An outline of the group's structure (layer 2), and whether it is actually `routine`: a group needs the reviewer for a decision, not for bugs alone, which go to the author as warnings.
 
 Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. On the API runtime (planned) these, executed by the engine without a shell, confined to the repository root:
 
@@ -57,9 +56,14 @@ Tools: on the Claude Code runtime its own read-only `Read`, `Grep` and `Glob`. O
 
 On Claude Code, each investigation may spend an equal share of what's left of the cost limit (`--max-budget-usd`); on the API runtime, a group will get at most ~30 tool calls. The answer is structured output: questions with anchors as `{path, startLine, endLine}`, existing/typical code as anchors too (the engine turns them into snippets).
 
-### 2b · Hunt (one agent loop per group that isn't proven harmless, alongside the investigations)
+### 2b · Patterns and evidence (one agent loop each, across the whole PR, alongside the investigations)
 
-A second look at each group, with one job: code that is wrong. The investigation weighs design and risk and finds only some of a group's bugs, and a different subset each run; routine groups aren't investigated at all. The hunt reads every changed line and asks what input, state or timing makes it fail: values two sides must agree on (limits, fields, units between client and server, caller and callee, code and config), inputs taken but never used, state used before it is ready, error, retry and cleanup paths, edge values, concurrency, secrets ending up in logs or other services, untranslated text. It checks a suspicion in the code before reporting it. Each bug becomes a candidate warning, written as the comment to the author, for the edit pass; no style, advice or missing tests. A routine group that ends up with a warning needs the reviewer after all ("A problem in its code to look at"). It shares the investigations' budget and concurrency, with the same read-only tools.
+Both see every group with its key, summary and diff (groups kept from the last round by their summary), the CI checks and the dependency changes, and explore with the same read-only tools. Each question and warning names its group by key, or none for the PR as a whole; a warning with an unknown key goes to the group with its file.
+
+- **Patterns**: what the PR brings into the repository that others will see and copy: a package or module layout, an abstraction to build on, a convention for errors, configuration, logging or API naming, a data model, a dependency, a way to build, test, release or deploy. For each it searches how the repository already does it. A `pattern` question when a human should agree to a new way (with the existing way as related code, if any), an `atypical` one when the PR departs from an established way (the usual way as related code, required).
+- **Evidence**: what shows that the PR works. It lists what must work (what the description promises, where a failure costs most), finds the proof for each (a test, read for what it asserts and whether it could fail; a check; a screenshot) and notes what nothing proves. An `evidence` question where a human must judge whether the proof is enough, with its check ids; a test that can't fail, or tests something else than it says, is a warning at its lines.
+
+They share the investigations' budget and concurrency and start first, as they take longest.
 
 ### 3 · Edit (one call, no tools)
 
@@ -116,7 +120,7 @@ Today the Claude Code runtime runs from the CLI (`generate --ai`), locally or in
 
 ### Both runtimes
 
-- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map, hunt and edit, `low` for polish.
+- **Model configurable** per run and per pass (`--model` / `model`); default `claude-opus-5-5`, effort `high` for investigate, `medium` for map, patterns, evidence and edit, `low` for polish.
 - **Cost recorded per run:** model, tokens and cost of every pass go into the round's state, so real runs answer the cost question. Claude Code's `total_cost_usd` is an estimate from a price table, not the bill (and may mean little on a subscription); the API runtime computes it from `usage`.
 - **Cost limit:** every analysis is capped by `--max-cost` (default $5 per 1,000 changed lines, proven-harmless files not counted, at least $2). Claude Code gets each run's share of what's left as `--max-budget-usd`; past the limit, remaining passes are skipped with a warning.
 
