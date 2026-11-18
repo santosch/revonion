@@ -821,6 +821,7 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           warnings: warningCandidates.map(({ id, warning }) => ({ from: [id], text: warning.text })),
           questions: pending.map(({ candidateId, question }) => ({
             from: [candidateId],
+            kind: question.kind,
             layer: question.layer,
             title: question.title,
             context: question.context,
@@ -846,8 +847,12 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           byCandidate.delete(id);
           return item ? [item] : [];
         });
-        const [lead] = sources;
+        // A merged decision is of the kind the edit pass gave it, one of its candidates' kinds (else
+        // the first candidate's): it decides what the decision shows, e.g. the existing way for a
+        // pattern. That candidate leads; the group is the first one a candidate has.
+        const lead = sources.find((s) => s.question.kind === decision.kind) ?? sources[0];
         if (!lead) continue;
+        const draft = lead.draft ?? sources.find((s) => s.draft)?.draft;
         const raw = sources.flatMap((s) => s.question.anchors);
         const anchors = (await resolveAll(raw)).filter(
           (a, i, all) =>
@@ -869,10 +874,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         ).filter((snippet): snippet is CodeSnippet => snippet !== null);
         const kind = lead.question.kind === "atypical" && related.length === 0 ? "risk" : lead.question.kind;
         const base = {
-          id: `q-${hash(kind, lead.draft?.key ?? "", decision.title)}`,
+          id: `q-${hash(kind, draft?.key ?? "", decision.title)}`,
           // Scope is decided in the big picture; anything else on the layer the edit pass chose.
           layer: kind === "scope" ? ("big-picture" as const) : decision.layer,
-          ...(lead.draft ? { groupId: lead.draft.group.id } : {}),
+          ...(draft ? { groupId: draft.group.id } : {}),
           title: decision.title,
           context: decision.context,
           question: decision.question,
@@ -880,13 +885,13 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
           anchors,
           priority: decision.priority,
         };
-        const lq = lead.question;
+        const risk = sources.map((s) => s.question).find((q) => q.kind === "risk");
         switch (kind) {
           case "scope":
             questions.push({ ...base, kind: "scope" });
             break;
           case "risk":
-            questions.push({ ...base, kind: "risk", category: lq.kind === "risk" ? lq.category : "other" });
+            questions.push({ ...base, kind: "risk", category: risk?.category ?? "other" });
             break;
           case "pattern":
             questions.push({ ...base, kind: "pattern", existing: related });

@@ -222,6 +222,11 @@ export const EditOutputSchema = z.object({
           .array(z.string())
           .min(1)
           .describe("The candidate ids of the choice (and the choices it settles) this decision is made of"),
+        kind: z
+          .enum(["scope", "risk", "pattern", "atypical", "evidence"])
+          .describe(
+            "What the decision asks about, one of its candidates' kinds: 'scope' whether to build it, 'risk' what could go wrong, 'pattern' whether others should copy this way, 'atypical' a departure from the usual way, 'evidence' whether the proof is enough"
+          ),
         layer: z
           .enum(["big-picture", "architecture", "details"])
           .describe("The outermost layer where a reviewer can make this decision"),

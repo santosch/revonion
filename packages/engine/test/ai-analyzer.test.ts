@@ -107,11 +107,12 @@ const threadBase = (commit: string): ReviewThread => ({
   comments: [{ author: "reviewer", body: "Rename it?", createdAt: "2026-11-02T10:00:00Z" }],
 });
 
-/** The candidates the edit prompt shows: id, title, layer. */
+/** The candidates the edit prompt shows: id, title, kind, layer. */
 function candidatesIn(prompt: string) {
-  return [...prompt.matchAll(/^### (c\d+): (.*)\n\w+, ([\w-]+) layer/gm)].map(([, id, title, layer]) => ({
+  return [...prompt.matchAll(/^### (c\d+): (.*)\n(\w+), ([\w-]+) layer/gm)].map(([, id, title, kind, layer]) => ({
     id: id!,
     title: title!,
+    kind: kind as EditOutput["questions"][number]["kind"],
     layer: layer as "big-picture" | "architecture" | "details",
   }));
 }
@@ -126,6 +127,7 @@ function keeping(request: ModelRequest, ids?: string[]): EditOutput {
       const candidate = all.find((c) => c.id === id);
       return {
         from: [id],
+        kind: candidate?.kind ?? "risk",
         layer: candidate?.layer ?? "details",
         title: candidate?.title ?? id,
         context: "…",
@@ -555,15 +557,49 @@ describe("the AI analyzer", () => {
         questions: [{ ...candidate("atypical", "Unusual"), groupKey: "invoice-route" }],
         warnings: [],
       }),
-      // The atypical question (c2) leads.
+      // One decision, of the atypical candidate's (c2) kind.
       edit: (request) => ({
         ...keeping(request),
-        questions: [{ ...keeping(request).questions[1]!, from: ["c2", "c1"] }],
+        questions: [{ ...keeping(request).questions[1]!, from: ["c1", "c2"] }],
       }),
     });
     const { bundle, warnings } = await run(runtime);
-    expect(bundle.questions.map((q) => [q.kind, q.kind === "risk" ? q.category : ""])).toEqual([["risk", "other"]]);
+    // Its category comes from the risk candidate.
+    expect(bundle.questions.map((q) => [q.kind, q.kind === "risk" ? q.category : ""])).toEqual([["risk", "security"]]);
     expect(warnings).toEqual([]);
+  });
+
+  it("gives a merged decision the kind the edit pass chose, with what that kind shows", async () => {
+    const question = <K extends "pattern" | "risk">(kind: K) => ({
+      kind,
+      layer: "architecture" as const,
+      category: "other" as const,
+      title: kind,
+      context: "…",
+      question: "?",
+      options: options(["Fine", "Change"]),
+      anchors: [{ path: "src/api/invoice.ts", side: "new" as const, startLine: 1, endLine: 1 }],
+      priority: 50,
+      related: kind === "pattern" ? [{ path: "src/api/auth.ts", side: "new" as const, startLine: 1, endLine: 3 }] : [],
+      evidenceIds: [],
+    });
+    const { runtime } = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () => emptyInvestigation({ questions: [question("risk")] }),
+      // About the PR as a whole: the decision takes its group from the risk candidate.
+      patterns: () => ({ questions: [{ ...question("pattern"), groupKey: "" }], warnings: [] }),
+      edit: (request) => ({
+        ...keeping(request),
+        questions: [{ ...keeping(request).questions[0]!, from: ["c1", "c2"], kind: "pattern" }],
+      }),
+    });
+    const { bundle } = await run(runtime);
+    expect(bundle.questions).toHaveLength(1);
+    expect(bundle.questions[0]).toMatchObject({
+      kind: "pattern",
+      groupId: "g-invoice-route",
+      existing: [{ path: "src/api/auth.ts", code: expect.stringContaining("withAuth") }],
+    });
   });
 
   it("drops questions about code that isn't there, and keeps what the edit pass keeps once", async () => {
@@ -630,6 +666,7 @@ describe("the AI analyzer", () => {
         questions: [
           {
             from: ["c1", "c2"],
+            kind: "risk",
             layer: "architecture",
             title: "Where comments outside the diff go",
             context: "Inline is rejected; the body loses applyable suggestions.",
