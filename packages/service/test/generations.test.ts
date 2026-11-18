@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Git, StateDir, type GitHubSource } from "@revonion/engine";
 import { parseBundle, type Generation, type PullRequest, type ReviewBundle } from "@revonion/schema";
 import { demoBundle } from "@revonion/ui/demo";
@@ -107,6 +107,31 @@ describe("generating on this machine", () => {
     const helpers = (await clone.run(["config", "--get-all", "credential.helper"])).split("\n");
     expect(helpers).toContain(CREDENTIAL_HELPER);
     expect(helpers.join("\n")).not.toContain("OLD_TOKEN_ENV");
+  });
+
+  it("lets several processes use one cache: work on a clone takes turns, clean leaves running ones' checkouts", async () => {
+    // Two caches on one folder stand for two processes: they share nothing but the folder.
+    const url = () => `file://${source.repo.dir}`;
+    const first = new RepoCache(join(dir, "cache"), url);
+    const second = new RepoCache(join(dir, "cache"), url);
+    const pr = { owner: "acme", repo: "shop", number: 7, headSha: source.head, baseRef: "main" };
+    // A lock left by a process that is gone (no process has an id this high) is taken over.
+    const lock = join(dir, "cache", "repos", "acme", "shop.git.lock");
+    mkdirSync(dirname(lock), { recursive: true });
+    writeFileSync(lock, "999999999");
+
+    const checkouts = await Promise.all([first.checkout(pr), second.checkout(pr), first.checkout(pr)]);
+    for (const c of checkouts) expect(existsSync(join(c.root, "src", "b.ts"))).toBe(true);
+    expect(existsSync(lock)).toBe(false);
+
+    // Checkouts of a process that is gone, or named before they carried their process, are removed.
+    const worktrees = join(dir, "cache", "worktrees");
+    mkdirSync(join(worktrees, "acme-shop-7-p999999999-0123abcd"));
+    mkdirSync(join(worktrees, "acme-shop-7-0123abcd"));
+    await second.clean();
+    expect(readdirSync(worktrees).toSorted()).toEqual(checkouts.map((c) => basename(c.root)).toSorted());
+    await Promise.all(checkouts.map((c) => c.dispose()));
+    expect(readdirSync(worktrees)).toEqual([]);
   });
 
   it("runs one generation per PR at a time and says why one failed", async () => {
