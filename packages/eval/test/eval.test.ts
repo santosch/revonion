@@ -54,7 +54,7 @@ const finding = (id: string, run: number, kind: Finding["kind"] = "decision", in
 });
 
 describe("matching", () => {
-  it("drops unknown ids, keeps a finding in its first issue, and gives left-out findings their own", () => {
+  it("drops unknown ids, lets a finding raise several issues, and gives left-out findings their own", () => {
     const findings = [finding("r1.d1", 1), finding("r2.d1", 2), finding("r2.w1", 2, "warning")];
     const result = normalize(
       {
@@ -70,8 +70,10 @@ describe("matching", () => {
         { id: "e2", text: "missing" },
       ]
     );
+    // r2.d1 raises both issues (e.g. a decision that names two gaps in the proof).
     expect(result.issues).toEqual([
       { name: "Auth", weight: "high", findings: ["r1.d1", "r2.d1"] },
+      { name: "Again", weight: "low", findings: ["r2.d1"] },
       { name: "r2.w1", weight: "medium", findings: ["r2.w1"] },
     ]);
     expect(result.expected).toEqual([

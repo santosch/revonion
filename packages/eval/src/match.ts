@@ -49,7 +49,7 @@ const OutputSchema = z.object({
 
 const SYSTEM = `You compare automated code reviews of the same pull request. Several runs reviewed the same code. Each produced findings: decisions it asks the reviewer to make, warnings next to the code, and mismatches between the PR's description and its code.
 
-Group the findings into issues: findings are one issue when they are about the same underlying problem or choice in the code, even when worded differently, framed as a decision in one run and as a warning in another, or pointing at nearby lines. They are one issue only if acting on one settles the other; the same file or topic alone is not enough. Every finding belongs to exactly one issue; an issue may have findings from one run only.
+Group the findings into issues: findings are one issue when they are about the same underlying problem or choice in the code, even when worded differently, framed as a decision in one run and as a warning in another, or pointing at nearby lines. They are one issue only if acting on one settles the other; the same file or topic alone is not enough. Every finding belongs to at least one issue; an issue may have findings from one run only. A finding that raises several separate problems (e.g. a decision about the proof that names several gaps, each with its own option) belongs to each of those issues.
 
 Give each issue a weight: "high" when a reviewer must know it before merging (a real bug, a security, data or money risk, a choice that is costly to undo later); "medium" when it is worth raising; "low" when it is minor (polish, wording, docs, unlikely edge cases).
 
@@ -72,8 +72,9 @@ function promptOf(findings: Finding[], expected: Expected[]): string {
 }
 
 /**
- * Makes the model's answer whole: unknown ids dropped, a finding in two issues kept in the first,
- * findings it left out each an issue of their own, every expected finding listed once.
+ * Makes the model's answer whole: unknown ids dropped, each finding once per issue (a finding may
+ * raise several issues), findings it left out each an issue of their own, every expected finding
+ * listed once.
  */
 export function normalize(
   output: z.infer<typeof OutputSchema>,
@@ -84,7 +85,7 @@ export function normalize(
   const placed = new Set<string>();
   const issues: Issue[] = [];
   for (const issue of output.issues) {
-    const own = [...new Set(issue.findings)].filter((id) => known.has(id) && !placed.has(id));
+    const own = [...new Set(issue.findings)].filter((id) => known.has(id));
     if (own.length === 0) continue;
     for (const id of own) placed.add(id);
     issues.push({ name: issue.name.trim() || known.get(own[0]!)!.title, weight: issue.weight, findings: own });
