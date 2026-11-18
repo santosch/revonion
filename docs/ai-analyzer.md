@@ -1,6 +1,6 @@
 # AI analyzer
 
-> Status: the **Claude Code** and **Codex runtimes** with the map, investigate, patterns, evidence, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: the **Claude Code** and **Codex runtimes** with the map, investigate, patterns, evidence, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `revonion generate`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 

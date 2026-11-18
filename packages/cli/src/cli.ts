@@ -32,15 +32,13 @@ generate options:
   --json               Print the bundle as JSON on stdout (progress goes to stderr)
   --html <file>        Also write the review as a single HTML file
   --state-dir <dir>    Where rounds are kept (default: Revonion's storage, see below)
-  --force              Review even if the checkout isn't at the PR's head commit
 
-  --ai                 Explain the PR and ask the questions that need a human, using your
-                       coding agent (installed and signed in, or with an API key)
+  The agents run on your coding agent, installed and signed in (or with an API key):
   --agent <agent>      claude-code (default) or codex
   --model <id>         The model (default: ${DEFAULT_MODEL} on Claude Code, Codex's own on Codex)
-  --billing <mode>     Claude Code only. auto: as Claude Code decides (an ANTHROPIC_API_KEY wins over the
-                       sign-in); subscription: ignore API keys, use the signed-in account
-                       (default: auto)
+  --billing <mode>     Claude Code only. auto: as Claude Code decides (an ANTHROPIC_API_KEY
+                       wins over the sign-in); subscription: ignore API keys, use the
+                       signed-in account (default: auto)
   --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed
                        lines, at least $2)
   --style <style>      How the texts are written: ste (Simplified Technical English, short
@@ -93,8 +91,6 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
       "json": { type: "boolean", default: false },
       "html": { type: "string" },
       "state-dir": { type: "string" },
-      "force": { type: "boolean", default: false },
-      "ai": { type: "boolean", default: false },
       "agent": { type: "string" },
       "model": { type: "string" },
       "billing": { type: "string", default: "auto" },
@@ -121,30 +117,18 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
   if (style !== undefined && !isWritingStyle(style)) {
     throw new UsageError(`--style must be one of ${WRITING_STYLES.join(", ")}, got "${style}"`);
   }
-  if (
-    !values.ai &&
-    (agent !== undefined ||
-      values.model !== undefined ||
-      values["max-cost"] !== undefined ||
-      billing !== "auto" ||
-      style !== undefined)
-  ) {
-    throw new UsageError("--agent, --model, --billing, --max-cost and --style only apply with --ai");
-  }
-  const analyzer = values.ai
-    ? aiAnalyzer({
-        runtime: agentRuntime(agent, { billing }),
-        ...(values.model ? { model: values.model } : {}),
-        ...(maxCost !== undefined ? { maxCostUsd: maxCost } : {}),
-        ...(style !== undefined ? { style } : {}),
-      })
-    : undefined;
+  // The agents' review. If the agent can't start, the PR is still sorted, with a warning that says why.
+  const analyzer = aiAnalyzer({
+    runtime: agentRuntime(agent, { billing }),
+    ...(values.model ? { model: values.model } : {}),
+    ...(maxCost !== undefined ? { maxCostUsd: maxCost } : {}),
+    ...(style !== undefined ? { style } : {}),
+  });
   const { bundle, path, warnings } = await generate({
     cwd: io.cwd,
-    ...(analyzer ? { analyzer } : {}),
+    analyzer,
     ...(pr !== undefined ? { pr } : {}),
     ...(values["state-dir"] ? { stateDir: values["state-dir"] } : {}),
-    force: values.force,
     onProgress: (message) => io.stderr(message),
   });
   for (const warning of warnings) io.stderr(`warning: ${warning}`);

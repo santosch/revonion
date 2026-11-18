@@ -89,7 +89,7 @@ jobs:
           MAX_COST: ${{ inputs.max-cost }}
           STYLE: ${{ inputs.style }}
         run: |
-          args=(generate --ai --pr "$PR" --state-dir "$RUNNER_TEMP/revonion")
+          args=(generate --pr "$PR" --state-dir "$RUNNER_TEMP/revonion")
           if [ -n "$MODEL" ]; then args+=(--model "$MODEL"); fi
           if [ -n "$MAX_COST" ]; then args+=(--max-cost "$MAX_COST"); fi
           if [ -n "$STYLE" ]; then args+=(--style "$STYLE"); fi

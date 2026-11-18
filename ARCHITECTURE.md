@@ -105,7 +105,7 @@ Rules for questions:
 | `@revonion/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@revonion/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
 | `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files and the review on GitHub, generating a PR's review (on this machine or in GitHub Actions), the local server for the app | its own cache (planned) |
-| `revonion` (cli) | `generate` (with `--ai`), `serve`, `start`, `html`. JSON on stdout for integrations | `generate` in a checkout |
+| `revonion` (cli) | the app, `generate`, `serve`, `start`, `html`. JSON on stdout for integrations | `generate` in a checkout |
 | `@revonion/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@revonion/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
 | `@revonion/app` | Standalone app in the browser. On `revonion serve`: lists the PRs and reviews, generates reviews, keeps answers on this machine, and syncs viewed files and the review with GitHub; elsewhere it opens a bundle file | no |
@@ -199,7 +199,7 @@ A background server takes a free port when 4420 is taken, and stops after 30 min
 Every front end that uses the service can choose:
 
 - **On this machine:** the service keeps one slim clone per repository in its cache (`--filter=blob:none`), checks out exactly the PR's head commit in a temporary worktree per run and deletes it once the bundle is written. Git gets the token from a credential helper that answers for `https://github.com` only, and checkouts don't run git-lfs (a PR's `.lfsconfig` could point it elsewhere). A run asked for the AI analysis fails when it can't start (e.g. Claude Code isn't on the PATH) instead of saving a review without it. The user's own working copies are never touched, and the commit can't be wrong. Billed to the local Claude Code's sign-in (subscription) or an API key.
-- **In GitHub Actions:** the service starts a `workflow_dispatch` workflow (`packages/service/workflows/revonion.yml`, to copy into the repository) with the PR, model, cost limit, writing style and a request id; it checks out the PR, runs `generate --ai` with an API key secret, and uploads the bundle as an artifact. The service finds the run by its request id, follows it, downloads the artifact, checks that it is the PR's review, and numbers it as the next round of the reviews on this machine. Nothing runs on the user's machine; the workflow runs from the default branch, and the PR's code is only read, never executed.
+- **In GitHub Actions:** the service starts a `workflow_dispatch` workflow (`packages/service/workflows/revonion.yml`, to copy into the repository) with the PR, model, cost limit, writing style and a request id; it checks out the PR, runs `generate` with an API key secret, and uploads the bundle as an artifact. The service finds the run by its request id, follows it, downloads the artifact, checks that it is the PR's review, and numbers it as the next round of the reviews on this machine. Nothing runs on the user's machine; the workflow runs from the default branch, and the PR's code is only read, never executed.
 
 The CLI's `generate` runs inside an existing checkout as well (for CI and scripts).
 
@@ -220,7 +220,7 @@ Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
 ### CI
 
-`revonion generate --ai --pr $PR --html out/review.html`, triggered on demand (label or `/revonion` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
+`revonion generate --pr $PR --html out/review.html`, triggered on demand (label or `/revonion` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
 
 ### weltmaschine (claubsidian)
 
@@ -235,7 +235,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 
 1. Find the repository root and `owner/repo` from the `origin` remote; the PR from `--pr` or the open PR of the current branch.
 2. Read the PR from GitHub (behind the `GitHubSource` interface: Octokit in production, a fake in tests).
-3. Refuse unless local `HEAD` is the PR's head commit (`--force` overrides with a warning, except with `--ai`, which reads the checkout); warn about uncommitted changes.
+3. Refuse unless local `HEAD` is the PR's head commit, since the agents read the checkout; warn about uncommitted changes.
 4. Diff from the merge base to the head, like GitHub. Exact paths come from `git diff -z --name-status`, counts and binary files from `--numstat -z`, hunks from the patch; the three must agree file by file.
 5. Prove what is harmless, conservatively:
    - `rename-only`: moved with 100% similarity.
