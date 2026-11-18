@@ -15,7 +15,7 @@ import { cx, plural } from "../util";
 // the structure, each group, the proven-harmless page and the submit page; the row you're in
 // opens its pages (a group's decisions and its details, and under the details the decisions about
 // its code). Small headings between the groups give orientation: one "Groups" heading, or the
-// sections of a PR with many groups. The current page's row is lighter, and that highlight glides
+// sections of a PR with many groups, and "Finish" for what follows them. The current page's row is lighter, and that highlight glides
 // along as you move.
 
 const TRIAGE_BORDER = {

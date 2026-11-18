@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 import { demoBundle } from "../demo/demo-bundle";
 import { descriptionMarkdown } from "../src/model/description";
 import { codeWidth, toSplitRows, type CodeLine } from "../src/model/diff";
-import { buildPath, groupDecisionSteps, parentOf, stepForQuestion, stepKey, trail } from "../src/model/path";
+import {
+  buildPath,
+  groupDecisionSteps,
+  parentOf,
+  sidebarLines,
+  stepForQuestion,
+  stepKey,
+  trail,
+} from "../src/model/path";
 import { buildModel } from "../src/model/review-model";
 import { resolveShortcut } from "../src/model/shortcuts";
 
@@ -68,6 +76,21 @@ describe("buildPath", () => {
       "Code",
       model.questionById.get("q-atypical-errors")!.title,
     ]);
+  });
+
+  it("heads the groups and, apart from them, the review's end in the sidebar", () => {
+    const model = buildModel(demo());
+    const path = buildPath(model);
+    const lines = sidebarLines(model, path, 0).map((line) =>
+      line.kind === "heading" ? `# ${line.label}` : stepKey(path[line.index]!)
+    );
+    const top = lines.filter((l) => l.startsWith("# ") || !l.startsWith("decision:"));
+    expect(top.slice(top.indexOf("# Groups") - 2, top.indexOf("# Groups") + 1)).toEqual([
+      "big-picture",
+      "structure",
+      "# Groups",
+    ]);
+    expect(top.slice(-3)).toEqual(["# Finish", "harmless", "summary"]);
   });
 
   it("asks a routine group's code decisions right after its page, which has no code page", () => {

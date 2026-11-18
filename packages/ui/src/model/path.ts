@@ -225,6 +225,7 @@ export function sidebarLines(model: ReviewModel, path: Step[], current: number):
   const lines: SidebarLine[] = [];
   let lastSection: string | undefined;
   let groupsStarted = false;
+  let finishing = false;
   path.forEach((step, index) => {
     let depth = 0;
     for (let up = parentOf(path, index); up !== undefined; up = parentOf(path, up)) depth++;
@@ -237,6 +238,11 @@ export function sidebarLines(model: ReviewModel, path: Step[], current: number):
       if (!sectioned && !groupsStarted) lines.push({ kind: "heading", label: "Groups", before: index });
       lastSection = section;
       groupsStarted = true;
+    }
+    // What comes after the groups is the review's end, not part of the last section.
+    if ((step.kind === "harmless" || step.kind === "summary") && groupsStarted && !finishing) {
+      lines.push({ kind: "heading", label: "Finish", before: index });
+      finishing = true;
     }
     lines.push({ kind: "page", index, depth });
   });
