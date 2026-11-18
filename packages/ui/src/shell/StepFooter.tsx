@@ -23,7 +23,7 @@ export function StepFooter() {
 
   return (
     <footer className="or:flex or:h-14 or:shrink-0 or:items-center or:gap-3 or:border-t or:border-line or:px-4">
-      <Button variant="quiet" onClick={previous} disabled={position.index === 0} shortcut="←">
+      <Button onClick={previous} disabled={position.index === 0} shortcut="←">
         Back
       </Button>
       {step.kind !== "summary" &&
