@@ -18,10 +18,12 @@
     "check:licenses": "node scripts/check-licenses.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm check:licenses",
     "eval": "node --conditions=source packages/eval/src/bin.ts",
-    "diagrams": "node scripts/readme-diagrams.ts"
+    "diagrams": "node scripts/readme-diagrams.ts",
+    "release:pack": "pnpm -r build && node scripts/pack.ts"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
+    "esbuild": "^0.28.2",
     "eslint-plugin-react-dom": "5.28.3",
     "eslint-plugin-react-refresh": "0.5.7",
     "eslint-plugin-react-web-api": "5.28.3",

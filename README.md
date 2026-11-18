@@ -103,7 +103,17 @@ The agents then run on GitHub, billed to an API key there, and Revonion picks up
 
 ## Embedding Revonion
 
-Other tools can host the review. `@revonion/ui` exports the review as a React component (`<Revonion bundle={…} />`) that takes stores for answers, viewed files and the GitHub review from its host. `revonion start` starts the local server without opening anything and prints `{"port":…,"pid":…}`. Its API (reviews, generating, answers, the GitHub review) is described in [ARCHITECTURE.md](./ARCHITECTURE.md#the-local-server).
+Other tools can host the review. `npm install revonion` (with React 19) gives them `revonion/ui`, the review as a React component, and `revonion/schema`, its formats and parsers:
+
+```tsx
+import { Revonion } from "revonion/ui";
+import "revonion/ui/style.css";
+import { parseBundle } from "revonion/schema";
+
+<Revonion bundle={review} answerStore={store} shortcuts="within" />
+```
+
+The host passes stores for answers, viewed files and the GitHub review. `revonion start` starts the local server without opening anything and prints `{"port":…,"pid":…}`; its API (reviews, generating, answers, the GitHub review) is described in [ARCHITECTURE.md](./ARCHITECTURE.md#the-local-server).
 
 ## Development
 
@@ -113,6 +123,7 @@ pnpm build
 pnpm check                         # typecheck, lint, format, tests, licence check
 pnpm --filter @revonion/app dev    # the app with a demo review: http://127.0.0.1:4410/?demo
 pnpm diagrams                      # redraws the diagrams in this README
+pnpm release:pack                  # builds the npm package in release/ (then npm pack there)
 ```
 
 | Package | What it is |

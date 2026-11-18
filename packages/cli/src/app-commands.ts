@@ -35,8 +35,13 @@ import { UsageError } from "./usage.ts";
 
 const DEFAULT_PORT = 4420;
 
-/** The built app that `serve` hands to the browser. */
+/**
+ * The built app that `serve` hands to the browser: next to this file in the published package,
+ * else the workspace's build.
+ */
 function appDir(): string {
+  const bundled = fileURLToPath(new URL("./app", import.meta.url));
+  if (existsSync(join(bundled, "index.html"))) return bundled;
   return join(dirname(fileURLToPath(import.meta.resolve("@revonion/app/package.json"))), "dist");
 }
 
