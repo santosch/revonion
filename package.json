@@ -17,7 +17,8 @@
     "format:check": "oxfmt --check",
     "check:licenses": "node scripts/check-licenses.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm check:licenses",
-    "eval": "node --conditions=source packages/eval/src/bin.ts"
+    "eval": "node --conditions=source packages/eval/src/bin.ts",
+    "diagrams": "node scripts/readme-diagrams.ts"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",

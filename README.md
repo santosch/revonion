@@ -1,76 +1,56 @@
-# Revonion
+<p align="center"><img src="packages/app/public/revonion.svg" width="88" alt=""></p>
 
-**Review large, AI-written pull requests without drowning in them.**
+<h1 align="center">Revonion</h1>
 
-Large PRs feel like a wall of code. Revonion turns them into a short, ordered list of decisions that only a human can make, each with just enough context to make it.
+<p align="center"><b>A team of AI agents reads the whole pull request.<br>You make the calls that need a human.</b></p>
 
-- **Outside in, like an onion:** the big picture first (should this exist, does it do what it says), then the PR group by group: each group's structure, the decisions about it, its code.
-- **Grouped, not alphabetical:** changes are grouped into meaningful slices across files, in an order that tells the story. Routine and trivial groups get one page with their structure, the code a click away; proven-harmless ones come last, to skim.
-- **Only what needs a human:** whether it should be built at all, risky code, patterns others will copy, and whether the evidence shows it works. Everything else is the machine's job.
-- **Rounds:** a push starts the next round. Groups whose code didn't change keep their analysis, decisions you made aren't asked again, and earlier comments are checked against the new code.
+AI writes code faster than anyone can review it. A 3,000-line pull request lands, and the honest choices are an afternoon of reading or a skim and a hope. Revonion is the third one. A team of AI agents goes through every changed line, each looking for one thing a human has to judge. An editor agent turns what they found into a short review that tells the PR's story in order. You answer the decisions that matter, and your answers land on GitHub as review comments.
+
+On a real 3,600-line pull request, that's **9 decisions and about 8 minutes of reading**.
 
 ## How a review is made
 
-```mermaid
-flowchart TB
-  pr(["Pull request"]) --> engine["Engine<br/>no AI"] --> map["Map<br/>Build this at all?"]
-  map --> investigate["Investigate<br/>What could go wrong?"]
-  map --> patterns["Patterns<br/>What will others copy?"]
-  map --> evidence["Evidence<br/>What proves it works?"]
-  map --> feedback["Feedback<br/>Comments addressed?"]
-  investigate & patterns & evidence & feedback --> edit["Edit<br/>one decision per choice"]
-  edit --> polish["Polish<br/>short, plain texts"] --> you(["You"])
-  engine -. proven harmless .-> you
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.svg">
+  <img alt="A pull request goes through the engine, which proves the harmless files, and a map agent that groups the rest. A team of agents works on it in parallel: investigators, a pattern scout, an evidence auditor and a feedback checker. An editor agent turns their findings into the decisions you make." src="docs/images/flow-light.svg">
+</picture>
 
-  classDef step fill:transparent,stroke:#a1a1aa,stroke-width:1px
-  classDef agent fill:transparent,stroke:#a1a1aa,stroke-width:1px,stroke-dasharray:4 3
-  classDef person fill:transparent,stroke:#2563eb,stroke-width:2px
-  class pr,engine,map,edit,polish step
-  class investigate,patterns,evidence,feedback agent
-  class you person
-```
+- **The engine (no AI)** reads the diff and the CI checks and proves what's harmless with deterministic checks: lockfiles, generated code, pure formatting. Those files never reach a model.
+- **The map agent** sorts the rest into groups that tell the PR's story, notes where the code and the description disagree, and asks whether the change should exist at all.
+- **The agent team works in parallel**, each agent on one question:
+  - investigators, one per group: what could go wrong?
+  - a pattern scout: what will others copy, and does it fit the repository?
+  - an evidence auditor: do the tests and checks prove that it works?
+  - a feedback checker: were the earlier comments really fixed?
 
-- **Engine:** reads the diff and the CI checks, and proves what it can without AI: lockfiles, generated code, pure formatting, renames. Those files skip the analysis.
-- **Map:** sorts the rest into groups that tell the story, notes where the code and the description don't match, asks whether the PR should be built at all, and guesses how much each group needs you.
-- **Agents**, at the same time, each on one thing a human is needed for: an investigation per group for what could go wrong, and across the whole PR the patterns it sets and the evidence that it works. From round 2, earlier comments are checked against the new code. Every group is investigated; the map's guess only sets how deep. A group guessed trivial gets a short look, and the full investigation if the look disagrees. The agents only read the checkout; nothing in the repository runs or steers them.
-- **Edit:** turns everything raised into one decision per underlying choice. What needs no decision becomes a warning next to its code, written as the comment the author would get.
-
-Details: [docs/ai-analyzer.md](./docs/ai-analyzer.md).
+  They read the whole repository, but they can't change anything, and nothing in the pull request can steer them. Coming back with nothing is a valid result.
+- **The editor agent** merges everything into one decision per real choice, each with its code and concrete options. Small things become comments next to the code, ready to send.
 
 ## What you go through
 
-```mermaid
-flowchart LR
-  big["Big picture"] --> structure["Structure"] --> groups
-  subgraph groups["Groups, in story order"]
-    direction TB
-    needs["Needs you<br/>page · decisions · code"]
-    routine["Routine<br/>one page"]
-    trivial["Trivial<br/>one page"]
-  end
-  groups --> harmless["Proven harmless<br/>skim"] --> submit(["Submit"])
-
-  classDef step fill:transparent,stroke:#a1a1aa,stroke-width:1px
-  classDef needs fill:transparent,stroke:#e11d48,stroke-width:2px
-  classDef routine fill:transparent,stroke:#eab308,stroke-width:2px
-  classDef trivial fill:transparent,stroke:#c5aa59,stroke-width:2px
-  classDef person fill:transparent,stroke:#2563eb,stroke-width:2px
-  class big,structure,harmless step
-  class needs needs
-  class routine routine
-  class trivial trivial
-  class submit person
-  style groups fill:transparent,stroke:#a1a1aa,stroke-dasharray:4 3
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/walk-dark.svg">
+  <img alt="First the big picture, then each group in story order, by attention: needs you, routine, trivial. Proven-harmless files come last, then you submit to GitHub." src="docs/images/walk-light.svg">
+</picture>
 
 Every group gets one of three levels of attention:
-- **Red:** you decide something.
-- **Yellow:** you should know what goes on. Trivial is its quiet end: changes that can't alter what the program does, like texts, comments or renames.
-- **Gray:** proven harmless by the tooling.
 
-Groups stay in story order whatever their level; only the proven-harmless ones wait at the end. Your comments go to your pending review on GitHub as you write them, and you submit it at the end.
+| Level | Meaning |
+|---|---|
+| Red | you decide something |
+| Yellow | you should know what goes on; trivial is its quiet end (texts, renames, comments) |
+| Gray | proven harmless by the tooling, to skim |
 
-> Status: the review UI, a standalone viewer app, a single-file HTML viewer and the engine + CLI work. Real PRs are sorted and checked deterministically; with `--ai` they're also explained and the questions that need a human are asked, through your own Claude Code. See [ARCHITECTURE.md](./ARCHITECTURE.md).
+Groups stay in story order whatever their level; only the proven-harmless ones wait at the end. Your comments go into your pending review on GitHub as you write them, and files you mark as seen are ticked as viewed there, and the other way round.
+
+## Why it's different
+
+- **Humans only where humans are needed.** It follows how [Anthropic reviews its own code](https://claude.dev/blog/solving-code-review-at-anthropic/): machines do the line-by-line reading. People decide whether a change should be built, judge risky code and patterns others will copy, and read the evidence.
+- **Grounded, never invented.** Agents point at lines. Revonion checks every pointer against the code and shows the code itself, so a claim about code that isn't there is dropped.
+- **Measured, not guessed.** An evaluation harness reviews the same pull requests again and again. It checks that runs agree with each other and that they find what human reviewers found. Every change to the agents is measured before it ships ([docs/evaluation.md](./docs/evaluation.md)).
+- **Your agents, your subscription.** The agents run on your own Claude Code or Codex CLI, signed in as it is. No new account, no keys handed over.
+- **Built for rounds.** After a push, only what changed is analysed again; your answers stay, and earlier comments are checked against the new code.
+- **Embeddable.** The review is a React component with a small API, so other tools can host it.
 
 ## Try it
 
