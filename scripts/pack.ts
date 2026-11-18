@@ -18,7 +18,9 @@ const pkg = (name: string) =>
   };
 
 /** Revonion's version: the one the CLI reports. */
-const VERSION = /VERSION = "([^"]+)"/.exec(readFileSync(join(ROOT, "packages/engine/src/version.ts"), "utf8"))![1]!;
+const VERSION = /VERSION: string = "([^"]+)"/.exec(
+  readFileSync(join(ROOT, "packages/engine/src/version.ts"), "utf8")
+)![1]!;
 
 for (const built of ["app/dist/index.html", "viewer/dist/viewer.html", "ui/dist/index.js", "schema/dist/index.js"]) {
   if (!existsSync(join(ROOT, "packages", built)))

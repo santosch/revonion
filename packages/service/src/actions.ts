@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { Octokit } from "@octokit/rest";
-import { nextRound, StateDir } from "@revonion/engine";
+import { nextRound, StateDir, UNRELEASED, VERSION } from "@revonion/engine";
 import { parseBundle, type AnalysisSettings, type PrRef, type ReviewBundle } from "@revonion/schema";
 import { unzipSync } from "fflate";
 
@@ -147,6 +147,9 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
       "max-cost": options.settings.maxCostUsd === undefined ? "" : String(options.settings.maxCostUsd),
       // Only when set: a workflow copied before it had this input refuses inputs it doesn't know.
       ...(options.settings.style ? { style: options.settings.style } : {}),
+      // The run makes the review with the same revonion as this one (a build from the repository
+      // has no published version: the run takes the latest).
+      ...(VERSION !== UNRELEASED ? { revonion: VERSION } : {}),
     })
     .catch((error: unknown) => {
       const status = (error as { status?: number }).status;

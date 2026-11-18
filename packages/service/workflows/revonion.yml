@@ -4,8 +4,6 @@
 #
 # Secrets:
 #   ANTHROPIC_API_KEY        pays for the analysis (Claude Code with an API key)
-#   REVONION_SOURCE_TOKEN  read access to the revonion repository, which the run builds
-#                              revonion from (until it's published on npm)
 #
 # The PR's code is only read: revonion runs Claude Code isolated from the checkout, with
 # read-only tools, and never executes anything from the PR.
@@ -35,6 +33,10 @@ on:
         description: How the texts are written, ste, detailed or caveman (empty for revonion's default)
         required: false
         default: ""
+      revonion:
+        description: The revonion version from npm (set by revonion to its own; latest when started by hand)
+        required: false
+        default: latest
 
 permissions:
   contents: read
@@ -56,28 +58,15 @@ jobs:
           # The analysis reads this folder: no token in its .git/config.
           persist-credentials: false
 
-      - name: Check out revonion
-        uses: actions/checkout@v4
-        with:
-          repository: santosch/onion-review
-          token: ${{ secrets.REVONION_SOURCE_TOKEN }}
-          path: revonion
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 24
 
-      - name: Build revonion and install Claude Code
-        working-directory: revonion
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-          # A version with the isolation flags the analysis relies on (--safe-mode, --restricted).
-          npm install -g @anthropic-ai/claude-code@2.1.316
+      - name: Install revonion and Claude Code
+        env:
+          REVONION: ${{ inputs.revonion }}
+        # Claude Code at a version with the isolation flags the analysis relies on (--safe-mode, --restricted).
+        run: npm install -g "revonion@${REVONION:-latest}" @anthropic-ai/claude-code@2.1.316
 
       - name: Analyse the PR
         working-directory: repo
@@ -93,7 +82,7 @@ jobs:
           if [ -n "$MODEL" ]; then args+=(--model "$MODEL"); fi
           if [ -n "$MAX_COST" ]; then args+=(--max-cost "$MAX_COST"); fi
           if [ -n "$STYLE" ]; then args+=(--style "$STYLE"); fi
-          node ../revonion/packages/cli/dist/bin.js "${args[@]}"
+          revonion "${args[@]}"
 
       - name: Keep the review
         uses: actions/upload-artifact@v4
