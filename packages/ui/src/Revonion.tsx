@@ -27,7 +27,8 @@ export interface RevonionProps {
   theme?: "light" | "dark" | "system";
   /**
    * Keyboard shortcuts on the whole page ("global", for a standalone app) or only while focus is
-   * inside the review ("within", for hosts with shortcuts of their own).
+   * inside the review ("within", for hosts with shortcuts of their own). With "within", the review
+   * itself can hold the focus, so a click anywhere in it keeps its shortcuts working.
    */
   shortcuts?: "global" | "within";
   /** The host's own controls, shown at the end of the top bar (e.g. theme, open another review). */
@@ -51,7 +52,15 @@ export function Revonion({
 }: RevonionProps) {
   const root = useRef<HTMLDivElement>(null);
   return (
-    <div ref={root} data-theme={theme} className={cx("or-root or:h-full or:w-full", className)}>
+    <div
+      ref={root}
+      data-theme={theme}
+      // With shortcuts only while the focus is inside, a click on something that can't take the
+      // focus (a heading, empty space) must leave it inside: the browser gives it to the nearest
+      // ancestor that can, which is then the review itself, not the host around it.
+      {...(shortcuts === "within" ? { tabIndex: -1 } : {})}
+      className={cx("or-root or:h-full or:w-full", shortcuts === "within" && "or:outline-none", className)}
+    >
       <MotionConfig reducedMotion="user">
         <ReviewProvider
           bundle={bundle}

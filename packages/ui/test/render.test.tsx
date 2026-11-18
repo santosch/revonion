@@ -35,6 +35,16 @@ describe("Revonion", () => {
     // the footer
     expect(html).toContain("Stop");
     expect(html).toContain("Next");
+    // The page's own shortcuts: the root needn't hold the focus.
+    expect(html).not.toMatch(/class="or-root[^"]*"[^>]*tabindex|tabindex="-1"[^>]*class="or-root/);
+  });
+
+  it("keeps the focus inside when embedded with shortcuts only while focused", () => {
+    const parsed = parseBundle(demoBundle);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const html = renderToString(<Revonion bundle={parsed.value} shortcuts="within" />);
+    // A click on something that can't take the focus gives it to the review's root, not the host.
+    expect(html).toMatch(/^<div data-theme="system" tabindex="-1" class="or-root[^"]*or:outline-none/);
   });
 });
 
