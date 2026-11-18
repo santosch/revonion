@@ -1,8 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { relative } from "node:path";
 import { parseArgs } from "node:util";
-import { aiAnalyzer, claudeCodeRuntime, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@revonion/engine";
-import { isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@revonion/schema";
+import { agentRuntime, aiAnalyzer, DEFAULT_MODEL, generate, GenerateError, VERSION } from "@revonion/engine";
+import { AGENTS, isAgent, isWritingStyle, parseBundle, WRITING_STYLES, type ReviewBundle } from "@revonion/schema";
 import { renderReviewHtml } from "@revonion/viewer";
 import { runLocalApp, runServe, runStart } from "./app-commands.ts";
 import { UsageError } from "./usage.ts";
@@ -35,9 +35,10 @@ generate options:
   --force              Review even if the checkout isn't at the PR's head commit
 
   --ai                 Explain the PR and ask the questions that need a human, using your
-                       Claude Code (it must be installed and signed in, or have an API key)
-  --model <id>         The model (default: ${DEFAULT_MODEL})
-  --billing <mode>     auto: as Claude Code decides (an ANTHROPIC_API_KEY wins over the
+                       coding agent (installed and signed in, or with an API key)
+  --agent <agent>      claude-code (default) or codex
+  --model <id>         The model (default: ${DEFAULT_MODEL} on Claude Code, Codex's own on Codex)
+  --billing <mode>     Claude Code only. auto: as Claude Code decides (an ANTHROPIC_API_KEY wins over the
                        sign-in); subscription: ignore API keys, use the signed-in account
                        (default: auto)
   --max-cost <usd>     Stop spending past this estimate (default: $5 per 1,000 changed
@@ -94,6 +95,7 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
       "state-dir": { type: "string" },
       "force": { type: "boolean", default: false },
       "ai": { type: "boolean", default: false },
+      "agent": { type: "string" },
       "model": { type: "string" },
       "billing": { type: "string", default: "auto" },
       "max-cost": { type: "string" },
@@ -111,19 +113,27 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
     throw new UsageError(`--max-cost must be an amount in dollars, got "${values["max-cost"]}"`);
   }
   if (values.model !== undefined && !values.model.trim()) throw new UsageError("--model needs a model name");
+  const agent = values.agent;
+  if (agent !== undefined && !isAgent(agent)) {
+    throw new UsageError(`--agent must be one of ${AGENTS.join(", ")}, got "${agent}"`);
+  }
   const style = values.style;
   if (style !== undefined && !isWritingStyle(style)) {
     throw new UsageError(`--style must be one of ${WRITING_STYLES.join(", ")}, got "${style}"`);
   }
   if (
     !values.ai &&
-    (values.model !== undefined || values["max-cost"] !== undefined || billing !== "auto" || style !== undefined)
+    (agent !== undefined ||
+      values.model !== undefined ||
+      values["max-cost"] !== undefined ||
+      billing !== "auto" ||
+      style !== undefined)
   ) {
-    throw new UsageError("--model, --billing, --max-cost and --style only apply with --ai");
+    throw new UsageError("--agent, --model, --billing, --max-cost and --style only apply with --ai");
   }
   const analyzer = values.ai
     ? aiAnalyzer({
-        runtime: claudeCodeRuntime({ billing }),
+        runtime: agentRuntime(agent, { billing }),
         ...(values.model ? { model: values.model } : {}),
         ...(maxCost !== undefined ? { maxCostUsd: maxCost } : {}),
         ...(style !== undefined ? { style } : {}),

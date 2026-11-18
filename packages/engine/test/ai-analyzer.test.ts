@@ -55,6 +55,7 @@ function scripted(script: Script, cost = 0.1) {
   const requests: ModelRequest[] = [];
   const runtime: Runtime = {
     name: "scripted",
+    defaultModel: "test-default",
     async run(request) {
       requests.push(request);
       const run = {
@@ -938,6 +939,7 @@ describe("the AI analyzer", () => {
     const { runtime, requests } = scripted({ map: (hunks) => map(hunks), edit: () => NO_EDIT }, 0.1);
     const timingOut: Runtime = {
       name: "scripted",
+      defaultModel: "test-default",
       run: (request, cwd) =>
         request.pass === "investigate" ? Promise.reject(new ModelError("took too long")) : runtime.run(request, cwd),
     };

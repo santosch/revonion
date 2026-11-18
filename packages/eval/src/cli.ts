@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { claudeCodeRuntime, DEFAULT_MODEL, revonionHome, type PassAnswer } from "@revonion/engine";
-import { parseBundle } from "@revonion/schema";
+import { isAgent, parseBundle } from "@revonion/schema";
 import { candidatesOf, findingsOf } from "./findings.ts";
 import { matchFindings, type Matching } from "./match.ts";
 import { evaluate, type Evaluation, type RunResult } from "./metrics.ts";
@@ -14,7 +14,7 @@ import { readingStats } from "./stats.ts";
 const USAGE = `How alike Revonion's reviews of the same PR are, run after run.
 
   pnpm eval run <case.json | owner/repo#number> [--runs 3] [--parallel 3] [--out <dir>] [--model <id>]
-                [--investigations <n>] [--max-cost <usd>]
+                [--investigations <n>] [--max-cost <usd>] [--agent claude-code|codex]
       Reviews the PR (at the case's commit, else its head) that many times, then compares the runs.
       Runs already in <dir> are kept, so an evaluation that stopped can go on.
   pnpm eval compare <dir>... [--out <dir>] [--candidates] [--rematch]
@@ -130,6 +130,7 @@ export async function main(argv: string[]): Promise<number> {
       "out": { type: "string" },
       "model": { type: "string" },
       "investigations": { type: "string" },
+      "agent": { type: "string" },
       "max-cost": { type: "string" },
       "rematch": { type: "boolean", default: false },
       "candidates": { type: "boolean", default: false },
@@ -140,6 +141,10 @@ export async function main(argv: string[]): Promise<number> {
     case "run": {
       const spec = positionals[0];
       if (!spec) break;
+      if (values.agent !== undefined && !isAgent(values.agent)) {
+        console.error(`--agent must be claude-code or codex, got "${values.agent}"`);
+        return 2;
+      }
       const evalCase = await readCase(spec);
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
       const out = resolve(values.out ?? join(revonionHome(), "eval", `${evalCase.name}-${stamp}`));
@@ -149,6 +154,7 @@ export async function main(argv: string[]): Promise<number> {
         out,
         ...(values.model ? { model: values.model } : {}),
         ...(values.investigations ? { investigations: Number(values.investigations) } : {}),
+        ...(isAgent(values.agent) ? { agent: values.agent } : {}),
         ...(values["max-cost"] ? { maxCostUsd: Number(values["max-cost"]) } : {}),
         log: (message) => console.error(message),
       });

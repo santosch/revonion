@@ -26,6 +26,9 @@ export interface ClaudeCodeOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+/** The model of an analysis on Claude Code that names none. */
+export const DEFAULT_MODEL = "claude-opus-5-5";
+
 const READ_ONLY_TOOLS = "Read,Grep,Glob";
 
 /** The command line for one request; the prompt itself goes in on stdin. */
@@ -149,6 +152,7 @@ export function claudeCodeRuntime(options: ClaudeCodeOptions = {}): Runtime {
   const timeoutMs = options.timeoutMs ?? 20 * 60 * 1000;
   return {
     name: "claude-code",
+    defaultModel: DEFAULT_MODEL,
     run: (request, cwd, signal) =>
       new Promise<ModelResponse>((resolve, reject) => {
         signal?.throwIfAborted();

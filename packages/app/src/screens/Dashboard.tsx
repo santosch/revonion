@@ -236,6 +236,8 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
                 onRunnerChange={data.setRunner}
                 style={data.style}
                 onStyleChange={data.setStyle}
+                agent={data.agent}
+                onAgentChange={data.setAgent}
               />
               <button
                 type="button"

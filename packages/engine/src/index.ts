@@ -1,7 +1,8 @@
 export { generate, GenerateError, type GenerateOptions, type GenerateResult } from "./generate.ts";
 export { basicAnalyzer, type Analysis, type AnalysisInput, type Analyzer } from "./analyzer.ts";
-export { aiAnalyzer, DEFAULT_MODEL, type AiAnalyzerOptions, type Pass, type PassAnswer } from "./ai/ai-analyzer.ts";
-export { claudeCodeRuntime, type ClaudeCodeOptions } from "./ai/claude-code.ts";
+export { aiAnalyzer, type AiAnalyzerOptions, type Pass, type PassAnswer } from "./ai/ai-analyzer.ts";
+export { claudeCodeRuntime, DEFAULT_MODEL, type ClaudeCodeOptions } from "./ai/claude-code.ts";
+export { agentRuntime, codexRuntime, CODEX_DEFAULT_MODEL, type CodexOptions } from "./ai/codex.ts";
 export { ModelError, type ModelRequest, type ModelResponse, type Runtime } from "./ai/runtime.ts";
 export {
   octokitSource,

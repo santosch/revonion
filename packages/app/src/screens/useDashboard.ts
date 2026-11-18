@@ -1,6 +1,8 @@
 import {
+  AGENTS,
   RUNNERS,
   WRITING_STYLES,
+  type Agent,
   type Generation,
   type PrLists,
   type PrRef,
@@ -15,6 +17,7 @@ import { cancelGeneration, listGenerations, listPrs, listReviews, startGeneratio
 
 const RUNNER_KEY = "revonion:runner";
 const STYLE_KEY = "revonion:style";
+const AGENT_KEY = "revonion:agent";
 /** How often running generations are asked about. */
 const POLL_MS = 2000;
 
@@ -34,6 +37,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   const [startError, setStartError] = useState<string | null>(null);
   const [runner, setRunner] = useState<Runner>(() => readChoice(RUNNER_KEY, RUNNERS, "local"));
   const [style, setStyle] = useState<WritingStyle>(() => readChoice(STYLE_KEY, WRITING_STYLES, "ste"));
+  const [agent, setAgent] = useState<Agent>(() => readChoice(AGENT_KEY, AGENTS, "claude-code"));
   // Generations seen finished, so a newly finished one reads the reviews again.
   const finished = useRef(new Set<string>());
   // The newest change to the generations; an answer to an older request is out of date.
@@ -100,7 +104,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     async (pr: PrRef, newRound = false) => {
       setStartError(null);
       try {
-        const started = await startGeneration(pr, runner, { style }, { newRound });
+        const started = await startGeneration(pr, runner, { style, agent }, { newRound });
         generationsVersion.current++;
         setGenerations((list) => [started, ...list]);
         return true;
@@ -109,7 +113,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
         return false;
       }
     },
-    [runner, style]
+    [runner, style, agent]
   );
 
   /** Stops a running generation; the list shows it as cancelled once it has stopped. */
@@ -130,6 +134,10 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     setRunner(next);
     writePreference(RUNNER_KEY, next);
   };
+  const changeAgent = (next: Agent) => {
+    setAgent(next);
+    writePreference(AGENT_KEY, next);
+  };
   const changeStyle = (next: WritingStyle) => {
     setStyle(next);
     writePreference(STYLE_KEY, next);
@@ -149,6 +157,8 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     setRunner: changeRunner,
     style,
     setStyle: changeStyle,
+    agent,
+    setAgent: changeAgent,
     generate,
     cancel,
     refresh,

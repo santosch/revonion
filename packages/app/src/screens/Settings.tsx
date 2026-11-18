@@ -1,4 +1,4 @@
-import type { Runner, WritingStyle } from "@revonion/schema";
+import type { Agent, Runner, WritingStyle } from "@revonion/schema";
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { iconButton } from "../styles";
@@ -10,12 +10,21 @@ interface Choice<T> {
 }
 
 const RUNNERS: Choice<Runner>[] = [
-  { value: "local", label: "This machine", text: "Runs your Claude Code here, on your subscription or API key." },
+  { value: "local", label: "This machine", text: "Runs your coding agent here, on your subscription or API key." },
   {
     value: "github-actions",
     label: "GitHub Actions",
     text: "Runs in the repository's revonion workflow, on its API key.",
   },
+];
+
+const AGENTS: Choice<Agent>[] = [
+  {
+    value: "claude-code",
+    label: "Claude Code",
+    text: "Your Claude Code, as it's signed in. The analysis is tuned on it.",
+  },
+  { value: "codex", label: "Codex", text: "Your Codex CLI, as it's signed in. Its cost isn't limited per review." },
 ];
 
 const STYLES: Choice<WritingStyle>[] = [
@@ -71,10 +80,12 @@ interface Props {
   onRunnerChange: (runner: Runner) => void;
   style: WritingStyle;
   onStyleChange: (style: WritingStyle) => void;
+  agent: Agent;
+  onAgentChange: (agent: Agent) => void;
 }
 
 /** The settings for new reviews, in a panel under its button. */
-export function Settings({ runner, onRunnerChange, style, onStyleChange }: Props) {
+export function Settings({ runner, onRunnerChange, style, onStyleChange, agent, onAgentChange }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -114,6 +125,15 @@ export function Settings({ runner, onRunnerChange, style, onStyleChange }: Props
             value={runner}
             onChange={onRunnerChange}
           />
+          {runner === "local" && (
+            <Choices
+              name="agent"
+              legend="Which agent analyses on this machine"
+              choices={AGENTS}
+              value={agent}
+              onChange={onAgentChange}
+            />
+          )}
           <Choices
             name="style"
             legend="How new reviews are written"

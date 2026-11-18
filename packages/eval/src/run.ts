@@ -3,8 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   aiAnalyzer,
-  claudeCodeRuntime,
-  DEFAULT_MODEL,
+  agentRuntime,
   generate,
   octokitSource,
   resolveToken,
@@ -12,7 +11,7 @@ import {
   type GitHubSource,
   type PassAnswer,
 } from "@revonion/engine";
-import { parseBundle, type PrRef, type WritingStyle } from "@revonion/schema";
+import { parseBundle, type Agent, type PrRef, type WritingStyle } from "@revonion/schema";
 import { RepoCache, TOKEN_ENV } from "@revonion/service";
 import type { Expected } from "./match.ts";
 import type { RunResult } from "./metrics.ts";
@@ -37,6 +36,8 @@ export interface RunOptions {
   out: string;
   /** Runs at the same time. */
   parallel: number;
+  /** The coding agent that runs the analysis (default: Claude Code). */
+  agent?: Agent;
   model?: string;
   /** Independent investigations per group that needs a human (the analyzer's default when left out). */
   investigations?: number;
@@ -73,7 +74,7 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
   const github = octokitSource(token);
   // The cache's git reads the token from the environment (see RepoCache); Claude Code never gets it.
   process.env[TOKEN_ENV] = token;
-  const runtime = claudeCodeRuntime({ env: { ...process.env, [TOKEN_ENV]: undefined } });
+  const runtime = agentRuntime(options.agent, { env: { ...process.env, [TOKEN_ENV]: undefined } });
   const { owner, repo, number } = evalCase.pr;
   const pr = await github.pullRequest(owner, repo, number);
   const head = evalCase.commit ?? pr.headSha;
@@ -106,7 +107,7 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
         github: pinned,
         analyzer: aiAnalyzer({
           runtime,
-          model: options.model ?? DEFAULT_MODEL,
+          ...(options.model ? { model: options.model } : {}),
           ...(options.investigations ? { investigations: options.investigations } : {}),
           ...(options.maxCostUsd ? { maxCostUsd: options.maxCostUsd } : {}),
           ...(options.style ? { style: options.style } : {}),

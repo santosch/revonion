@@ -1,6 +1,6 @@
 # AI analyzer
 
-> Status: the **Claude Code runtime** with the map, investigate, patterns, evidence, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
+> Status: the **Claude Code** and **Codex runtimes** with the map, investigate, patterns, evidence, feedback, edit and polish passes, anchor checks, cost records and later rounds (unchanged groups kept, feedback checked) is implemented (`packages/engine/src/ai/`, `generate --ai`). Not yet: the API runtime. It plugs into the `Analyzer` interface in `packages/engine/src/analyzer.ts`, which the basic analyzer already implements.
 
 ## What it has to deliver
 
@@ -95,14 +95,22 @@ A new commit starts the next round. Groups of the last round whose hunks are all
 
 ## Where the model runs
 
-The same analyzer (passes, prompts, schemas, anchor checks) runs on two **runtimes**, chosen per run:
+The same analyzer (passes, prompts, schemas, anchor checks) runs on several **runtimes**, chosen per run (`--agent` in the CLI and in `pnpm eval run`, the agent setting in the app):
 
-| Runtime | How it reaches Claude | Billed to | For |
+| Runtime | How it reaches the model | Billed to | For |
 |---|---|---|---|
-| **Claude Code** (built) | Runs the user's own installed, unmodified `claude` CLI headless (`claude -p`) as a subprocess | Whatever that Claude Code is signed in with: the user's **subscription**, or an API key | Local runs, the standalone app, weltmaschine (all on the user's machine); CI with an API key |
-| **API** (planned) | Our own tool loop on `@anthropic-ai/sdk` (Apache-2.0) | An API key | Setups without Claude Code |
+| **Claude Code** (the default) | Runs the user's own installed, unmodified `claude` CLI headless (`claude -p`) as a subprocess | Whatever that Claude Code is signed in with: the user's **subscription**, or an API key | Local runs, the app, embedding hosts (all on the user's machine); CI with an API key |
+| **Codex** | Runs the user's own Codex CLI headless (`codex exec`) as a subprocess | Whatever Codex is signed in with: a ChatGPT plan, or an API key | Local runs, the app, embedding hosts |
+| **API** (planned) | Our own tool loop on `@anthropic-ai/sdk` (Apache-2.0) | An API key | Setups without a coding agent |
 
-Today the Claude Code runtime runs from the CLI (`generate --ai`), locally or in CI. The standalone app, weltmaschine and GitHub Actions will use it through the planned service (ARCHITECTURE.md §6).
+The prompts are tuned and evaluated on Claude Code; a Codex review is measured with `pnpm eval run … --agent codex`. GitHub Actions runs use Claude Code with the repository's API key.
+
+### Codex runtime
+
+- **Isolation:** `--sandbox read-only` (commands read the checkout, change nothing, reach no network), `--ignore-user-config` and `--ignore-rules` (no MCP servers, profiles or trusted projects from the user's config, so a project config in the checkout isn't trusted either), `project_doc_max_bytes=0` (the checkout's AGENTS.md isn't read), `--ephemeral` (no session kept), and no GitHub token in its environment. The pass's instructions go first in the prompt; passes that don't explore are told to run no commands.
+- **Answers:** the pass's schema, made strict (every object closed, every property required, no `default`), as `--output-schema`; the answer from `--output-last-message`; tokens from the `turn.completed` events of `--json`.
+- **Model and effort:** Codex's own default model unless one is named; effort as `model_reasoning_effort` (`max` becomes `xhigh`).
+- **Cost:** Codex reports tokens, not dollars, and has no limit per run. Its runs count $0 against `--max-cost`, and their tokens are recorded.
 
 ### Claude Code runtime
 

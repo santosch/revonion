@@ -21,8 +21,17 @@ export type Runner = (typeof RUNNERS)[number];
 
 export const isRunner = (value: unknown): value is Runner => RUNNERS.some((runner) => runner === value);
 
+/** The coding agent that runs the AI analysis on this machine: the user's own, signed in as they are. */
+export const AGENTS = ["claude-code", "codex"] as const;
+export type Agent = (typeof AGENTS)[number];
+
+export const isAgent = (value: unknown): value is Agent => AGENTS.some((agent) => agent === value);
+
 /** How the AI analysis runs; what isn't set takes revonion's default. */
 export interface AnalysisSettings {
+  /** The agent for analyses on this machine (default: Claude Code). */
+  agent?: Agent;
+  /** The model (default: the agent's). */
   model?: string;
   /** The cost limit in dollars. */
   maxCostUsd?: number;
@@ -31,13 +40,15 @@ export interface AnalysisSettings {
 
 /** Settings from a request, or a reason why they aren't valid. */
 export function parseAnalysisSettings(body: Record<string, unknown>): AnalysisSettings | string {
-  const { model, maxCostUsd, style } = body;
+  const { agent, model, maxCostUsd, style } = body;
+  if (agent !== undefined && !isAgent(agent)) return `agent must be one of ${AGENTS.join(", ")}`;
   if (model !== undefined && (typeof model !== "string" || !model.trim())) return "model must be a model name";
   if (maxCostUsd !== undefined && !(typeof maxCostUsd === "number" && maxCostUsd > 0)) {
     return "maxCostUsd must be an amount in dollars";
   }
   if (style !== undefined && !isWritingStyle(style)) return `style must be one of ${WRITING_STYLES.join(", ")}`;
   return {
+    ...(isAgent(agent) ? { agent } : {}),
     ...(typeof model === "string" ? { model } : {}),
     ...(typeof maxCostUsd === "number" ? { maxCostUsd } : {}),
     ...(isWritingStyle(style) ? { style } : {}),

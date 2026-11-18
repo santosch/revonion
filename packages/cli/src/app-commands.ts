@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { defineApp, type LocalApp } from "@santosch/localapp";
 import {
-  claudeCodeRuntime,
+  agentRuntime,
   defaultStateDir,
   GenerateError,
   octokitSource,
@@ -100,8 +100,8 @@ export async function runServe(args: string[], io: Io): Promise<number> {
         stateDir,
         github: octokitSource(t),
         cache,
-        // Claude Code doesn't need the GitHub token.
-        runtime: () => claudeCodeRuntime({ billing, env: { ...process.env, [TOKEN_ENV]: undefined } }),
+        // The agent doesn't need the GitHub token.
+        runtime: (agent) => agentRuntime(agent, { billing, env: { ...process.env, [TOKEN_ENV]: undefined } }),
         actions: octokitActions(t),
       })
   );

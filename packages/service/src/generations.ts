@@ -9,7 +9,7 @@ import {
   type GitHubSource,
   type Runtime,
 } from "@revonion/engine";
-import type { AnalysisSettings, Generation, PrRef, ReviewBundle, Runner } from "@revonion/schema";
+import type { Agent, AnalysisSettings, Generation, PrRef, ReviewBundle, Runner } from "@revonion/schema";
 import { generateInActions, type ActionsApi } from "./actions.ts";
 import type { RepoCache } from "./repo-cache.ts";
 
@@ -29,8 +29,8 @@ export interface GenerationDeps {
   stateDir: string;
   github: GitHubSource;
   cache: RepoCache;
-  /** The runtime for AI analyses on this machine. */
-  runtime: () => Runtime;
+  /** The runtime for AI analyses on this machine, for the agent a generation asks for (default: Claude Code). */
+  runtime: (agent?: Agent) => Runtime;
   /** GitHub Actions, or why it can't be used. */
   actions: ActionsApi | Error;
   now?: () => Date;
@@ -163,11 +163,12 @@ export class Generations {
       log,
       signal
     );
+    const { agent, ...settings } = request.settings ?? {};
     try {
       const analyzer: Analyzer = request.ai
         ? aiAnalyzer({
-            runtime: this.#deps.runtime(),
-            ...request.settings,
+            runtime: this.#deps.runtime(agent),
+            ...settings,
             signal,
             // Asked for an AI review: one without it would only look like one.
             fallBack: false,

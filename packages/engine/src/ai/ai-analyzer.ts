@@ -67,8 +67,6 @@ import {
 
 export type Pass = "map" | "investigate" | "glance" | "patterns" | "evidence" | "feedback" | "edit" | "polish";
 
-export const DEFAULT_MODEL = "claude-opus-5-5";
-
 const EFFORT: Record<Pass, Effort> = {
   map: "medium",
   investigate: "high",
@@ -102,7 +100,7 @@ const POLISH_RESERVE = 0.03;
 
 export interface AiAnalyzerOptions {
   runtime: Runtime;
-  /** The model for every pass, unless set per pass (default: Opus 5.5). */
+  /** The model for every pass, unless set per pass (default: the runtime's). */
   model?: string;
   models?: Partial<Record<Pass, string>>;
   /** Groups investigated at the same time (default: 4). */
@@ -472,7 +470,7 @@ interface Pending {
 
 export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
   const { runtime } = options;
-  const modelFor = (pass: Pass) => options.models?.[pass] ?? options.model ?? DEFAULT_MODEL;
+  const modelFor = (pass: Pass) => options.models?.[pass] ?? options.model ?? runtime.defaultModel;
   const style = options.style ?? DEFAULT_STYLE;
   const system = systemPrompts(style);
   return {

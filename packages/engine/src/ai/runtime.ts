@@ -30,6 +30,8 @@ export interface ModelResponse {
 
 export interface Runtime {
   name: string;
+  /** The model when the analysis names none. */
+  defaultModel: string;
   /**
    * Runs one request with `cwd` (the checked-out repository) as the model's working directory;
    * `signal` stops it.
