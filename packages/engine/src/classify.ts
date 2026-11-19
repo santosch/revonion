@@ -1,4 +1,4 @@
-import type { FileChange, HarmlessProof, HunkRole } from "@revonion/schema";
+import { isTranslationPath, type FileChange, type HarmlessProof, type HunkRole } from "@revonion/schema";
 
 // Deterministic facts about changed files. Nothing here guesses: a proof is only given when the
 // file's path or git itself establishes it.
@@ -71,6 +71,7 @@ export function roleFor(path: string): HunkRole {
   if (LOCKFILES.has(basename(path))) return "lockfile";
   if (GENERATED.some((re) => re.test(path))) return "generated";
   if (TEST.some((re) => re.test(path))) return "test";
+  if (isTranslationPath(path)) return "translation";
   if (DOCS.some((re) => re.test(path))) return "docs";
   if (CONFIG.some((re) => re.test(path))) return "config";
   return "code";

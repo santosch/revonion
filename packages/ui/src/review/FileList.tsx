@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FileDiff } from "../code/FileDiff";
 import { CodeWarningsContext, type CodeWarnings } from "../code/warnings";
 import { warningState } from "../model/answers";
+import { asideOf } from "../model/aside";
 import { groupFiles, type GroupFile } from "../model/review-model";
 import { CODE_INSET, FULL_BLEED } from "../primitives/layout";
 import { useReview } from "../state/context";
@@ -12,7 +13,8 @@ import { AnchorExcerpt } from "./AnchorExcerpt";
 
 // A group's files, each with its +/- counts and the structure it adds or changes (functions,
 // types, routes…). A file opens to its code; an entry of its structure opens to its lines. On a
-// group's page the files start folded, on its details page open.
+// group's page the files start folded, on its details page open, except files there is little to
+// read in (tests, translations, generated files, lockfiles): they show their counts until opened.
 
 const KIND_LABEL: Record<OutlineEntry["kind"], string> = {
   module: "module",
@@ -94,14 +96,19 @@ function FileRow({
   groupFile,
   outline,
   startOpen,
+  warnings,
 }: {
   groupFile: GroupFile;
   outline: OutlineEntry[];
   startOpen: boolean;
+  /** The warnings of the groups shown. */
+  warnings: CodeWarnings["warnings"];
 }) {
   const { model, diffMode } = useReview();
-  const [open, setOpen] = useState(startOpen);
   const { file, hunks } = groupFile;
+  const aside = asideOf(file, hunks);
+  // Open where the code is to be read, unless there is little to read in it; a warning in it opens it.
+  const [open, setOpen] = useState(() => startOpen && (!aside || warnings.some((w) => w.anchor.path === file.path)));
   const stats = countLines(hunks);
   if (open) {
     return (
@@ -138,6 +145,7 @@ function FileRow({
           <span className="rv:font-medium rv:text-fg">{title.slice(slash)}</span>
         </span>
         {STATUS[file.status] && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{STATUS[file.status]}</span>}
+        {aside && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{aside}</span>}
         <span className="rv:ml-auto rv:shrink-0 rv:font-mono rv:text-xs rv:tabular-nums">
           <span className="rv:text-add">+{stats.additions}</span>{" "}
           <span className="rv:text-del">−{stats.deletions}</span>
@@ -175,7 +183,7 @@ export function FileList({ groups, open = false }: { groups: Group[]; open?: boo
     <CodeWarningsContext value={warnings}>
       <div className={cx(FULL_BLEED, "rv:divide-y rv:divide-line rv:border-y rv:border-line")}>
         {files.map(({ groupFile, outline, key }) => (
-          <FileRow key={key} groupFile={groupFile} outline={outline} startOpen={open} />
+          <FileRow key={key} groupFile={groupFile} outline={outline} startOpen={open} warnings={warnings.warnings} />
         ))}
       </div>
     </CodeWarningsContext>

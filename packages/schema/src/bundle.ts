@@ -37,7 +37,7 @@ export type PullRequest = z.infer<typeof PullRequest>;
 
 // ─── Code ────────────────────────────────────────────────────────────────────
 
-export const HunkRole = z.enum(["code", "test", "config", "docs", "generated", "lockfile"]);
+export const HunkRole = z.enum(["code", "test", "translation", "config", "docs", "generated", "lockfile"]);
 export type HunkRole = z.infer<typeof HunkRole>;
 
 export const Hunk = z.object({
@@ -447,3 +447,15 @@ export const ReviewBundle = z.object({
 });
 export type ReviewBundle = z.infer<typeof ReviewBundle>;
 export type ReviewBundleInput = z.input<typeof ReviewBundle>;
+
+/**
+ * Whether a file holds translations, by its path: a translations module (`translations.ts`), a
+ * file in an i18n or locales folder, or a translation format (.po, .xlf, .arb, .strings).
+ */
+export function isTranslationPath(path: string): boolean {
+  return (
+    /(^|\/)translations?\.[cm]?[jt]sx?$/i.test(path) ||
+    /(^|\/)(i18n|l10n|locales?|translations)\//i.test(path) ||
+    /\.(po|pot|xlf|xliff|arb|strings|stringsdict)$/i.test(path)
+  );
+}

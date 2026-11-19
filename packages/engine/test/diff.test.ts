@@ -43,6 +43,12 @@ describe("roleFor", () => {
     ["package.json", "config"],
     [".github/workflows/ci.yml", "config"],
     ["src/api/router.ts", "code"],
+    ["web/src/routes/settings/translations.ts", "translation"],
+    ["src/i18n/de.json", "translation"],
+    ["public/locales/en/common.json", "translation"],
+    ["app/messages.po", "translation"],
+    ["src/translations.test.ts", "test"],
+    ["src/translate.ts", "code"],
   ])("%s is %s", (path, role) => {
     expect(roleFor(path)).toBe(role);
   });
