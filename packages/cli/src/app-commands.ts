@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { defineApp, type LocalApp } from "@santosch/localapp";
+import type { PrRef } from "@revonion/schema";
 import {
   agentRuntime,
   defaultStateDir,
@@ -19,7 +20,10 @@ import {
   githubReviews,
   githubViewedFiles,
   octokitActions,
+  githubPrStates,
+  keepDays,
   RepoCache,
+  removeDoneReviews,
   Reviews,
   TOKEN_ENV,
 } from "@revonion/service";
@@ -34,6 +38,9 @@ import { UsageError } from "./usage.ts";
 // that only the app's windows and the record's reader have, changes only from the app's own pages.
 
 const DEFAULT_PORT = 4420;
+/** When old reviews are first cleaned up after the start, and how often after that. */
+const CLEANUP_FIRST_MS = 60_000;
+const CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /**
  * The built app that `serve` hands to the browser: next to this file in the published package,
@@ -110,14 +117,49 @@ export async function runServe(args: string[], io: Io): Promise<number> {
         actions: octokitActions(t),
       })
   );
+  const reviews = new Reviews(stateDir);
+  // When each PR's review was last used in the app, so cleaning up leaves it while it may be open.
+  const lastUse = new Map<string, number>();
+  const prKey = (pr: PrRef) => `${pr.owner}/${pr.repo}#${pr.number}`;
   const handler = createReviewHandler({
-    reviews: new Reviews(stateDir),
+    reviews,
     viewed: withToken(githubViewedFiles),
     prs: withToken(githubPrFinder),
     github: withToken(githubReviews),
     generations,
     appDir: app,
+    onReviewUse: (pr) => lastUse.set(prKey(pr), Date.now()),
   });
+  const keep = (() => {
+    try {
+      return keepDays();
+    } catch (error) {
+      throw new UsageError((error as Error).message);
+    }
+  })();
+  if (typeof token === "string" && keep !== null) {
+    // Reviews of PRs merged or closed longer ago than REVONION_KEEP_DAYS go: soon after the start,
+    // then every few hours.
+    const cleanUp = (): void =>
+      void removeDoneReviews({
+        reviews,
+        states: githubPrStates(token),
+        keepDays: keep,
+        lastUsed: (pr) => lastUse.get(prKey(pr)),
+        generating: (pr) =>
+          !(generations instanceof Error) &&
+          generations.list().some((g) => g.state === "running" && prKey(g.pr) === prKey(pr)),
+      }).then(
+        (removed) => {
+          if (removed.length > 0) {
+            io.stderr(`Removed the reviews of ${removed.map(prKey).join(", ")}: done for more than ${keep} days.`);
+          }
+        },
+        (error: unknown) => io.stderr(`warning: couldn't clean up old reviews: ${(error as Error).message}`)
+      );
+    setTimeout(cleanUp, CLEANUP_FIRST_MS).unref();
+    setInterval(cleanUp, CLEANUP_EVERY_MS).unref();
+  }
   if (token instanceof Error) {
     io.stderr(
       `warning: without a GitHub token, viewed files don't sync and nothing can be generated: ${token.message}`

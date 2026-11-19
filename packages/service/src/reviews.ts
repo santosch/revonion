@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { StateDir } from "@revonion/engine";
 import { parseAnswers, type PrRef, type ReviewAnswers, type ReviewBundle, type ReviewSummary } from "@revonion/schema";
 
@@ -29,6 +29,11 @@ export class Reviews {
       })
     );
     return summaries.toSorted((a, b) => b.generatedAt.localeCompare(a.generatedAt));
+  }
+
+  /** Removes everything kept of a PR's review: every round and its answers. */
+  async remove(pr: PrRef): Promise<void> {
+    await rm(this.state.prDir(pr), { recursive: true, force: true });
   }
 
   /** A PR's newest round, or a given one. */

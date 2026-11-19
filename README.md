@@ -80,6 +80,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 - **Where reviews are made:** on your machine, or in GitHub Actions (see below).
 - **Writing style:** Simplified Technical English (short sentences, the default), detailed prose, or as short as it gets.
 - **Cost:** each review reports its estimated cost and stops at a limit, by default $5 per 1,000 changed lines (at least $2). Codex reports tokens instead, so it has no limit.
+- **Old reviews:** once a PR has been merged or closed for 7 days, its review is removed from your machine. `REVONION_KEEP_DAYS` sets the days; `never` keeps everything.
 
 ## From the command line
 

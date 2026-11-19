@@ -29,6 +29,8 @@ export interface ServerOptions {
   generations?: Generations | Error;
   /** The PRs to start a review for, or why they can't be listed. */
   prs?: PrFinder | Error;
+  /** Hears that a PR's review is used (read or changed), e.g. so it isn't cleaned up while open. */
+  onReviewUse?: (pr: PrRef) => void;
   /** The review on GitHub (comments, conversations, submitting), or why it isn't available. */
   github?: GitHubReviews | Error;
 }
@@ -111,6 +113,7 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     number: Number(match[3]),
   };
   if (!isPrRef(pr)) throw new HttpError(400, "Not a GitHub PR.");
+  options.onReviewUse?.(pr);
   const rest = match[4] ?? "";
 
   if (rest === "" && request.method === "GET") {
