@@ -21,6 +21,11 @@ const prPath = (pr: PrRef) =>
 const CHANGE = { "content-type": "application/json", "x-revonion": "1" };
 
 async function body<T>(response: Response): Promise<T> {
+  // The server's gate: Revonion restarted (a new key per start), so this window was let in by
+  // the one before.
+  if (response.status === 401) {
+    throw new Error("Revonion restarted and this window lost its access. Run `revonion` to open it again");
+  }
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("This page isn't running on `revonion serve`.");
   }

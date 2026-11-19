@@ -16,7 +16,14 @@ import {
 } from "../src/model/answers";
 import { anchorExcerpt, parsePatch } from "../src/model/diff";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
-import { AnswersChanged, localStorageAnswerStore, memoryAnswerStore } from "../src/model/stores";
+import {
+  AnswersChanged,
+  dropUnsaved,
+  keepUnsaved,
+  localStorageAnswerStore,
+  memoryAnswerStore,
+  readUnsaved,
+} from "../src/model/stores";
 
 function demo(): ReviewBundle {
   const parsed = parseBundle(demoBundle);
@@ -233,6 +240,27 @@ describe("answers saved from two front ends", () => {
     await expect(stale).rejects.toBeInstanceOf(AnswersChanged);
     await expect(stale).rejects.toMatchObject({ current: { revision: 1 } });
     expect((await store.save({ ...emptyAnswers(bundle), revision: 1 }))?.revision).toBe(2);
+  });
+
+  it("that couldn't be saved are kept in the browser until they are", () => {
+    const kept = new Map<string, string>();
+    const before = globalThis.localStorage;
+    globalThis.localStorage = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    } as unknown as Storage;
+    try {
+      const stored = { ...emptyAnswers(bundle), revision: 3 };
+      const mine = { ...stored, summary: "Looks good" };
+      expect(readUnsaved(bundle)).toBeNull();
+      expect(keepUnsaved(bundle, { base: stored, answers: mine })).toBe(true);
+      expect(readUnsaved(bundle)).toEqual({ base: stored, answers: mine });
+      dropUnsaved(bundle);
+      expect(readUnsaved(bundle)).toBeNull();
+    } finally {
+      globalThis.localStorage = before;
+    }
   });
 
   it("are kept in the page's memory from the first time browser storage refuses to write", async () => {

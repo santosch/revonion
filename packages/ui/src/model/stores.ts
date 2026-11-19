@@ -97,3 +97,48 @@ export function localStorageAnswerStore(key: string): AnswerStore {
     },
   };
 }
+
+/**
+ * Answers that couldn't be saved, kept in the browser until they are: the answers, and the stored
+ * ones they build on (to merge with what was saved meanwhile). Opening the review again takes them
+ * over, so a closed window or a reload loses nothing.
+ */
+export interface UnsavedAnswers {
+  base: ReviewAnswers | null;
+  answers: ReviewAnswers;
+}
+
+const unsavedKey = (bundle: ReviewBundle) => `${answersStorageKey(bundle)}:unsaved`;
+
+export function readUnsaved(bundle: ReviewBundle): UnsavedAnswers | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(unsavedKey(bundle));
+    if (!raw) return null;
+    const kept = JSON.parse(raw) as { base: unknown; answers: unknown };
+    const answers = parseAnswers(kept.answers);
+    const base = kept.base === null ? null : parseAnswers(kept.base);
+    if (!answers.ok || (base !== null && !base.ok)) return null;
+    return { base: base?.ok ? base.value : null, answers: answers.value };
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps answers that couldn't be saved; false when the browser can't keep them either. */
+export function keepUnsaved(bundle: ReviewBundle, unsaved: UnsavedAnswers): boolean {
+  try {
+    globalThis.localStorage?.setItem(unsavedKey(bundle), JSON.stringify(unsaved));
+    return globalThis.localStorage !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The answers kept are saved now. */
+export function dropUnsaved(bundle: ReviewBundle): void {
+  try {
+    globalThis.localStorage?.removeItem(unsavedKey(bundle));
+  } catch {
+    // Nothing kept, or nothing to keep it in.
+  }
+}

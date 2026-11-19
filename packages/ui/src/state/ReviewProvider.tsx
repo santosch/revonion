@@ -30,7 +30,15 @@ import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-s
 import { newCommentId } from "../model/line-comments";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
-import { AnswersChanged, answersStorageKey, memoryAnswerStore, type AnswerStore } from "../model/stores";
+import {
+  AnswersChanged,
+  answersStorageKey,
+  dropUnsaved,
+  keepUnsaved,
+  memoryAnswerStore,
+  readUnsaved,
+  type AnswerStore,
+} from "../model/stores";
 import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
 import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus } from "./context";
@@ -54,6 +62,8 @@ export interface ReviewProviderProps {
 
 /** Saves refused in a row before saving is given up on: another front end can't be that busy. */
 const MAX_CONFLICTS = 5;
+/** How often answers that couldn't be saved are tried again. */
+const SAVE_RETRY_MS = 10_000;
 
 /** Holds a review's state (answers, position, preferences) and the actions on it. */
 export function ReviewProvider({
@@ -94,6 +104,7 @@ export function ReviewProvider({
   const quiet = useRef<ReviewAnswers | null>(null);
   // Saves refused one after another; a store that refuses every save is given up on.
   const conflicts = useRef(0);
+  const [unsaved, setUnsaved] = useState<{ error: string; kept: boolean } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,9 +113,20 @@ export function ReviewProvider({
         if (cancelled) return;
         load.current = "done";
         setAnswersLoaded(true);
-        if (loaded && answersMatchBundle(loaded, bundle)) {
-          base.current = loaded;
-          setAnswers(early.current.reduce((doc, change) => change(doc), loaded));
+        const stored = loaded && answersMatchBundle(loaded, bundle) ? loaded : null;
+        // Answers this browser kept because they couldn't be saved come first: merged with what
+        // was stored meanwhile, and saved.
+        const kept = readUnsaved(bundle);
+        const keptAnswers = kept && answersMatchBundle(kept.answers, bundle) ? kept : null;
+        base.current = stored;
+        if (keptAnswers) {
+          changed.current = true;
+          const merged = stored
+            ? mergeAnswers(keptAnswers.base, keptAnswers.answers, stored)
+            : { ...keptAnswers.answers, revision: 0 };
+          setAnswers(early.current.reduce((doc, change) => change(doc), merged));
+        } else if (stored) {
+          setAnswers(early.current.reduce((doc, change) => change(doc), stored));
         } else if (early.current.length > 0) {
           setAnswers((doc) => ({ ...doc })); // nothing to load: save what's there
         }
@@ -113,7 +135,8 @@ export function ReviewProvider({
       (error: unknown) => {
         if (cancelled) return;
         load.current = "failed";
-        console.error("revonion: couldn't load the saved answers; changes won't be saved over them", error);
+        // Nothing is saved over answers that couldn't be read; changes are kept in the browser.
+        setUnsaved({ error: `Couldn't load the saved answers: ${(error as Error).message}`, kept: false });
       }
     );
     return () => {
@@ -121,9 +144,20 @@ export function ReviewProvider({
     };
   }, [store, bundle]);
 
+  /** A save that didn't work: the answers stay in the browser, and saving is tried again. */
+  const notSaved = (error: unknown, now: ReviewAnswers) => {
+    const kept = keepUnsaved(bundle, { base: base.current, answers: now });
+    setUnsaved({ error: (error as Error).message, kept });
+  };
+
   useEffect(() => {
     latest.current = answers;
-    if (!changed.current || load.current !== "done") return;
+    if (!changed.current) return;
+    if (load.current === "failed") {
+      notSaved(new Error("the saved answers couldn't be loaded"), answers);
+      return;
+    }
+    if (load.current !== "done") return;
     if (quiet.current === answers) return;
     // One save at a time, in order; only the newest state is saved, on top of the last stored one.
     saving.current = saving.current
@@ -134,10 +168,18 @@ export function ReviewProvider({
           const stored = await store.save({ ...answers, revision: known?.revision ?? 0 });
           if (stored) base.current = stored;
           conflicts.current = 0;
+          dropUnsaved(bundle);
+          setUnsaved(null);
         } catch (error) {
-          if (!(error instanceof AnswersChanged)) throw error;
+          if (!(error instanceof AnswersChanged)) {
+            notSaved(error, answers);
+            return;
+          }
           // A store that refuses every save would otherwise be asked again for ever.
-          if (++conflicts.current > MAX_CONFLICTS) throw new Error("the store refuses every save", { cause: error });
+          if (++conflicts.current > MAX_CONFLICTS) {
+            notSaved(new Error("the store refuses every save"), answers);
+            return;
+          }
           // Another front end saved meanwhile: its answers and ours together, saved again. Ours
           // are based on what was taken over last (a read while saving may have taken over more).
           const theirs = error.current;
@@ -148,8 +190,23 @@ export function ReviewProvider({
           );
         }
       })
-      .catch((error: unknown) => console.error("revonion: couldn't save the answers", error));
+      .catch((error: unknown) => notSaved(error, answers));
   }, [store, answers]);
+
+  // Answers that aren't saved are saved again every little while, and when the browser is back online.
+  useEffect(() => {
+    if (!unsaved || load.current !== "done") return;
+    const again = () => {
+      conflicts.current = 0;
+      setAnswers((now) => ({ ...now }));
+    };
+    const timer = setInterval(again, SAVE_RETRY_MS);
+    globalThis.addEventListener("online", again);
+    return () => {
+      clearInterval(timer);
+      globalThis.removeEventListener("online", again);
+    };
+  }, [unsaved]);
 
   // Answers another front end saved meanwhile: read when the review is looked at again and every
   // minute while it's visible. Taken over as they are when nothing changed here, else merged.
@@ -302,6 +359,7 @@ export function ReviewProvider({
       return group ? seenState(model, answers, viewedOnGitHub ?? new Set(), group) : undefined;
     },
     sync,
+    unsaved,
     github,
     setSummary: (text) =>
       update((a) => {

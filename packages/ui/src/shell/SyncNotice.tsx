@@ -1,4 +1,4 @@
-import { CloudOff, FileClock, MessageSquareWarning, type LucideIcon } from "lucide-react";
+import { CloudOff, FileClock, MessageSquareWarning, SaveOff, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { EASE } from "../primitives/motion";
@@ -11,13 +11,16 @@ function Notice({
   label,
   text,
   tone,
+  startOpen = false,
 }: {
   icon: LucideIcon;
   label: string;
   text: string;
   tone: "needs" | "muted";
+  /** Says what it's about from the start: for what the reviewer must know at once. */
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   return (
     <motion.span
       initial={{ opacity: 0 }}
@@ -51,12 +54,25 @@ function Notice({
   );
 }
 
-/** Signs of what isn't in step with GitHub: a failing sync, and files that changed after the review. */
+/**
+ * Signs of what isn't in step: answers that aren't saved (said at once), a failing sync with
+ * GitHub, and files that changed after the review.
+ */
 export function SyncNotice() {
-  const { sync, github } = useReview();
+  const { sync, github, unsaved } = useReview();
   const changed = sync.state === "off" ? [] : sync.changedSince;
   return (
     <AnimatePresence initial={false}>
+      {unsaved && (
+        <Notice
+          key="unsaved"
+          icon={SaveOff}
+          tone="needs"
+          startOpen
+          label="Your answers aren't saved"
+          text={`Not saved: ${unsaved.error}. ${unsaved.kept ? "Kept in this browser, and saved as soon as it works again." : "Trying again; keep this window open."}`}
+        />
+      )}
       {sync.state === "failed" && (
         <Notice
           key="failed"
