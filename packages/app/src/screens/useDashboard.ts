@@ -23,6 +23,28 @@ const POLL_MS = 2000;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/** GitHub's lists as last read, so the next start shows them at once while GitHub is asked again. */
+const PRS_CACHE_KEY = "revonion:prs";
+
+function cachedPrs(): PrLists | null {
+  try {
+    const cached = JSON.parse(localStorage.getItem(PRS_CACHE_KEY) ?? "null") as PrLists | null;
+    return cached && Array.isArray(cached.reviewRequested) && Array.isArray(cached.mine) && cached.viewer
+      ? cached
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function cachePrs(prs: PrLists) {
+  try {
+    localStorage.setItem(PRS_CACHE_KEY, JSON.stringify(prs));
+  } catch {
+    // Without storage, the next start asks GitHub first.
+  }
+}
+
 /**
  * The dashboard's data, kept fresh: the reviews on this machine, the PRs GitHub lists, and the
  * generations the server runs. All is read when the dashboard shows and when the window comes back
@@ -30,8 +52,10 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  */
 export function useDashboard(initialReviews: ReviewSummary[]) {
   const [reviews, setReviews] = useState(initialReviews);
-  const [prs, setPrs] = useState<PrLists | null>(null);
+  // What GitHub listed last time shows at once; the answer to asking again replaces it in place.
+  const [prs, setPrs] = useState<PrLists | null>(cachedPrs);
   const [prsError, setPrsError] = useState<string | null>(null);
+  const [prsLoading, setPrsLoading] = useState(false);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [generationsError, setGenerationsError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
@@ -49,11 +73,16 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   }, []);
 
   const loadPrs = useCallback(async () => {
+    setPrsLoading(true);
     try {
-      setPrs(await listPrs());
+      const lists = await listPrs();
+      setPrs(lists);
+      cachePrs(lists);
       setPrsError(null);
     } catch (error) {
       setPrsError(message(error));
+    } finally {
+      setPrsLoading(false);
     }
   }, []);
 
@@ -149,8 +178,10 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     dashboard,
     /** Who is signed in to GitHub, once the lists are read. */
     viewer: prs?.viewer,
-    /** Whether GitHub's lists have been read (or failed to). */
+    /** Whether there are lists to show (read now or last time), or reading them failed. */
     prsLoaded: prs !== null || prsError !== null,
+    /** GitHub is being asked for the lists right now. */
+    prsLoading,
     errors: { prs: prsError, generations: generationsError, start: startError },
     clearStartError: () => setStartError(null),
     runner,

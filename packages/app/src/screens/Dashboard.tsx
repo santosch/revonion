@@ -116,6 +116,29 @@ interface Rows {
   onCancel: Parameters<typeof PrRow>[0]["onCancel"];
 }
 
+/** A section while GitHub is asked the first time: rows of the right height, so nothing jumps. */
+function SkeletonSection({ title, rows }: { title: string; rows: number }) {
+  return (
+    <section className="space-y-1" aria-busy="true">
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <ul className="divide-y divide-(--rv-line)">
+        {Array.from({ length: rows }, (_, i) => (
+          <li key={i} className="flex animate-pulse items-start gap-3.5 py-4" aria-hidden>
+            <span className="size-8 shrink-0 rounded-full bg-(--rv-sunken)" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex min-h-8 items-center">
+                <span className="h-3.5 rounded bg-(--rv-sunken)" style={{ width: `${55 - i * 8}%` }} />
+              </div>
+              <span className="block h-3 w-1/3 rounded bg-(--rv-sunken)" />
+              <span className="block h-3 w-1/4 rounded bg-(--rv-sunken)" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Section({
   title,
   rows,
@@ -241,16 +264,17 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
               />
               <button
                 type="button"
-                disabled={refreshing}
+                disabled={refreshing || data.prsLoading}
                 onClick={() => {
                   setRefreshing(true);
                   void data.refresh().finally(() => setRefreshing(false));
                 }}
-                title="Refresh"
+                title={data.prsLoading ? "Asking GitHub…" : "Refresh"}
                 aria-label="Refresh"
                 className={iconButton}
               >
-                <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
+                {/* Turning while GitHub is asked: the lists shown may still change. */}
+                <RefreshCw className={`size-4 ${refreshing || data.prsLoading ? "animate-spin" : ""}`} aria-hidden />
               </button>
               <ThemeToggle theme={theme} onChange={onThemeChange} />
             </div>
@@ -276,8 +300,9 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
             </p>
           )}
 
-          {/* Lists read earlier stay when a refresh fails, so their reviews stay reachable. */}
-          {data.prsLoaded && (
+          {/* Lists read earlier (also on an earlier start) stay while GitHub is asked again, and when a
+              refresh fails, so their reviews stay reachable. The first time, rows hold their place. */}
+          {data.prsLoaded ? (
             <>
               <Section
                 title="Waiting for your review"
@@ -293,9 +318,15 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
                 {...(errors.prs ? {} : { empty: "You have no open PRs." })}
                 {...rows}
               />
+              {/* Which reviews are "other" depends on GitHub's lists, so it waits for them. */}
+              <Section title="Other reviews on this machine" rows={dashboard.others} filter={filter} {...rows} />
+            </>
+          ) : (
+            <>
+              <SkeletonSection title="Waiting for your review" rows={3} />
+              <SkeletonSection title="Your open PRs" rows={2} />
             </>
           )}
-          <Section title="Other reviews on this machine" rows={dashboard.others} filter={filter} {...rows} />
 
           <form
             onSubmit={(event) => {
