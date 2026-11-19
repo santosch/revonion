@@ -65,7 +65,12 @@ export function LineCommentView({
   onDelete: () => void;
 }) {
   return (
-    <article className="rv:space-y-2">
+    <article
+      className="rv:space-y-2"
+      data-rv-mark="mine"
+      data-rv-id={comment.id}
+      data-rv-label={`Your comment: ${comment.body.slice(0, 120)}`}
+    >
       <header className="rv:flex rv:items-center rv:gap-3 rv:text-xs rv:text-muted">
         <span className="rv:font-medium rv:text-fg">Your comment</span>
         <span>{lineLabel(comment.side, comment.startLine, comment.endLine)}</span>

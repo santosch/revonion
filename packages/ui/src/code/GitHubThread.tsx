@@ -191,6 +191,16 @@ function Comments({
 }
 
 /** A conversation on GitHub at its lines; a resolved one folds into one line until it's opened. */
+/** Where a conversation is, for the marks next to the scrollbar: who started it, and how. */
+const threadMark = (first: GitHubComment, resolved: boolean) => ({
+  "data-rv-mark": "thread",
+  "data-rv-id": first.id,
+  "data-rv-label": `${first.author.login}: ${first.body.replace(/\s+/g, " ").slice(0, 120)}`,
+  "data-rv-who": first.author.login,
+  "data-rv-avatar": first.author.avatarUrl,
+  ...(resolved ? { "data-rv-resolved": "" } : {}),
+});
+
 export function GitHubThreadView({ thread, github }: { thread: GitHubThread; github: GitHubStatus }) {
   const [open, setOpen] = useState(!thread.resolved);
   const first = thread.comments[0];
@@ -200,6 +210,7 @@ export function GitHubThreadView({ thread, github }: { thread: GitHubThread; git
       <button
         type="button"
         onClick={() => setOpen(true)}
+        {...threadMark(first, true)}
         className="rv:flex rv:w-full rv:min-w-0 rv:items-center rv:gap-2 rv:text-left rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
       >
         <ChevronRight className="rv:size-3.5 rv:shrink-0" aria-hidden />
@@ -211,7 +222,11 @@ export function GitHubThreadView({ thread, github }: { thread: GitHubThread; git
     );
   }
   return (
-    <section className="rv:space-y-3" aria-label={`Conversation started by ${first.author.login}`}>
+    <section
+      className="rv:space-y-3"
+      aria-label={`Conversation started by ${first.author.login}`}
+      {...threadMark(first, thread.resolved)}
+    >
       {(thread.resolved || thread.outdated) && (
         <p className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
           {thread.resolved && (

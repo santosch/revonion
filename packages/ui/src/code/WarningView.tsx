@@ -39,7 +39,13 @@ export function WarningView({ warning, state, onComment, onDismiss, onReopen }: 
     );
   }
   return (
-    <article className="rv:space-y-2" aria-label="Warning">
+    <article
+      className="rv:space-y-2"
+      aria-label="Warning"
+      data-rv-mark="warning"
+      data-rv-id={warning.id}
+      data-rv-label={warning.text}
+    >
       <header className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
         <TriangleAlert className="rv:size-3.5 rv:text-routine-text" aria-hidden />
         <span className="rv:font-medium rv:text-routine-text">Warning</span>
