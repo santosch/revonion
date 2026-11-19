@@ -48,11 +48,19 @@ describe("the Codex command line", () => {
     );
   });
 
+  it("gives its commands only the basic environment, and a pass that doesn't read the repository no commands", () => {
+    const reading = codexArgs(request(), "/repo", "s", "a");
+    expect(reading).toEqual(expect.arrayContaining(["-c", "shell_environment_policy.inherit=core"]));
+    expect(reading).not.toContain("--disable");
+    const answering = codexArgs(request({ explore: false }), "/repo", "s", "a");
+    expect(answering).toEqual(expect.arrayContaining(["--disable", "shell_tool", "--disable", "unified_exec"]));
+  });
+
   it("puts the pass's instructions before its material, and says whether to read the repository", () => {
     expect(codexPrompt(request())).toMatch(
-      /^<instructions>\nYou review code\.[\s\S]*read-only commands[\s\S]*<\/instructions>\n\nThe diff…$/
+      /^<instructions>\nYou review code\.[\s\S]*commands that read the repository[\s\S]*<\/instructions>\n\nThe diff…$/
     );
-    expect(codexPrompt(request({ explore: false }))).toContain("run no commands");
+    expect(codexPrompt(request({ explore: false }))).toContain("from the material below alone");
   });
 
   it("makes a schema strict: objects closed, every property required, no defaults", () => {

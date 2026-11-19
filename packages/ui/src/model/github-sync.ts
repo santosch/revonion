@@ -342,15 +342,24 @@ const inHunk = (at: LinesAt, hunk: { oldStart: number; oldLines: number; newStar
  * goes to the first group (in reading order, of those walked) with its file, so it shows once.
  */
 export function threadsOffCode(model: ReviewModel, threads: GitHubThread[], groupId: string): GitHubThread[] {
-  const walked = walkedGroups(model);
-  const home = (path: string) => walked.find((g) => groupFiles(model, g).some(({ file }) => file.path === path));
-  return threads.filter((thread) => {
-    if (home(thread.path)?.id !== groupId) return false;
-    if (thread.at === null || thread.at === "file") return true;
-    const at = thread.at;
-    const file = model.bundle.files.find((f) => f.path === thread.path);
-    return !file?.hunks.some((hunk) => inHunk(at, hunk));
-  });
+  return threads.filter((thread) => homeOf(model, thread.path)?.id === groupId && !atShownLines(model, thread));
+}
+
+/** The first group walked (in reading order) with this file. */
+const homeOf = (model: ReviewModel, path: string) =>
+  walkedGroups(model).find((g) => groupFiles(model, g).some(({ file }) => file.path === path));
+
+/** Whether a conversation shows at its lines: in a hunk of its file, on a walked group's page. */
+function atShownLines(model: ReviewModel, thread: GitHubThread): boolean {
+  const at = thread.at;
+  if (at === null || at === "file" || !homeOf(model, thread.path)) return false;
+  const file = model.bundle.files.find((f) => f.path === thread.path);
+  return Boolean(file?.hunks.some((hunk) => inHunk(at, hunk)));
+}
+
+/** The conversations that don't show at lines of the code the review walks through. */
+export function threadsNotAtCode(model: ReviewModel, threads: GitHubThread[]): GitHubThread[] {
+  return threads.filter((thread) => !atShownLines(model, thread));
 }
 
 /** The conversation a comment of this review started, if it is on GitHub. */

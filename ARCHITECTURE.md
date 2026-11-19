@@ -76,7 +76,7 @@ Rules for questions:
 
 ## 3. Assumptions
 
-- **Always GitHub.** Every review is for a GitHub PR (if in doubt, a draft PR). Title, description, screenshots, linked issues, commits and CI checks come from GitHub (existing review threads too, for the planned feedback checks).
+- **Always GitHub.** Every review is for a GitHub PR (if in doubt, a draft PR). Title, description, screenshots, linked issues, commits and CI checks come from GitHub (existing review threads too, which the feedback checks read).
 - **The analysis needs the code on disk, nothing else does.** The engine scans the whole repository (needed to know what "typical" looks like), at exactly the PR's head commit. Where that checkout comes from depends on where the analysis runs (see "Where the analysis runs"). Reviewing, syncing viewed files and submitting only need the bundle and a GitHub token, so no local checkout is ever required for them.
 - **The viewer never needs the repo.** Bundles are self-contained.
 
@@ -104,7 +104,7 @@ Rules for questions:
 |---|---|---|
 | `@revonion/schema` | zod schemas + TS types for bundle and answers; JSON Schema export | no |
 | `@revonion/engine` | git diff, grouping, deterministic checks, AI analysis, caching, rounds → bundle | **yes** |
-| `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files and the review on GitHub, generating a PR's review (on this machine or in GitHub Actions), the local server for the app | its own cache (planned) |
+| `@revonion/service` | What every front end needs around the engine: reviews and answers per PR in revonion's storage, viewed files and the review on GitHub, generating a PR's review (on this machine or in GitHub Actions), the local server for the app | its own: a cache of clones, a checkout per run |
 | `revonion` (cli) | the app, `generate`, `serve`, `start`, `html`. JSON on stdout for integrations | `generate` in a checkout |
 | `@revonion/ui` | React components: `bundle + answerStore → review experience` | no |
 | `@revonion/viewer` | Prebuilt single-file HTML viewer + `renderReviewHtml(bundle)` to inject a bundle | no |
@@ -161,7 +161,7 @@ PR #123
 - **Feedback checks.** For every open review thread written on an older commit (yours *and* colleagues', read from GitHub), the next round shows the comment, the code it was about, what changed there since, and a verdict — `addressed`, `partially-addressed`, `not-addressed`, `addressed-differently`, `unclear` — with evidence. The human accepts or rejects. `addressed-differently` is the important one.
 - **Answers carry forward.** Decisions answered in earlier rounds aren't asked again: on unchanged code they're dropped, and the analysis of changed code is told what was decided. (Planned: showing the previous answer when a decision returns.)
 - **New, unrequested code** added since the last round surfaces as new groups.
-- **Convergence.** Round counter visible; after round 3 the UI suggests rethinking the approach (cf. Anthropic's three-round cap).
+- **Convergence** (planned). Round counter visible; after round 3 the UI suggests rethinking the approach (cf. Anthropic's three-round cap).
 
 ### State
 
@@ -173,9 +173,9 @@ PR #123
 
 ### Front ends on one service
 
-> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, syncs the review with GitHub, behind `revonion serve` and the app. The weltmaschine plugin is planned.
+> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, syncs the review with GitHub, behind `revonion serve` and the app.
 
-The CLI, the standalone app and the weltmaschine plugin are front ends to the same `@revonion/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
+The CLI, the standalone app and hosts that embed Revonion are front ends to the same `@revonion/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
 
 ### The local server
 
@@ -220,14 +220,11 @@ Octokit, token resolved from `GITHUB_TOKEN` (CI) or `gh auth token` (local).
 
 ### CI
 
-`revonion generate --pr $PR --html out/review.html`, triggered on demand (label or `/revonion` comment), not on every push — AI generation costs money. Upload the HTML as an artifact and link it in a PR comment.
+The `revonion.yml` workflow, copied into the repository, makes a review in GitHub Actions when the app starts it (`workflow_dispatch`, with the PR and the settings), never on every push: AI generation costs money. It installs revonion from npm, runs `revonion generate`, and uploads the review as an artifact, which the app downloads. The only secret it needs is `ANTHROPIC_API_KEY`.
 
-### weltmaschine (claubsidian)
+### Hosts that embed the review
 
-Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no routes, no React).
-
-- **Step A — plugin only:** an `revonion` plugin adds an action to GitHub PR cards. It uses `@revonion/service` directly: generation on this machine or in GitHub Actions (a background job follows the run), round status in its kv store (badges like "round 2 · analysing in GitHub Actions…", "3 open decisions"), and opens the standalone app via `openUrl` for the review itself.
-- **Step B — embedded:** weltmaschine gains a `/reviews/:id` page that renders `@revonion/ui` directly, plus a route serving bundles/answers. Requires a generic "plugins contribute routes/pages" extension in weltmaschine core/web.
+A host (weltmaschine is one) renders the review with `revonion/ui` and passes stores for the answers, viewed files and the GitHub review. For reviews, generating and answers it uses a local server it starts with `revonion start`, which prints the port; the key is in the server's record, which only the user can read. Several front ends can work on one review: answers are saved on top of a revision and merged when another front end saved meanwhile. Nothing in Revonion is specific to one host.
 
 ## 7. Engine
 
@@ -251,7 +248,7 @@ Weltmaschine plugins are backend-only (items, actions, jobs, kv store — no rou
 - Deterministic first: diffs, renames, formatting-only detection, lockfile/generated detection, dependency changes and CI status are computed without an LLM. The LLM explains, groups, finds questions and judges — it never alone marks something `verified-harmless`.
 - **Design and status:** [docs/ai-analyzer.md](./docs/ai-analyzer.md).
 - **Evaluation:** `@revonion/eval` reviews a PR several times at one commit and compares the runs: which issues come back every time, and which findings reviewers raised they find ([docs/evaluation.md](./docs/evaluation.md)).
-- **Runtimes:** the user's own installed Claude Code run headless (`claude -p`), billed to whatever it's signed in with (the user's subscription or an API key). Planned: an API runtime on `@anthropic-ai/sdk` (Apache-2.0) for setups without Claude Code. The Claude Agent SDK is proprietary and not used.
+- **Runtimes:** the user's own installed Claude Code run headless (`claude -p`), or Codex (`codex exec`), billed to whatever each is signed in with (a subscription or an API key). Planned: an API runtime on `@anthropic-ai/sdk` (Apache-2.0) for setups without either. The Claude Agent SDK is proprietary and not used.
 
 ## 9. Licensing
 

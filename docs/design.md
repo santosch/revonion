@@ -51,7 +51,7 @@ Built bottom-up, so new screens reuse instead of reinvent:
 - `primitives/`: Button, Kbd, Tag/Dot, SegmentedControl, Markdown, Page, typography, Dialog, ZoomDialog (pan and zoom, math in `zoom.ts`), ZoomableImage. They know nothing about reviews.
 - `code/`: CodeBlock, DiffView (split, unified, plain), FileDiff, SnippetBlock.
 - `diagrams/`: flow and sequence diagrams, drawn in SVG; geometry is pure and separate.
-- `review/`: the review's building blocks: DecisionCard and DecisionDeck, group header/outline/code, tags, evidence, visuals.
+- `review/`: the review's building blocks: decisions with their options, group header/outline, file lists, tags, evidence, visuals, the PR's conversation.
 - `pages/`: one component per kind of page.
 - `shell/`: top bar, the layer flow, breadcrumbs, the left map, the footer, shortcuts, layout, skeleton.
 

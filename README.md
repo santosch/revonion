@@ -76,7 +76,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 
 ## Settings
 
-- **Agent:** Claude Code (the default) or Codex. Each bills what it's signed in with: your subscription or an API key.
+- **Agent:** Claude Code (the default) or Codex. Each bills what it's signed in with: your subscription or an API key. Claude Code only gets to read the PR's checkout; Codex's sandbox can read your other files too.
 - **Where reviews are made:** on your machine, or in GitHub Actions (see below).
 - **Writing style:** Simplified Technical English (short sentences, the default), detailed prose, or as short as it gets.
 - **Cost:** each review reports its estimated cost and stops at a limit, by default $5 per 1,000 changed lines (at least $2). Codex reports tokens instead, so it has no limit.
@@ -122,6 +122,7 @@ The host passes stores for answers, viewed files and the GitHub review. `revonio
 pnpm install
 pnpm build
 pnpm check                         # typecheck, lint, format, tests, licence check
+pnpm revonion <command>            # the command line, run from the source
 pnpm --filter @revonion/app dev    # the app with a demo review: http://127.0.0.1:4410/?demo
 pnpm diagrams                      # redraws the diagrams in this README
 pnpm release:pack                  # builds the npm package in release/ (then npm pack there)

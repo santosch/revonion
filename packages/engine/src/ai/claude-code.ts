@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ModelRun } from "@revonion/schema";
-import { ModelError, type ModelRequest, type ModelResponse, type Runtime } from "./runtime.ts";
+import { agentEnv, ModelError, type ModelRequest, type ModelResponse, type Runtime } from "./runtime.ts";
 
 // Runs the user's own Claude Code headless (`claude -p`). It bills whatever that Claude Code is
 // signed in with: the user's subscription, or an API key. revonion never touches credentials.
@@ -61,11 +61,7 @@ export function claudeCodeArgs(request: ModelRequest): string[] {
  * only reads the checkout); API keys hidden on request.
  */
 export function claudeCodeEnv(base: NodeJS.ProcessEnv, billing: "auto" | "subscription"): NodeJS.ProcessEnv {
-  const env = { ...base };
-  delete env.CLAUDECODE;
-  delete env.CLAUDE_CODE_ENTRYPOINT;
-  delete env.GITHUB_TOKEN;
-  delete env.GH_TOKEN;
+  const env = agentEnv(base);
   if (billing === "subscription") {
     // Only the signed-in account: no API key, no cloud provider, no other endpoint.
     for (const name of [

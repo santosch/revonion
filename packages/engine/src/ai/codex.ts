@@ -4,16 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Agent, ModelRun } from "@revonion/schema";
 import { claudeCodeRuntime } from "./claude-code.ts";
-import { ModelError, type Effort, type ModelRequest, type ModelResponse, type Runtime } from "./runtime.ts";
+import { agentEnv, ModelError, type Effort, type ModelRequest, type ModelResponse, type Runtime } from "./runtime.ts";
 
 // Runs the user's own Codex CLI headless (`codex exec`). It bills whatever that Codex is signed in
 // with (a ChatGPT plan or an API key); revonion never touches credentials.
 //
 // The checkout is someone's PR, so nothing in it may run or steer the model: the sandbox is
-// read-only (commands can read the checkout, not change anything or reach the network); the user's
-// config.toml (its MCP servers, trusted projects, profiles) and execpolicy rules aren't loaded, so a
-// project config in the checkout isn't trusted either; the checkout's AGENTS.md isn't read; the
-// session isn't kept.
+// read-only (commands can't change anything or reach the network), and those commands get only the
+// basic environment variables; passes that don't read the repository get no commands at all; the
+// user's config.toml (its MCP servers, trusted projects, profiles) and execpolicy rules aren't
+// loaded, so a project config in the checkout isn't trusted either; the checkout's AGENTS.md isn't
+// read; the session isn't kept. Unlike Claude Code's --restricted, Codex's sandbox doesn't confine
+// reading to the checkout: its commands can read whatever the user can.
 //
 // Codex has no cost limit per run and reports tokens, not dollars: its runs count $0 against the
 // analysis's cost limit, and their tokens are recorded.
@@ -80,6 +82,11 @@ export function codexArgs(request: ModelRequest, cwd: string, schemaFile: string
     answerFile,
     "-c",
     "project_doc_max_bytes=0",
+    // Its commands see only the basic variables (HOME, PATH, …), none of the environment's secrets.
+    "-c",
+    "shell_environment_policy.inherit=core",
+    // A pass that answers from its material alone gets no way to run commands at all.
+    ...(request.explore ? [] : ["--disable", "shell_tool", "--disable", "unified_exec"]),
     ...(request.effort ? ["-c", `model_reasoning_effort=${EFFORT[request.effort]}`] : []),
     // Codex's own default model unless the analysis names one.
     ...(request.model !== CODEX_DEFAULT_MODEL ? ["--model", request.model] : []),
@@ -92,16 +99,9 @@ export function codexArgs(request: ModelRequest, cwd: string, schemaFile: string
 /** What Codex reads on stdin: the pass's instructions, then its material. */
 export function codexPrompt(request: ModelRequest): string {
   const tools = request.explore
-    ? "You may read the repository in the working directory with read-only commands (ls, cat, sed, rg, git show, git log); ignore .git/."
-    : "Answer from the material below alone: run no commands.";
+    ? "Your read-only tools are commands that read the repository in the working directory (ls, cat, sed, rg, git show, git log)."
+    : "Answer from the material below alone.";
   return [`<instructions>\n${request.system}\n\n${tools}\n</instructions>`, request.prompt].join("\n\n");
-}
-
-/** Codex's environment: no traces of a surrounding agent session, no GitHub token (it only reads the checkout). */
-export function codexEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const env = { ...base };
-  for (const name of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GITHUB_TOKEN", "GH_TOKEN"]) delete env[name];
-  return env;
 }
 
 interface CodexEvent {
@@ -187,7 +187,7 @@ export function agentRuntime(
 
 export function codexRuntime(options: CodexOptions = {}): Runtime {
   const command = options.command ?? "codex";
-  const env = codexEnv(options.env ?? process.env);
+  const env = agentEnv(options.env ?? process.env);
   const timeoutMs = options.timeoutMs ?? 20 * 60 * 1000;
   return {
     name: "codex",

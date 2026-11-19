@@ -40,6 +40,8 @@ interface Fake {
   refuseLines?: boolean;
   refuseFiles?: boolean;
   threads?: unknown[];
+  /** The PR's comments: how many there are, and the newest. */
+  comments?: { totalCount: number; nodes: unknown[] };
 }
 
 /** A GitHub that answers the requests the review sends, and records them. */
@@ -75,6 +77,7 @@ function fakeGitHub(fake: Fake) {
           pullRequest: {
             reviews: { nodes: fake.pending ? [fake.pending] : [] },
             reviewThreads: { nodes: fake.threads ?? [], pageInfo: { hasNextPage: false, endCursor: null } },
+            ...(fake.comments ? { comments: fake.comments, submitted: { totalCount: 0, nodes: [] } } : {}),
           },
         },
       };
@@ -97,6 +100,23 @@ function fakeGitHub(fake: Fake) {
       // Slow enough that a second comment arrives while the review is being started.
       await new Promise((done) => setTimeout(done, 10));
       return { addPullRequestReview: { pullRequestReview: { id: `R${reviews}`, url: "https://github.com/review" } } };
+    }
+    if (query.includes("addComment(")) {
+      const { body } = variables as { body: string };
+      return {
+        addComment: {
+          commentEdge: {
+            node: {
+              id: "IC9",
+              body,
+              createdAt: "2026-11-05T09:00:00Z",
+              url: "u9",
+              viewerDidAuthor: true,
+              author: null,
+            },
+          },
+        },
+      };
     }
     if (query.includes("submitPullRequestReview")) {
       return { submitPullRequestReview: { pullRequestReview: { url: "https://github.com/submitted" } } };
@@ -248,6 +268,26 @@ describe("the PR's conversations", () => {
 
 describe("what was said on the PR as a whole", () => {
   const author = (login: string, typename = "User") => ({ __typename: typename, login, avatarUrl: "" });
+  it("comes with the review, saying how many older entries it leaves out; a comment goes on the PR", async () => {
+    const comment = {
+      id: "IC1",
+      body: "Hi",
+      createdAt: "2026-11-04T10:00:00Z",
+      url: "u1",
+      viewerDidAuthor: false,
+      author: author("someone"),
+    };
+    const { client, sent } = fakeGitHub({ comments: { totalCount: 130, nodes: [comment] } });
+    const reviews = githubReviews("t", client);
+    const review = await reviews.load(pr, REVIEWED);
+    expect(review.conversation?.map((p) => p.id)).toEqual(["IC1"]);
+    expect(review.conversationOmitted).toBe(129);
+
+    const posted = await reviews.commentOnPr(pr, "Thanks!");
+    expect(sent.find((s) => s.query.includes("addComment("))?.variables).toEqual({ subject: "PR_1", body: "Thanks!" });
+    expect(posted).toMatchObject({ id: "IC9", kind: "comment", body: "Thanks!", mine: true });
+  });
+
   it("is its comments and submitted reviews in order, bots marked, reviews with only code comments left out", () => {
     const posts = conversationOf(
       [

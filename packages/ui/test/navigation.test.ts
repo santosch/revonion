@@ -91,6 +91,19 @@ describe("buildPath", () => {
       "# Groups",
     ]);
     expect(top.slice(-3)).toEqual(["# Finish", "harmless", "summary"]);
+
+    // A decision about code of the PR as a whole comes after the groups, under a heading of its own.
+    const bundle = demo();
+    const prWide = {
+      ...bundle,
+      questions: bundle.questions.map((q) => (q.id === "q-risk-auth" ? { ...q, groupId: undefined } : q)),
+    };
+    const wholeModel = buildModel(prWide);
+    const wholePath = buildPath(wholeModel);
+    const tail = sidebarLines(wholeModel, wholePath, 0)
+      .map((line) => (line.kind === "heading" ? `# ${line.label}` : stepKey(wholePath[line.index]!)))
+      .slice(-5);
+    expect(tail).toEqual(["# Across the PR", "decision:q-risk-auth", "# Finish", "harmless", "summary"]);
   });
 
   it("asks a routine group's code decisions right after its page, which has no code page", () => {

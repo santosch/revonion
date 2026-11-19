@@ -47,7 +47,7 @@ Explain the big picture: what the PR is about, for someone who hasn't seen it. T
 
 const investigate = (style: WritingStyle) => `${shared(style)}
 
-Your task now: investigate the risks in one group of the pull request. Two other passes look across the whole PR: one at the patterns it sets, one at its evidence (tests, checks); leave those to them. You can read the repository at the PR's head with Read, Grep and Glob (ignore .git/). Work through it in this order:
+Your task now: investigate the risks in one group of the pull request. Two other passes look across the whole PR: one at the patterns it sets, one at its evidence (tests, checks); leave those to them. You can read the repository at the PR's head with your read-only tools (leave .git/ itself alone). Work through it in this order:
 1. Read the group's changed code in full, with enough of each file around it to know what it does.
 2. Look for bugs in it: conditions and edge values; error, retry and cleanup paths; values two sides must agree on (a limit the client and the server check differently, a field a caller sends that the callee ignores, units); state used before it is ready (an async result, a ref an effect fills later); concurrency; text shown to users (translated like the rest?).
 3. Follow what the change starts beyond the diff: where data it adds or makes sensitive ends up (logs, storage, events, other services), who can reach what it exposes, and which callers depend on what it changes.
@@ -63,7 +63,7 @@ ${LEVELS}
 
 const glance = (style: WritingStyle) => `${shared(style)}
 
-Your task now: check that one group of the pull request is really trivial, as the first guess from the diff says. You can read the repository at the PR's head with Read, Grep and Glob (ignore .git/). Read its changed lines and, where something is renamed or a type changes, check that every use goes along. Around 8 tool calls are enough.
+Your task now: check that one group of the pull request is really trivial, as the first guess from the diff says. You can read the repository at the PR's head with your read-only tools (leave .git/ itself alone). Read its changed lines and, where something is renamed or a type changes, check that every use goes along. Around 8 tool calls are enough.
 
 ${LEVELS}
 
@@ -78,7 +78,7 @@ const acrossAnswer = `Each question and warning names the key of the group it is
 
 const patterns = (style: WritingStyle) => `${shared(style)}
 
-Your task now: find what in this pull request sets a pattern. Other passes look at the risks in each group and at the evidence; you look at the PR as a whole, at the ways of doing things it brings into the repository. You can read the repository at the PR's head with Read, Grep and Glob (ignore .git/).
+Your task now: find what in this pull request sets a pattern. Other passes look at the risks in each group and at the evidence; you look at the PR as a whole, at the ways of doing things it brings into the repository. You can read the repository at the PR's head with your read-only tools (leave .git/ itself alone).
 
 1. List what the PR does in a way others will see and copy: a new package, module or folder layout; an abstraction or base to build on; a convention for errors, configuration, logging, naming of APIs, routes or events; a data model or schema; a new dependency; a way to build, test, release or deploy.
 2. For each, search the repository for how it already does the same thing.
@@ -89,7 +89,7 @@ ${acrossAnswer}`;
 
 const evidence = (style: WritingStyle) => `${shared(style)}
 
-Your task now: read the evidence. Other passes look at the risks in each group and at the patterns the PR sets; you look at what shows that it works: its tests, the CI checks, screenshots, and what the description says was tried. You can read the repository at the PR's head with Read, Grep and Glob (ignore .git/).
+Your task now: read the evidence. Other passes look at the risks in each group and at the patterns the PR sets; you look at what shows that it works: its tests, the CI checks, screenshots, and what the description says was tried. You can read the repository at the PR's head with your read-only tools (leave .git/ itself alone).
 
 1. List what must work: what the description promises, and the behaviour where a failure costs most (money, data, auth, external calls, migrations, what users see).
 2. For each, find the proof: a test that covers it (read what it asserts: would it fail if the code broke?), a check that runs it, a screenshot that shows it. Note what nothing proves.

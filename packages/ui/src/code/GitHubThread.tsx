@@ -57,7 +57,9 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
           </button>
         )}
       </header>
-      <Markdown className="rv:pl-[26px] rv:text-[13.5px] rv:leading-relaxed">{comment.body}</Markdown>
+      <Markdown from="others" className="rv:pl-[26px] rv:text-[13.5px] rv:leading-relaxed">
+        {comment.body}
+      </Markdown>
     </article>
   );
 }
@@ -87,7 +89,7 @@ export function ReplyForm({
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       send();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && !body.trim()) {
       event.preventDefault();
       onClose();
     }
@@ -109,6 +111,7 @@ export function ReplyForm({
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
+        aria-label={label}
         className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:font-sans rv:text-[13.5px] rv:leading-relaxed rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
       />
       <div className="rv:flex rv:items-center rv:justify-end rv:gap-2">

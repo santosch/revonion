@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Git, StateDir, type GitHubSource } from "@revonion/engine";
 import { parseBundle, type Generation, type PullRequest, type ReviewBundle } from "@revonion/schema";
@@ -115,19 +115,29 @@ describe("generating on this machine", () => {
     const first = new RepoCache(join(dir, "cache"), url);
     const second = new RepoCache(join(dir, "cache"), url);
     const pr = { owner: "acme", repo: "shop", number: 7, headSha: source.head, baseRef: "main" };
-    // A lock left by a process that is gone (no process has an id this high) is taken over.
+    // A lock left by a process that is gone (no process has an id this high) is taken over; so is
+    // one with this process's id that this process doesn't hold (left by an earlier one with the
+    // same id, as in a container), and one from before the machine started.
     const lock = join(dir, "cache", "repos", "acme", "shop.git.lock");
     mkdirSync(dirname(lock), { recursive: true });
-    writeFileSync(lock, "999999999");
+    const boot = Math.round((Date.now() - uptime() * 1000) / 60_000);
+    for (const left of ["999999999", `${process.pid} ${boot} gone`, `${process.ppid} ${boot - 600} old`]) {
+      writeFileSync(lock, left);
+      await first.checkout(pr).then((c) => c.dispose());
+      expect(existsSync(lock)).toBe(false);
+    }
 
     const checkouts = await Promise.all([first.checkout(pr), second.checkout(pr), first.checkout(pr)]);
     for (const c of checkouts) expect(existsSync(join(c.root, "src", "b.ts"))).toBe(true);
     expect(existsSync(lock)).toBe(false);
 
-    // Checkouts of a process that is gone, or named before they carried their process, are removed.
+    // Checkouts of a process that is gone, named before they carried their process, of an earlier
+    // process with this one's id, or from before the machine started, are removed.
     const worktrees = join(dir, "cache", "worktrees");
     mkdirSync(join(worktrees, "acme-shop-7-p999999999-0123abcd"));
     mkdirSync(join(worktrees, "acme-shop-7-0123abcd"));
+    mkdirSync(join(worktrees, `acme-shop-7-p${process.pid}-b${boot}-0123abcd`));
+    mkdirSync(join(worktrees, `acme-shop-7-p${process.ppid}-b${boot - 600}-0123abcd`));
     await second.clean();
     expect(readdirSync(worktrees).toSorted()).toEqual(checkouts.map((c) => basename(c.root)).toSorted());
     await Promise.all(checkouts.map((c) => c.dispose()));
@@ -343,6 +353,13 @@ describe("generating in GitHub Actions", () => {
       },
     };
     await expect(generateInActions(missing, demo().pr, options)).rejects.toThrow("has no revonion.yml workflow");
+    const older: ActionsApi = {
+      ...fakeActions(demo()).api,
+      dispatch: async () => {
+        throw Object.assign(new Error('Unexpected inputs provided: ["revonion"]'), { status: 422 });
+      },
+    };
+    await expect(generateInActions(older, demo().pr, options)).rejects.toThrow("Copy it again");
     expect(existsSync(join(dir, "reviews"))).toBe(false);
   });
 });

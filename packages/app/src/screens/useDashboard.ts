@@ -66,6 +66,8 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   const finished = useRef(new Set<string>());
   // The newest change to the generations; an answer to an older request is out of date.
   const generationsVersion = useRef(0);
+  // The newest request for GitHub's lists.
+  const prsVersion = useRef(0);
 
   const loadReviews = useCallback(async () => {
     const list = await listReviews();
@@ -73,16 +75,19 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   }, []);
 
   const loadPrs = useCallback(async () => {
+    // Asked again before an answer came (the window came back into view): only the newest counts.
+    const version = ++prsVersion.current;
     setPrsLoading(true);
     try {
       const lists = await listPrs();
+      if (version !== prsVersion.current) return;
       setPrs(lists);
       cachePrs(lists);
       setPrsError(null);
     } catch (error) {
-      setPrsError(message(error));
+      if (version === prsVersion.current) setPrsError(message(error));
     } finally {
-      setPrsLoading(false);
+      if (version === prsVersion.current) setPrsLoading(false);
     }
   }, []);
 

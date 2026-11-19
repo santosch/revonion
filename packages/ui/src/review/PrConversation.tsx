@@ -45,7 +45,9 @@ function Post({ post }: { post: GitHubPost }) {
       {post.body.trim() && (
         <div className="rv:pl-[26px]">
           <div className={cx("rv:relative", long && !open && "rv:max-h-36 rv:overflow-hidden")}>
-            <Markdown className="rv:text-[13.5px] rv:leading-relaxed">{post.body}</Markdown>
+            <Markdown from="others" className="rv:text-[13.5px] rv:leading-relaxed">
+              {post.body}
+            </Markdown>
             {long && !open && (
               <div className="rv:pointer-events-none rv:absolute rv:inset-x-0 rv:bottom-0 rv:h-12 rv:bg-linear-to-t rv:from-canvas rv:to-transparent" />
             )}
@@ -53,6 +55,7 @@ function Post({ post }: { post: GitHubPost }) {
           {long && (
             <button
               type="button"
+              aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
               className="rv:mt-1 rv:text-xs rv:text-accent rv:transition-colors rv:hover:underline"
             >
@@ -100,6 +103,12 @@ export function PrConversation({ github }: { github: GitHubStatus }) {
         <p className="rv:text-[13px] rv:text-muted">Nobody has commented on the PR as a whole yet.</p>
       ) : (
         <div className="rv:space-y-5">
+          {(github.review.conversationOmitted ?? 0) > 0 && (
+            <p className="rv:text-[13px] rv:text-muted">
+              {github.review.conversationOmitted} older{" "}
+              {github.review.conversationOmitted === 1 ? "entry is" : "entries are"} only on GitHub.
+            </p>
+          )}
           {posts.map((post) => (
             <Post key={post.id} post={post} />
           ))}

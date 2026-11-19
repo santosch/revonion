@@ -52,6 +52,9 @@ export interface ReviewProviderProps {
   children: ReactNode;
 }
 
+/** Saves refused in a row before saving is given up on: another front end can't be that busy. */
+const MAX_CONFLICTS = 5;
+
 /** Holds a review's state (answers, position, preferences) and the actions on it. */
 export function ReviewProvider({
   bundle,
@@ -89,6 +92,8 @@ export function ReviewProvider({
   const latest = useRef<ReviewAnswers | null>(null);
   // Answers taken over from the store as they are, which needn't be saved back.
   const quiet = useRef<ReviewAnswers | null>(null);
+  // Saves refused one after another; a store that refuses every save is given up on.
+  const conflicts = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,13 +133,18 @@ export function ReviewProvider({
         try {
           const stored = await store.save({ ...answers, revision: known?.revision ?? 0 });
           if (stored) base.current = stored;
+          conflicts.current = 0;
         } catch (error) {
           if (!(error instanceof AnswersChanged)) throw error;
-          // Another front end saved meanwhile: its answers and ours together, saved again.
+          // A store that refuses every save would otherwise be asked again for ever.
+          if (++conflicts.current > MAX_CONFLICTS) throw new Error("the store refuses every save", { cause: error });
+          // Another front end saved meanwhile: its answers and ours together, saved again. Ours
+          // are based on what was taken over last (a read while saving may have taken over more).
           const theirs = error.current;
+          const ours = base.current;
           base.current = theirs;
           setAnswers((now) =>
-            theirs && answersMatchBundle(theirs, bundle) ? mergeAnswers(known, now, theirs) : { ...now }
+            theirs && answersMatchBundle(theirs, bundle) ? mergeAnswers(ours, now, theirs) : { ...now }
           );
         }
       })
@@ -233,7 +243,7 @@ export function ReviewProvider({
 
   const go = (index: number) => {
     if (index < 0 || index >= path.length) return;
-    setPosition({ index, direction: index >= position.index ? 1 : -1 });
+    setPosition({ index, direction: index >= here ? 1 : -1 });
   };
 
   /** Switches the diff view and remembers the choice. */
@@ -259,13 +269,13 @@ export function ReviewProvider({
     model,
     answers,
     path,
-    position,
+    position: here === position.index ? position : { ...position, index: here },
     step,
     decision: decisionOn(model, step),
 
     go,
-    next: () => go(position.index + 1),
-    previous: () => go(position.index - 1),
+    next: () => go(here + 1),
+    previous: () => go(here - 1),
     goToGroup: (groupId) => go(stepForGroup(path, groupId)),
     goToQuestion: (questionId) => go(stepForQuestion(path, questionId)),
     goToSummary: () => go(stepForKind(path, "summary")),

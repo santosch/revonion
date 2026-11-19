@@ -190,6 +190,8 @@ export interface GitHubReview {
   threads: GitHubThread[];
   /** What was said on the PR as a whole, oldest first. */
   conversation?: GitHubPost[];
+  /** How many older comments and reviews the conversation leaves out (it has the newest). */
+  conversationOmitted?: number;
 }
 
 /** A comment of the review on its way to GitHub. */

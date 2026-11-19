@@ -40,10 +40,69 @@ const EMBEDDED_IMAGE = /^data:image\/[a-z0-9.+-]+[;,]/i;
 const urlTransform = (url: string, key: string) =>
   key === "src" && EMBEDDED_IMAGE.test(url) ? url : defaultUrlTransform(url);
 
-export function Markdown({ children, className }: { children: string; className?: string }) {
+/** Where GitHub keeps what people attach to comments, and its proxy for other images. */
+const GITHUB_IMAGE_HOST = /(^|\.)(github\.com|githubusercontent\.com)$/i;
+
+/** Whether an image comes from GitHub (or the review itself): showing it tells nobody else. */
+function fromGitHub(src: string): boolean {
+  if (EMBEDDED_IMAGE.test(src)) return true;
+  try {
+    const url = new URL(src);
+    return url.protocol === "https:" && GITHUB_IMAGE_HOST.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** An image from elsewhere, as a link: loading it would tell its host who reads the comment. */
+function ImageLink({ src, alt, href }: { src: string; alt: string; href?: string | undefined }) {
+  return (
+    <a href={href ?? src} target="_blank" rel="noreferrer">
+      {`Image: ${alt || URL.parse(src)?.hostname || src}`}
+    </a>
+  );
+}
+
+/** For text anyone can write (comments on GitHub): only GitHub's images show. */
+const OTHERS_COMPONENTS = {
+  ...COMPONENTS,
+  a: (props: ComponentProps<"a"> & ExtraProps) => {
+    const only = props.node?.children.length === 1 ? props.node.children[0] : undefined;
+    const src = only?.type === "element" && only.tagName === "img" ? only.properties.src : undefined;
+    if (typeof src === "string" && !fromGitHub(src)) {
+      const alt = only?.type === "element" && typeof only.properties.alt === "string" ? only.properties.alt : "";
+      return <ImageLink src={src} alt={alt} href={props.href} />;
+    }
+    return Link(props);
+  },
+  img: (props: ComponentProps<"img"> & ExtraProps) =>
+    typeof props.src === "string" && props.src && !fromGitHub(props.src) ? (
+      <ImageLink src={props.src} alt={props.alt ?? ""} />
+    ) : (
+      Image(props)
+    ),
+};
+
+/**
+ * Markdown text. `from: "others"` is for text anyone may have written: images from outside GitHub
+ * show as links.
+ */
+export function Markdown({
+  children,
+  className,
+  from = "review",
+}: {
+  children: string;
+  className?: string;
+  from?: "review" | "others";
+}) {
   return (
     <div className={cx("rv-prose", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS} urlTransform={urlTransform}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={from === "others" ? OTHERS_COMPONENTS : COMPONENTS}
+        urlTransform={urlTransform}
+      >
         {children}
       </ReactMarkdown>
     </div>

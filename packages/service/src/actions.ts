@@ -156,7 +156,9 @@ export async function generateInActions(api: ActionsApi, pr: PrRef, options: Act
       throw new Error(
         status === 404
           ? `${pr.owner}/${pr.repo} has no ${WORKFLOW_FILE} workflow on ${ref}. Copy it from revonion's workflows/ folder.`
-          : `Couldn't start the workflow: ${(error as Error).message}`
+          : status === 422 && /unexpected inputs/i.test((error as Error).message)
+            ? `The ${WORKFLOW_FILE} workflow on ${ref} of ${pr.owner}/${pr.repo} is older than this revonion. Copy it again from revonion's workflows/ folder.`
+            : `Couldn't start the workflow: ${(error as Error).message}`
       );
     });
 

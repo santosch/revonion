@@ -478,6 +478,31 @@ describe("the AI analyzer", () => {
       "investigate",
     ]);
     expect(again.bundle.groups[1]!.triage).toEqual({ level: "routine", reason: "Rounds cents differently." });
+
+    // The glance fails: not confirmed trivial, so walked as routine.
+    const failed = scripted({
+      map: trivialMap,
+      investigate: () => emptyInvestigation(),
+      glance: () => {
+        throw new Error("no answer");
+      },
+      edit: () => NO_EDIT,
+    });
+    const unchecked = await run(failed.runtime);
+    expect(unchecked.bundle.groups[1]!.triage.level).toBe("routine");
+
+    // The glance disagrees, the investigation fails: the glance's judgement stands.
+    const halfway = scripted({
+      map: trivialMap,
+      investigate: () => emptyInvestigation(),
+      glance: () => emptyInvestigation({ triage: "routine", triageReason: "Changes the rounding." }),
+      investigateOthers: () => {
+        throw new Error("no answer");
+      },
+      edit: () => NO_EDIT,
+    });
+    const glanced = await run(halfway.runtime);
+    expect(glanced.bundle.groups[1]!.triage).toEqual({ level: "routine", reason: "Changes the rounding." });
   });
 
   it("investigates a group several times when asked, and edits what all of them found", async () => {
@@ -573,6 +598,27 @@ describe("the AI analyzer", () => {
     expect(bundle.warnings.map((w) => [w.groupId, w.text])).toEqual([["g-money-format", "The test can't fail."]]);
     // A warning alone doesn't make a routine group need the reviewer.
     expect(bundle.groups.find((g) => g.id === "g-money-format")!.triage.level).toBe("routine");
+
+    // Evidence about two groups, merged into the one evidence decision: it's about the whole PR.
+    const merged = scripted({
+      map: (hunks) => map(hunks),
+      investigate: () => emptyInvestigation(),
+      evidence: () => ({
+        questions: [
+          { ...evidenceQuestion, groupKey: "invoice-route" },
+          { ...evidenceQuestion, groupKey: "money-format", title: "Nothing formats a total" },
+        ],
+        warnings: [],
+      }),
+      edit: (request) => {
+        const ids = candidatesIn(request.prompt).map((c) => c.id);
+        const one = keeping(request, [ids[0]!]);
+        return { ...one, questions: [{ ...one.questions[0]!, from: ids }] };
+      },
+    });
+    const whole = await run(merged.runtime);
+    expect(whole.bundle.questions.map((q) => [q.kind, q.groupId])).toEqual([["evidence", undefined]]);
+    expect(whole.bundle.groups.find((g) => g.id === "g-money-format")!.triage.level).toBe("routine");
   });
 
   it("places hunks the map left out, ignores made-up ones, and gives each hunk one group", async () => {

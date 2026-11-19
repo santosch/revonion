@@ -63,17 +63,17 @@ export interface LabelRow {
   label: string;
   runs: number;
   /** The share of the pool's agreed issues its reviews raise. */
-  agreedRaised: number;
+  agreedRaised: number | null;
   /** The share of the pool's agreed issues its passes found (raised or only proposed). */
-  agreedFound: number;
+  agreedFound: number | null;
   /** The same for the agreed issues of high weight. */
-  highRaised: number;
+  highRaised: number | null;
   costUsd: number;
   /** Per human point, the share of its runs with a decision about it. */
   coverage: Record<Point, number>;
   /** Between its own runs: see Evaluation. */
-  triageAgreement: number;
-  decisionAgreement: number;
+  triageAgreement: number | null;
+  decisionAgreement: number | null;
   attention: number;
   /** The share of the expected findings the review leads to, per run on average; null without any. */
   recallInFocus: number | null;
@@ -86,17 +86,17 @@ export interface Evaluation {
   /** How many issues come up in exactly k runs, for k = 1…N. */
   byRuns: number[];
   /** Mean over pairs of runs of |shared issues| / |issues of either|. */
-  agreement: number;
+  agreement: number | null;
   /** Per weight: issues some review raised, and how many of them every run raised. */
   byWeight: Record<Weight, { issues: number; inEveryRun: number }>;
   /** Of the issues found in two or more runs, the share every run raised the same way. */
-  sameForm: number;
+  sameForm: number | null;
   /** Mean over pairs of runs: the share of pairs of hunks both runs put together or both apart. */
-  groupingAgreement: number;
-  /** Mean over pairs of runs: the share of hunks both give the same triage (needs you, routine). */
-  triageAgreement: number;
+  groupingAgreement: number | null;
+  /** Mean over pairs of runs: the share of hunks both give the same triage level; null with one run. */
+  triageAgreement: number | null;
   /** Like `agreement`, for the issues raised as decisions only. */
-  decisionAgreement: number;
+  decisionAgreement: number | null;
   /** Per human point, the share of runs with a decision about it. */
   coverage: Record<Point, number>;
   expected: { id: string; text: string; source?: string; perRun: boolean[]; inFocus: boolean[] }[];
@@ -210,10 +210,10 @@ export function triageAgreement(a: ReviewBundle, b: ReviewBundle): number {
   return hunks.filter((h) => la.get(h) === lb.get(h)).length / hunks.length;
 }
 
-/** The mean of `f` over every pair of `items`; 1 with fewer than two. */
-function meanOverPairs<T>(items: T[], f: (a: T, b: T) => number): number {
+/** The mean of `f` over every pair of `items`; null with fewer than two (nothing to compare). */
+function meanOverPairs<T>(items: T[], f: (a: T, b: T) => number): number | null {
   const all = pairs(items);
-  return all.length === 0 ? 1 : all.reduce((sum, [a, b]) => sum + f(a, b), 0) / all.length;
+  return all.length === 0 ? null : all.reduce((sum, [a, b]) => sum + f(a, b), 0) / all.length;
 }
 
 /** The overlap of two sets: shared over either, 1 when both are empty. */
@@ -265,7 +265,7 @@ export function evaluate(
   };
   const agreedIssues = issues.filter((i) => i.found >= Math.max(2, Math.ceil(n / 4)));
   const share = (rows: IssueRow[], at: number, raised: boolean) =>
-    rows.length === 0 ? 1 : rows.filter((i) => i.perRun[at] || (!raised && i.proposed[at])).length / rows.length;
+    rows.filter((i) => i.perRun[at] || (!raised && i.proposed[at])).length / rows.length;
   const highAgreed = agreedIssues.filter((i) => i.weight === "high");
 
   // The issues a run raised, and those it raised as a decision, by their index in `issues`.
@@ -295,7 +295,7 @@ export function evaluate(
   const asDecision = (kinds: FindingKind[]) => kinds.includes("decision");
   const sameForm =
     repeated.length === 0
-      ? 1
+      ? null
       : repeated.filter((i) => new Set(i.perRun.filter((k) => k !== null).map((k) => asDecision(k))).size === 1)
           .length / repeated.length;
 
@@ -331,9 +331,9 @@ export function evaluate(
     return {
       label,
       runs: at.length,
-      agreedRaised: mean((i) => share(agreedIssues, i, true)),
-      agreedFound: mean((i) => share(agreedIssues, i, false)),
-      highRaised: mean((i) => share(highAgreed, i, true)),
+      agreedRaised: agreedIssues.length === 0 ? null : mean((i) => share(agreedIssues, i, true)),
+      agreedFound: agreedIssues.length === 0 ? null : mean((i) => share(agreedIssues, i, false)),
+      highRaised: highAgreed.length === 0 ? null : mean((i) => share(highAgreed, i, true)),
       costUsd: mean((i) => runs[i]!.costUsd),
       coverage: coverageOf(at),
       triageAgreement: triageOf(at),

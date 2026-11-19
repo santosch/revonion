@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { uptime } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { Git } from "@revonion/engine";
+import { Git, TOKEN_ENV } from "@revonion/engine";
 import type { PrRef } from "@revonion/schema";
 
 // Checkouts for the analysis, without touching the user's own working copies: one slim clone per
@@ -16,8 +17,7 @@ import type { PrRef } from "@revonion/schema";
 // Git reaches GitHub with the user's token through a credential helper that reads it from the
 // environment (TOKEN_ENV), so the token is never written to disk or put on a command line.
 
-/** The environment variable the credential helper reads the GitHub token from. */
-export const TOKEN_ENV = "REVONION_GITHUB_TOKEN";
+export { TOKEN_ENV };
 
 /** Answers only for https://github.com: a PR can't point git (or git-lfs) elsewhere to get it. */
 export const CREDENTIAL_HELPER = [
@@ -59,35 +59,90 @@ function running(pid: number): boolean {
   }
 }
 
+/**
+ * When this machine started, in minutes. Process ids start over with every start, so a process id
+ * written before it belongs to another process now, if to any.
+ */
+const BOOT = Math.round((Date.now() - uptime() * 1000) / 60_000);
+/** The boot time drifts with the clock a little. */
+const sameBoot = (boot: number) => Math.abs(boot - BOOT) <= 2;
+
+/** The locks this process holds now, by their token. */
+const held = new Set<string>();
+
+/** Whether a lock file's holder (`pid boot token`, as written below) still works on the clone. */
+function holds(content: string): boolean {
+  const [pid, boot, token] = content.trim().split(" ");
+  // Empty for a moment while its holder writes it: then it's held.
+  if (!pid) return true;
+  if (!sameBoot(Number(boot))) return false;
+  // This process's own: held while it's in the set (another cache in this process holds it).
+  if (Number(pid) === process.pid) return held.has(token ?? "");
+  return running(Number(pid));
+}
+
 /** How long a waiting process sleeps before it looks at a lock again. */
 const LOCK_POLL_MS = 200;
+/** After this long waiting, the progress says what for. */
+const LOCK_SAY_MS = 5000;
 
 /**
- * Runs `work` while holding the lock file at `path`, which holds the holder's process id. Another
- * process waits for it; a lock whose process is gone (it crashed while holding it) is taken over.
- * Two processes taking over the same lock at the same moment can both get it; git's own locks
- * then fail one of them, as they would without this lock.
+ * Runs `work` while holding the lock file at `path`. Another process waits for it; a lock whose
+ * holder is gone (it stopped while holding it) is taken over.
  */
-async function withLockFile<T>(path: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+async function withLockFile<T>(
+  path: string,
+  work: () => Promise<T>,
+  waiting: () => void,
+  signal?: AbortSignal
+): Promise<T> {
+  const token = randomUUID();
+  const mine = `${process.pid} ${BOOT} ${token}`;
+  const since = Date.now();
+  let said = false;
   for (;;) {
     signal?.throwIfAborted();
     try {
-      await writeFile(path, String(process.pid), { flag: "wx" });
+      await writeFile(path, mine, { flag: "wx" });
+      held.add(token);
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      // Empty for a moment while its holder writes it: then it's held.
-      const holder = Number(await readFile(path, "utf8").catch(() => ""));
-      if (holder > 0 && !running(holder)) await rm(path, { force: true });
-      else await delay(LOCK_POLL_MS, undefined, signal ? { signal } : undefined);
+      const content = await readFile(path, "utf8").catch(() => null);
+      if (content !== null && !holds(content)) {
+        // Moved aside first: of several taking over at once, one gets it. What was moved aside is
+        // put back if it wasn't the stale lock (someone took it over in between).
+        const aside = `${path}.${token}`;
+        if (
+          await rename(path, aside).then(
+            () => true,
+            () => false
+          )
+        ) {
+          const moved = await readFile(aside, "utf8").catch(() => "");
+          if (moved !== content) await link(aside, path).catch(() => undefined);
+          await rm(aside, { force: true });
+        }
+        continue;
+      }
+      if (!said && Date.now() - since > LOCK_SAY_MS) {
+        said = true;
+        waiting();
+      }
+      await delay(LOCK_POLL_MS, undefined, signal ? { signal } : undefined);
     }
   }
   try {
     return await work();
   } finally {
-    await rm(path, { force: true });
+    held.delete(token);
+    // Only while it's still this lock: one taken over (this process seemed gone) isn't ours anymore.
+    if ((await readFile(path, "utf8").catch(() => "")) === mine) await rm(path, { force: true });
   }
 }
+
+/** The worktrees this process made and still uses, by name. */
+const inUse = new Set<string>();
 
 export class RepoCache {
   readonly dir: string;
@@ -113,18 +168,26 @@ export class RepoCache {
     const entries = await readdir(dir).catch(() => []);
     await Promise.all(
       entries.map(async (name) => {
-        const pid = Number(/-p(\d+)-[0-9a-f]{8}$/.exec(name)?.[1] ?? 0);
-        if (pid > 0 && running(pid)) return;
-        await rm(join(dir, name), { recursive: true, force: true });
+        const [, pid, boot] = /-p(\d+)(?:-b(\d+))?-[0-9a-f]{8}$/.exec(name) ?? [];
+        const used =
+          pid !== undefined &&
+          (boot === undefined || sameBoot(Number(boot))) &&
+          (Number(pid) === process.pid ? inUse.has(name) : running(Number(pid)));
+        if (!used) await rm(join(dir, name), { recursive: true, force: true });
       })
     );
   }
 
   /** Runs `work` on the clone at `repoDir` once nothing else, in this process or another, works on it. */
-  async #exclusive<T>(repoDir: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  async #exclusive<T>(
+    repoDir: string,
+    work: () => Promise<T>,
+    signal?: AbortSignal,
+    waiting: () => void = () => {}
+  ): Promise<T> {
     const locked = async () => {
       await mkdir(dirname(repoDir), { recursive: true });
-      return withLockFile(`${repoDir}.lock`, work, signal);
+      return withLockFile(`${repoDir}.lock`, work, waiting, signal);
     };
     const run = (this.#locks.get(repoDir) ?? Promise.resolve()).then(locked, locked);
     this.#locks.set(repoDir, run);
@@ -138,11 +201,11 @@ export class RepoCache {
   /** A worktree at the PR's head commit; `progress` hears about the slow steps. */
   async checkout(pr: PrHead, progress: (message: string) => void = () => {}, signal?: AbortSignal): Promise<Checkout> {
     const repoDir = this.repoDir(pr);
-    const root = join(
-      this.dir,
-      "worktrees",
-      `${pr.owner}-${pr.repo}-${pr.number}-p${process.pid}-${randomUUID().slice(0, 8)}`
-    );
+    // Named after the process (and when the machine started), so `clean` knows whether it's in use.
+    const name = `${pr.owner}-${pr.repo}-${pr.number}-p${process.pid}-b${BOOT}-${randomUUID().slice(0, 8)}`;
+    const root = join(this.dir, "worktrees", name);
+    inUse.add(name);
+    const waiting = () => progress(`Waiting for another Revonion process working on ${pr.owner}/${pr.repo}…`);
     await this.#exclusive(
       repoDir,
       async () => {
@@ -197,8 +260,12 @@ export class RepoCache {
           throw error;
         });
       },
-      signal
-    );
+      signal,
+      waiting
+    ).catch((error: unknown) => {
+      inUse.delete(name);
+      throw error;
+    });
     return {
       root,
       dispose: () =>
@@ -207,6 +274,7 @@ export class RepoCache {
             await rm(root, { recursive: true, force: true });
             await new Git(repoDir).run(["worktree", "prune"]);
           });
+          inUse.delete(name);
         }),
     };
   }

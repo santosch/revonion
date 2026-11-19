@@ -2,7 +2,7 @@ import type { ReviewEvent } from "@revonion/schema";
 import { Check, ExternalLink, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
-import { otherThreads, reviewText } from "../model/github-sync";
+import { otherThreads, reviewText, threadsNotAtCode } from "../model/github-sync";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { SectionTitle } from "../primitives/Typography";
@@ -39,8 +39,9 @@ export function SubmitOnGitHub() {
   // What the text says besides the reviewer's own words: the stop, comments without a place.
   const more = text !== (answers.summary?.trim() ?? "");
   const last = answers.github.submitted.at(-1);
-  // Conversations that don't show at lines of the reviewed code: on a file, or on code that changed.
-  const elsewhere = otherThreads(answers, review).filter((t) => !t.resolved && (t.at === null || t.at === "file"));
+  // Conversations that don't show at lines of the code walked through: on a file, on code that
+  // changed or no hunk shows, or in files only proven-harmless groups have.
+  const elsewhere = threadsNotAtCode(model, otherThreads(answers, review)).filter((t) => !t.resolved);
   const ready = review !== null && !github.sending && !state.submitting;
   const something = pending > 0 || text.trim() !== "" || event === "APPROVE";
 

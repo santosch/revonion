@@ -72,20 +72,28 @@ async function readRun(dir: string, run: number): Promise<RunResult | null> {
 export async function generateRuns(evalCase: EvalCase, options: RunOptions): Promise<RunResult[]> {
   const token = await resolveToken();
   const github = octokitSource(token);
-  // The cache's git reads the token from the environment (see RepoCache); Claude Code never gets it.
+  // The cache's git reads the token from the environment (see RepoCache); the agents never get it.
   process.env[TOKEN_ENV] = token;
-  const runtime = agentRuntime(options.agent, { env: { ...process.env, [TOKEN_ENV]: undefined } });
+  const runtime = agentRuntime(options.agent);
   const { owner, repo, number } = evalCase.pr;
   const pr = await github.pullRequest(owner, repo, number);
-  const head = evalCase.commit ?? pr.headSha;
+  // The commit is written down before the first run, so runs added later review the same one even
+  // when the PR moved on meanwhile.
+  const caseFile = join(options.out, "case.json");
+  const before = existsSync(caseFile) ? (JSON.parse(await readFile(caseFile, "utf8")) as EvalCase) : null;
+  const head = evalCase.commit ?? before?.commit ?? pr.headSha;
   const pinned = pinnedSource(github, head);
   const cache = new RepoCache(join(revonionHome(), "cache"));
   await mkdir(options.out, { recursive: true });
+  await writeFile(caseFile, JSON.stringify({ ...evalCase, commit: head }, null, 2));
 
   const generateOne = async (run: number): Promise<RunResult> => {
     const dir = join(options.out, `run-${run}`);
     const done = await readRun(dir, run);
     if (done) {
+      if (done.bundle.pr.headSha !== head) {
+        throw new Error(`${dir} reviews ${done.bundle.pr.headSha.slice(0, 7)}, not ${head.slice(0, 7)}.`);
+      }
       options.log(`run ${run}: done before, read from ${dir}`);
       return done;
     }
@@ -128,14 +136,25 @@ export async function generateRuns(evalCase: EvalCase, options: RunOptions): Pro
     }
   };
 
+  // A run that fails doesn't stop the others: they're paid for already. The evaluation compares the
+  // finished ones; the failed ones can be run again with the same --out.
   const results: RunResult[] = [];
+  let failed = 0;
   let next = 1;
   const worker = async () => {
     while (next <= options.runs) {
       const run = next++;
-      results.push(await generateOne(run));
+      try {
+        results.push(await generateOne(run));
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        failed++;
+        options.log(`run ${run}: failed: ${(error as Error).message}`);
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(options.parallel, options.runs)) }, worker));
+  if (results.length === 0) throw new Error("Every run failed.");
+  if (failed > 0) options.log(`${failed} run(s) failed; comparing the ${results.length} that finished.`);
   return results.toSorted((a, b) => a.run - b.run);
 }

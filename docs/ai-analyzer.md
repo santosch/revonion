@@ -107,7 +107,8 @@ The prompts are tuned and evaluated on Claude Code; a Codex review is measured w
 
 ### Codex runtime
 
-- **Isolation:** `--sandbox read-only` (commands read the checkout, change nothing, reach no network), `--ignore-user-config` and `--ignore-rules` (no MCP servers, profiles or trusted projects from the user's config, so a project config in the checkout isn't trusted either), `project_doc_max_bytes=0` (the checkout's AGENTS.md isn't read), `--ephemeral` (no session kept), and no GitHub token in its environment. The pass's instructions go first in the prompt; passes that don't explore are told to run no commands.
+- **Isolation:** `--sandbox read-only` (commands change nothing and reach no network), `shell_environment_policy.inherit=core` (commands see only the basic environment variables, none of its secrets), `--ignore-user-config` and `--ignore-rules` (no MCP servers, profiles or trusted projects from the user's config, so a project config in the checkout isn't trusted either), `project_doc_max_bytes=0` (the checkout's AGENTS.md isn't read), `--ephemeral` (no session kept), and no GitHub token in its environment. Passes that don't read the repository get no commands at all (`--disable shell_tool --disable unified_exec`). The pass's instructions go first in the prompt.
+- **Not confined to the checkout:** unlike Claude Code's `--restricted`, Codex's sandbox lets commands read whatever the user can read, not just the checkout. A PR that steers the model could have it read files elsewhere into its answer (what it reads goes to the model's provider and can end up in the review, which the reviewer sees before anything goes to GitHub). Prefer Claude Code for repositories whose PRs you don't trust.
 - **Answers:** the pass's schema, made strict (every object closed, every property required, no `default`), as `--output-schema`; the answer from `--output-last-message`; tokens from the `turn.completed` events of `--json`.
 - **Model and effort:** Codex's own default model unless one is named; effort as `model_reasoning_effort` (`max` becomes `xhigh`).
 - **Cost:** Codex reports tokens, not dollars, and has no limit per run. Its runs count $0 against `--max-cost`, and their tokens are recorded.
@@ -144,23 +145,18 @@ Measured on a ~980-line commit: $1.50–1.90 and 3–4 minutes per analysis on O
 | Investigate | ~5 groups × ~8 turns (prefix cached; new tool results and output per turn) | ~$2 |
 | Edit | 1 | ~$0.15 |
 | **Round 1** | | **~$2.50** |
-| Later rounds (with the planned cache) | only changed groups + feedback checks | typically well under $1 |
+| Later rounds | only changed groups + feedback checks | typically well under $1 |
 
 Sonnet 5.5 costs half that per token; whether it's good enough is a measurement question. Every bundle records the cost of its runs (`generator.runs`).
 
 ## Quality: how we know it's good
 
-Following the Anthropic article: **incidents become evals.** Start with ~10 real PRs where we know what a reviewer should have asked (reverted PRs, bugs found later, review comments that mattered). For each: does the review ask the known question, how many questions in total (noise), are the anchors right, is the framing neutral. Graded by hand at first; every prompt change gets measured against this set.
+Following the Anthropic article: **incidents become evals.** Real PRs with what reviewers raised on them are the cases; the evaluation tool ([evaluation.md](evaluation.md)) reviews each several times and measures what the review is for: whether each point a human is needed for gets a decision, how alike runs judge where the reviewer is needed, how much there is to read, and whether the known issues come up. Every prompt change is measured against the cases.
 
 ## Decisions
 
-- **Code may be sent to Anthropic** for the repositories under review.
-- **Runtimes:** Claude Code first (subscription or API key), the API runtime next; all modes supported in the end: local, standalone app, weltmaschine, CI.
+- **Code may be sent to the agent's provider** (Anthropic, or OpenAI with Codex) for the repositories under review.
+- **Runtimes:** Claude Code (the default) and Codex, each with whatever it is signed in with (subscription or API key); the API runtime is still to come.
 - **Model** configurable; **cost** recorded per run; up to ~$5 per 1,000 changed lines is acceptable for a first run.
 - **Questions:** as many as the PR needs; zero is a fine outcome.
 - **Open:** whether offering subscription runs in a published Revonion is within Anthropic's terms. Their docs allow a user signing in to the unmodified Claude Code with their own subscription, and don't allow third-party products to offer Claude.ai login or route requests through users' plans. To settle with Anthropic before publishing.
-
-## Remaining steps
-
-1. Evaluation tool: run real PRs several times and measure overlapping decisions, noise and whether the known issues come up; then tune the prompts.
-2. API runtime: tool sandbox (path confinement, limits) and our own loop, same passes.

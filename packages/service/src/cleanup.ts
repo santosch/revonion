@@ -73,7 +73,7 @@ export interface CleanupOptions {
   keepDays: number;
   /** When a PR's review was last used in the app, if it was. */
   lastUsed: (pr: PrRef) => number | undefined;
-  /** Whether a PR's review is being generated right now. */
+  /** Whether a PR's review is being generated, or was a moment ago. */
   generating: (pr: PrRef) => boolean;
   now?: () => number;
 }

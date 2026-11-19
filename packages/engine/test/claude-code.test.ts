@@ -88,7 +88,10 @@ describe("running Claude Code", () => {
   });
 
   it("keeps GitHub tokens from Claude Code", () => {
-    const env = claudeCodeEnv({ GITHUB_TOKEN: "gh1", GH_TOKEN: "gh2", HOME: "/home/me" }, "auto");
+    const env = claudeCodeEnv(
+      { GITHUB_TOKEN: "gh1", GH_TOKEN: "gh2", REVONION_GITHUB_TOKEN: "gh3", HOME: "/home/me" },
+      "auto"
+    );
     expect(env).toEqual({ HOME: "/home/me" });
   });
 

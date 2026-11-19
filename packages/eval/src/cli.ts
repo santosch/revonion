@@ -81,10 +81,15 @@ async function compare(
 ): Promise<string> {
   const evalCase = JSON.parse(await readFile(join(dirs[0]!, "case.json"), "utf8")) as EvalCase;
   const pooled = dirs.length > 1;
+  // Each evaluation's label is its parent folder's name (`v2` for `v2/<case>`), or its own when
+  // those are the same (evaluations side by side in one folder).
+  const parents = dirs.map((dir) => basename(dirname(resolve(dir))));
+  const labels = new Set(parents).size === dirs.length ? parents : dirs.map((dir) => basename(resolve(dir)));
   const runs: StoredRun[] = [];
-  for (const dir of dirs) {
+  for (const [i, dir] of dirs.entries()) {
     for (const r of await readRuns(dir)) {
-      runs.push({ ...r, run: runs.length + 1, ...(pooled ? { label: basename(dirname(resolve(dir))) } : {}) });
+      // Pooled runs are numbered anew; one evaluation's keep their folders' numbers.
+      runs.push({ ...r, ...(pooled ? { run: runs.length + 1, label: labels[i]! } : {}) });
     }
   }
   if (runs.length === 0) throw new Error(`No finished runs in ${dirs.join(", ")}.`);
@@ -94,7 +99,8 @@ async function compare(
   ]);
   await mkdir(out, { recursive: true });
   const matchingFile = join(out, "matching.json");
-  const ids = findings.map((f) => f.id).join(",");
+  // A matching holds for the same findings against the same expected ones.
+  const ids = `${findings.map((f) => f.id).join(",")}|${JSON.stringify(evalCase.expected)}`;
   let matching: Matching | null = null;
   if (!rematch && existsSync(matchingFile)) {
     const saved = JSON.parse(await readFile(matchingFile, "utf8")) as Matching & { ids?: string };
@@ -113,7 +119,7 @@ async function compare(
   await writeFile(join(out, "evaluation.json"), JSON.stringify(evaluation, null, 2));
   if (pooled) await writeFile(join(out, "case.json"), JSON.stringify(evalCase, null, 2));
   const { owner, repo, number } = evalCase.pr;
-  const head = runs[0]!.bundle.pr.headSha.slice(0, 7);
+  const head = [...new Set(runs.map((r) => r.bundle.pr.headSha.slice(0, 7)))].join(", ");
   const report = reportMarkdown(`${owner}/${repo}#${number} at ${head}: ${runs.length} runs`, evaluation);
   await writeFile(join(out, "report.md"), report);
   return report;
@@ -158,7 +164,6 @@ export async function main(argv: string[]): Promise<number> {
         ...(values["max-cost"] ? { maxCostUsd: Number(values["max-cost"]) } : {}),
         log: (message) => console.error(message),
       });
-      await writeFile(join(out, "case.json"), JSON.stringify(evalCase, null, 2));
       process.stdout.write(await compare([out], out, { rematch: false, candidates: false }));
       console.error(`\nThe evaluation is in ${out}`);
       return 0;

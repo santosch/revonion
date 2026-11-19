@@ -465,6 +465,8 @@ type GroupQuestion = InvestigateOutput["questions"][number] | Omit<AcrossOutput[
 interface Pending {
   candidateId: string;
   draft?: Draft;
+  /** The group of the last round it is about, when it is about one kept as it was. */
+  keptGroupId?: string;
   question: (ScopeQuestion & { kind: "scope"; layer: "big-picture" }) | GroupQuestion;
 }
 
@@ -516,9 +518,9 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
             input.root,
             options.signal
           );
-          runs.push(run);
           const parsed = schema.safeParse(output);
-          if (!parsed.success) throw new ModelError(`the ${pass} answer doesn't have the expected shape`);
+          if (!parsed.success) throw new ModelError(`the ${pass} answer doesn't have the expected shape`, run);
+          runs.push(run);
           options.onPass?.({ pass, ...(request.label ? { label: request.label } : {}), output: parsed.data });
           return parsed.data;
         } catch (error) {
@@ -679,6 +681,16 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
               return { task, found: glanced };
             }
             progress(`  ${draft.group.title}: not trivial, investigating`);
+            try {
+              const found = await investigate();
+              progress(`  ${draft.group.title}: ${found.questions.length} question(s)`);
+              return { task, found };
+            } catch (error) {
+              options.signal?.throwIfAborted();
+              // What the short look found stands, at least routine: it wasn't trivial.
+              warnings.push(`Couldn't investigate "${draft.group.title}" further: ${(error as Error).message}`);
+              return { task, found: { ...glanced, triage: glanced.triage === "trivial" ? "routine" : glanced.triage } };
+            }
           }
           const found = await investigate();
           progress(`  ${draft.group.title}: ${found.questions.length} question(s)`);
@@ -698,17 +710,22 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       const findings = done.flatMap(({ task, found }) =>
         task.pass === "investigate" || task.pass === "glance" ? [{ draft: task.draft, found }] : []
       );
-      // What the passes across the PR raised, each on the group it names: by key, else (a warning
-      // must show in a group's code) the group with the file it points at.
-      const draftOfKey = new Map(drafts.toReversed().map((d) => [d.key, d]));
+      // What the passes across the PR raised, each on the group it names (one analysed now, or one
+      // kept from the last round); a warning goes to the group with the file it points at, since it
+      // shows in that group's code.
+      const draftOfKey = new Map(drafts.toReversed().flatMap((d) => (d.key ? [[d.key, d] as const] : [])));
       const draftWithFile = (path: string) => drafts.find((d) => d.files.some(({ file }) => file.path === path));
       const across = done.flatMap((d) => (d.across ? [d.across] : []));
       const acrossQuestions = across.flatMap((a) =>
-        a.questions.map(({ groupKey, ...question }) => ({ draft: draftOfKey.get(groupKey), question }))
+        a.questions.map(({ groupKey, ...question }) => ({
+          draft: draftOfKey.get(groupKey),
+          ...(keptIds.has(groupKey) ? { keptGroupId: groupKey } : {}),
+          question,
+        }))
       );
       const acrossWarnings = across.flatMap((a) =>
         a.warnings.flatMap(({ groupKey, ...warning }) => {
-          const draft = draftOfKey.get(groupKey) ?? draftWithFile(warning.anchor.path);
+          const draft = draftWithFile(warning.anchor.path) ?? draftOfKey.get(groupKey);
           return draft ? [{ draft, warning }] : [];
         })
       );
@@ -791,6 +808,11 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         judged.add(draft);
         draft.group.triage = { level: found.triage, reason: found.triageReason.trim() || draft.group.triage.reason };
         if (found.outline.length > 0) draft.group.outline = await outlineOf(found.outline);
+      }
+      // A group the map guessed trivial whose short look failed isn't confirmed: it's walked as routine.
+      for (const draft of toGlance) {
+        if (judged.has(draft)) continue;
+        draft.group.triage = { level: "routine", reason: "Looks trivial from the diff, but couldn't be checked." };
       }
 
       // 3 · Edit: one review out of all candidate questions.
@@ -895,10 +917,15 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         });
         // A merged decision is of the kind the edit pass gave it, one of its candidates' kinds (else
         // the first candidate's): it decides what the decision shows, e.g. the existing way for a
-        // pattern. That candidate leads; the group is the first one a candidate has.
+        // pattern. That candidate leads; the group is the first one a candidate has. The evidence of
+        // the PR is one decision about all of it: it has a group only when all its candidates do.
         const lead = sources.find((s) => s.question.kind === decision.kind) ?? sources[0];
         if (!lead) continue;
-        const draft = lead.draft ?? sources.find((s) => s.draft)?.draft;
+        const groupsOf = new Set(sources.map((s) => s.draft?.group.id ?? s.keptGroupId));
+        const prWide = lead.question.kind === "evidence" && (groupsOf.size > 1 || groupsOf.has(undefined));
+        const draft = prWide ? undefined : (lead.draft ?? sources.find((s) => s.draft)?.draft);
+        const keptGroupId = prWide || draft ? undefined : sources.find((s) => s.keptGroupId)?.keptGroupId;
+        const groupId = draft?.group.id ?? keptGroupId;
         const raw = sources.flatMap((s) => s.question.anchors);
         const anchors = (await resolveAll(raw)).filter(
           (a, i, all) =>
@@ -920,10 +947,10 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
         ).filter((snippet): snippet is CodeSnippet => snippet !== null);
         const kind = lead.question.kind === "atypical" && related.length === 0 ? "risk" : lead.question.kind;
         const base = {
-          id: `q-${hash(kind, draft?.key ?? "", decision.title)}`,
+          id: `q-${hash(kind, draft?.key ?? keptGroupId ?? "", decision.title)}`,
           // Scope is decided in the big picture; anything else on the layer the edit pass chose.
           layer: kind === "scope" ? ("big-picture" as const) : decision.layer,
-          ...(draft ? { groupId: draft.group.id } : {}),
+          ...(groupId ? { groupId } : {}),
           title: decision.title,
           context: decision.context,
           question: decision.question,
@@ -973,7 +1000,15 @@ export function aiAnalyzer(options: AiAnalyzerOptions): Analyzer {
       }
 
       // The same question twice (same kind, group, title) is asked once; kept ones come too.
-      const all = [...questions, ...kept.questions, ...(unchanged ? kept.scope : [])];
+      // Decisions about the whole PR are asked anew when the PR changed: scope by the map, patterns
+      // and evidence by the passes across the PR. Those run only with groups to analyse; without
+      // any, the last round's stand.
+      const keptPrWide = unchanged
+        ? kept.scope
+        : drafts.length === 0
+          ? kept.scope.filter((q) => q.kind !== "scope")
+          : [];
+      const all = [...questions, ...kept.questions, ...keptPrWide];
       const unique = all.filter((q, i) => all.findIndex((o) => o.id === q.id) === i);
 
       // Warnings next to the code: made of candidate warnings, and of candidate questions no

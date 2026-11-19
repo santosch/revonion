@@ -48,3 +48,16 @@ export class ModelError extends Error {
     this.run = run;
   }
 }
+
+/** The environment variable Revonion keeps the GitHub token in for git (see the service's repo cache). */
+export const TOKEN_ENV = "REVONION_GITHUB_TOKEN";
+
+/**
+ * A coding agent's environment: no traces of a surrounding agent session, and no GitHub token (the
+ * agent only reads the checkout).
+ */
+export function agentEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...base };
+  for (const name of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GITHUB_TOKEN", "GH_TOKEN", TOKEN_ENV]) delete env[name];
+  return env;
+}

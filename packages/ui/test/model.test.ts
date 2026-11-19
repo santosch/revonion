@@ -16,7 +16,7 @@ import {
 } from "../src/model/answers";
 import { anchorExcerpt, parsePatch } from "../src/model/diff";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
-import { AnswersChanged, memoryAnswerStore } from "../src/model/stores";
+import { AnswersChanged, localStorageAnswerStore, memoryAnswerStore } from "../src/model/stores";
 
 function demo(): ReviewBundle {
   const parsed = parseBundle(demoBundle);
@@ -233,5 +233,27 @@ describe("answers saved from two front ends", () => {
     await expect(stale).rejects.toBeInstanceOf(AnswersChanged);
     await expect(stale).rejects.toMatchObject({ current: { revision: 1 } });
     expect((await store.save({ ...emptyAnswers(bundle), revision: 1 }))?.revision).toBe(2);
+  });
+
+  it("are kept in the page's memory from the first time browser storage refuses to write", async () => {
+    const kept = new Map<string, string>();
+    const before = globalThis.localStorage;
+    globalThis.localStorage = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (kept.size > 0) throw new Error("QuotaExceededError");
+        kept.set(key, value);
+      },
+    } as unknown as Storage;
+    try {
+      const store = localStorageAnswerStore("k");
+      let answers = await store.save(emptyAnswers(bundle));
+      // Storage is full from here on: each save builds on the one before, none is refused.
+      for (let i = 0; i < 3; i++) answers = await store.save(answers!);
+      expect(answers?.revision).toBe(4);
+      expect((await store.load())?.revision).toBe(4);
+    } finally {
+      globalThis.localStorage = before;
+    }
   });
 });

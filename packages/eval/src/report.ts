@@ -5,7 +5,8 @@ import type { Evaluation, LabelRow } from "./metrics.ts";
 // are compared), then each run's numbers, every issue with the runs that raised it, and the
 // expected findings.
 
-const pct = (share: number) => `${Math.round(share * 100)}%`;
+/** A share in percent; "–" where there was nothing to measure (one run, no agreed issues). */
+const pct = (share: number | null) => (share === null ? "–" : `${Math.round(share * 100)}%`);
 const POINT_NAMES: Record<Point, string> = {
   scope: "Whether to build it",
   risk: "Risky code",
@@ -40,7 +41,7 @@ function reviewerPart(e: Evaluation): string[] {
   return [
     "## The reviewer's part",
     "",
-    "Per point a human is needed for, the share of runs with a decision about it (as the review labels its decisions). Same triage: hunks two runs both send the reviewer to, or both don't. Same decisions: the overlap of the issues two runs raise as decisions. Changed lines needing you: the share of the code to go through that is in groups needing the reviewer.",
+    "Per point a human is needed for, the share of runs with a decision about it (as the review labels its decisions). Same triage: hunks two runs give the same level (needs you, routine, trivial). Same decisions: the overlap of the issues two runs raise as decisions. Changed lines needing you: the share of the code to go through that is in groups needing the reviewer.",
     "",
     `| Version | Runs | ${POINTS.map((p) => POINT_NAMES[p]).join(" | ")} | Same triage | Same decisions | Changed lines needing you |${withExpected ? " Expected findings led to |" : ""}`,
     `|---|---|${POINTS.map(() => "---").join("|")}|---|---|---|${withExpected ? "---|" : ""}`,
@@ -58,7 +59,8 @@ const cell = (kinds: FindingKind[] | null, proposed: boolean) =>
 
 export function reportMarkdown(title: string, e: Evaluation): string {
   const n = e.runs.length;
-  const total = e.issues.length;
+  // Issues only proposed (with --candidates) aren't raised by any review.
+  const total = e.issues.filter((i) => i.runs > 0).length;
   const runCols = e.runs.map((r) => `r${r.run}`);
   const lines = [
     `# ${title}`,
@@ -76,8 +78,8 @@ export function reportMarkdown(title: string, e: Evaluation): string {
     `- **Decisions per run:** ${e.spread.decisions.min}–${e.spread.decisions.max} (variation ${pct(e.spread.decisions.variation)}); warnings ${e.spread.warnings.min}–${e.spread.warnings.max}; words ${e.spread.words.min}–${e.spread.words.max}.`,
     ...(e.expected.length > 0
       ? [
-          `- **Expected findings found:** ${e.recall.map((r, i) => `run ${i + 1} ${pct(r)}`).join(", ")}.`,
-          `- **Expected findings led to** (a decision, a mismatch, or a warning in a group that needs you): ${e.recallInFocus.map((r, i) => `run ${i + 1} ${pct(r)}`).join(", ")}.`,
+          `- **Expected findings found:** ${e.recall.map((r, i) => `run ${e.runs[i]!.run} ${pct(r)}`).join(", ")}.`,
+          `- **Expected findings led to** (a decision, a mismatch, or a warning in a group that needs you): ${e.recallInFocus.map((r, i) => `run ${e.runs[i]!.run} ${pct(r)}`).join(", ")}.`,
         ]
       : []),
     ...(e.dropped.occurrences > 0
@@ -152,7 +154,7 @@ export function summaryMarkdown(rows: { name: string; evaluation: Evaluation }[]
         pct(mean(e.runs.map((r) => r.attention))),
         pct(e.agreement),
         `${e.byWeight.high.inEveryRun}/${e.byWeight.high.issues}`,
-        `${e.byRuns[0] ?? 0}/${e.issues.length}`,
+        `${e.byRuns[0] ?? 0}/${e.issues.filter((i) => i.runs > 0).length}`,
         pct(e.sameForm),
         e.expected.length > 0 ? pct(mean(e.recall)) : "–",
         e.expected.length > 0 ? pct(mean(e.recallInFocus)) : "–",

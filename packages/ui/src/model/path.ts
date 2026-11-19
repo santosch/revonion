@@ -226,6 +226,7 @@ export function sidebarLines(model: ReviewModel, path: Step[], current: number):
   let lastSection: string | undefined;
   let groupsStarted = false;
   let finishing = false;
+  let acrossGroups = false;
   path.forEach((step, index) => {
     let depth = 0;
     for (let up = parentOf(path, index); up !== undefined; up = parentOf(path, up)) depth++;
@@ -239,10 +240,17 @@ export function sidebarLines(model: ReviewModel, path: Step[], current: number):
       lastSection = section;
       groupsStarted = true;
     }
-    // What comes after the groups is the review's end, not part of the last section.
-    if ((step.kind === "harmless" || step.kind === "summary") && groupsStarted && !finishing) {
-      lines.push({ kind: "heading", label: "Finish", before: index });
-      finishing = true;
+    // What comes after the groups isn't part of the last section: decisions about code of the PR
+    // as a whole, then the review's end.
+    if (groupsStarted && depth === 0 && step.kind !== "group") {
+      const finish = step.kind === "harmless" || step.kind === "summary";
+      if (finish && !finishing) {
+        lines.push({ kind: "heading", label: "Finish", before: index });
+        finishing = true;
+      } else if (!finish && !acrossGroups) {
+        lines.push({ kind: "heading", label: "Across the PR", before: index });
+        acrossGroups = true;
+      }
     }
     lines.push({ kind: "page", index, depth });
   });

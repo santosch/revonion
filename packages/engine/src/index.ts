@@ -3,7 +3,7 @@ export { basicAnalyzer, type Analysis, type AnalysisInput, type Analyzer } from 
 export { aiAnalyzer, type AiAnalyzerOptions, type Pass, type PassAnswer } from "./ai/ai-analyzer.ts";
 export { claudeCodeRuntime, DEFAULT_MODEL, type ClaudeCodeOptions } from "./ai/claude-code.ts";
 export { agentRuntime, codexRuntime, CODEX_DEFAULT_MODEL, type CodexOptions } from "./ai/codex.ts";
-export { ModelError, type ModelRequest, type ModelResponse, type Runtime } from "./ai/runtime.ts";
+export { agentEnv, ModelError, TOKEN_ENV, type ModelRequest, type ModelResponse, type Runtime } from "./ai/runtime.ts";
 export {
   octokitSource,
   resolveToken,

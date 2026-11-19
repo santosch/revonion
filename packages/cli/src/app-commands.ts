@@ -22,6 +22,7 @@ import {
   octokitActions,
   githubPrStates,
   keepDays,
+  RECENT_USE_MS,
   RepoCache,
   removeDoneReviews,
   Reviews,
@@ -112,8 +113,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
         stateDir,
         github: octokitSource(t),
         cache,
-        // The agent doesn't need the GitHub token.
-        runtime: (agent) => agentRuntime(agent, { billing, env: { ...process.env, [TOKEN_ENV]: undefined } }),
+        runtime: (agent) => agentRuntime(agent, { billing }),
         actions: octokitActions(t),
       })
   );
@@ -146,9 +146,16 @@ export async function runServe(args: string[], io: Io): Promise<number> {
         states: githubPrStates(token),
         keepDays: keep,
         lastUsed: (pr) => lastUse.get(prKey(pr)),
+        // Generating now, or finished a moment ago (the round just made may not be opened yet).
         generating: (pr) =>
           !(generations instanceof Error) &&
-          generations.list().some((g) => g.state === "running" && prKey(g.pr) === prKey(pr)),
+          generations
+            .list()
+            .some(
+              (g) =>
+                prKey(g.pr) === prKey(pr) &&
+                (g.state === "running" || Date.now() - Date.parse(g.finishedAt ?? "") < RECENT_USE_MS)
+            ),
       }).then(
         (removed) => {
           if (removed.length > 0) {

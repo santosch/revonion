@@ -41,8 +41,9 @@ const COMMENT_FIELDS = "id body createdAt url state viewerDidAuthor author { log
 const AUTHOR = "author { __typename login avatarUrl }";
 /** What the PR's conversation shows: comments, and the reviews submitted. */
 const CONVERSATION = `
-  comments(last: 100) { nodes { id body createdAt url viewerDidAuthor ${AUTHOR} } }
+  comments(last: 100) { totalCount nodes { id body createdAt url viewerDidAuthor ${AUTHOR} } }
   submitted: reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+    totalCount
     nodes { id body state submittedAt url viewerDidAuthor ${AUTHOR} }
   }`;
 
@@ -124,8 +125,8 @@ interface ReviewPage {
       reviews: { nodes: { id: string; body: string }[] };
       reviewThreads: { nodes: ThreadNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
       /** Only on the first page. */
-      comments?: { nodes: PostNode[] };
-      submitted?: { nodes: PostNode[] };
+      comments?: { totalCount: number; nodes: PostNode[] };
+      submitted?: { totalCount: number; nodes: PostNode[] };
     } | null;
   };
 }
@@ -303,6 +304,10 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
         viewer: first.viewer,
         pending: opening.reviews.nodes[0] ?? null,
         conversation: conversationOf(opening.comments?.nodes ?? [], opening.submitted?.nodes ?? []),
+        conversationOmitted: [opening.comments, opening.submitted].reduce(
+          (n, list) => n + (list ? list.totalCount - list.nodes.length : 0),
+          0
+        ),
         threads: threads.map((t, i): GitHubThread => ({
           id: t.id,
           path: t.path,

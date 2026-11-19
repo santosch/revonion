@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GraphqlResponseError } from "@octokit/graphql";
 import { parseBundle, type PrRef, type ReviewBundle } from "@revonion/schema";
 import { demoBundle } from "@revonion/ui/demo";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -92,5 +93,25 @@ describe("PRs' states on GitHub", () => {
       ["acme/shop#1", { open: false, closedAt: "2026-11-01T00:00:00Z" }],
       ["acme/shop#2", { open: true, closedAt: null }],
     ]);
+  });
+
+  it("still answers for the PRs GitHub found when a repository can't be read", async () => {
+    // What @octokit/graphql throws for an answer with errors: the data it got comes along.
+    const client = Object.assign(async () => ({}), {
+      defaults: () => async () => {
+        throw new GraphqlResponseError({ method: "POST", url: "/graphql" }, {}, {
+          data: { p0: { pullRequest: { state: "CLOSED", closedAt: "2026-11-01T00:00:00Z" } }, p1: null },
+          errors: [{ type: "NOT_FOUND", message: "Could not resolve to a Repository", path: ["p1"] }],
+        } as never);
+      },
+    });
+    const states = await githubPrStates(
+      "t",
+      client as never
+    )([
+      { owner: "acme", repo: "shop", number: 1 },
+      { owner: "gone", repo: "repo", number: 3 },
+    ]);
+    expect([...states]).toEqual([["acme/shop#1", { open: false, closedAt: "2026-11-01T00:00:00Z" }]]);
   });
 });

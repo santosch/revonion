@@ -187,7 +187,7 @@ export function useGitHubReview({
       await write(() => needSync().deleteComment(commentId));
       changeThread(threadId, (t) => ({ ...t, comments: t.comments.filter((c) => c.id !== commentId) }));
     },
-    canCommentOnPr: sync !== undefined && "commentOnPr" in sync,
+    canCommentOnPr: typeof sync?.commentOnPr === "function",
     commentOnPr: async (body) => {
       const post = await write(() => {
         // Called on the host's object, which may be a class with its own state.

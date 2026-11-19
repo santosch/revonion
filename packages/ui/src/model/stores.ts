@@ -53,10 +53,13 @@ export function answersStorageKey(bundle: ReviewBundle): string {
 
 /**
  * Keeps answers in the browser, shared by its tabs. Storage can be unavailable (private mode,
- * blocked site data); then answers live only as long as the page.
+ * blocked site data, full); from the first time it fails, answers live only as long as the page.
  */
 export function localStorageAnswerStore(key: string): AnswerStore {
-  const fallback = memoryAnswerStore();
+  // Once storage failed, only the page's memory, starting from what storage had: switching back
+  // and forth would mix two revisions of the answers.
+  let fallback: AnswerStore | null = null;
+  const giveUp = (last: ReviewAnswers | null) => (fallback ??= memoryAnswerStore(last));
   const read = (): ReviewAnswers | null => {
     const raw = globalThis.localStorage?.getItem(key);
     if (!raw) return null;
@@ -68,21 +71,27 @@ export function localStorageAnswerStore(key: string): AnswerStore {
   };
   return {
     load: async () => {
+      if (fallback) return fallback.load();
       try {
         return read();
       } catch {
-        return fallback.load();
+        return giveUp(null).load();
       }
     },
     save: async (answers) => {
-      let stored: ReviewAnswers;
+      if (fallback) return fallback.save(answers);
+      // Another tab may have saved meanwhile: read and write in one go (storage calls don't yield).
+      let current: ReviewAnswers | null;
       try {
-        // Another tab may have saved meanwhile: read and write in one go (storage calls don't yield).
-        stored = nextRevision(read(), answers);
+        current = read();
+      } catch {
+        return giveUp(null).save(answers);
+      }
+      const stored = nextRevision(current, answers);
+      try {
         globalThis.localStorage?.setItem(key, JSON.stringify(stored));
-      } catch (error) {
-        if (error instanceof AnswersChanged) throw error;
-        return fallback.save(answers);
+      } catch {
+        return giveUp(current).save(answers);
       }
       return stored;
     },
