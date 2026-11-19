@@ -42,6 +42,8 @@ interface Fake {
   threads?: unknown[];
   /** The PR's comments: how many there are, and the newest. */
   comments?: { totalCount: number; nodes: unknown[] };
+  /** The PR's fields as the lists read them. */
+  listing?: Record<string, unknown>;
 }
 
 /** A GitHub that answers the requests the review sends, and records them. */
@@ -50,7 +52,7 @@ function fakeGitHub(fake: Fake) {
   let reviews = 0;
   const call = async (query: string, variables: Record<string, unknown> = {}) => {
     sent.push({ query, variables });
-    if (query.includes("headRefOid"))
+    if (query.includes("headRefOid") && !query.includes("reviewThreads"))
       return {
         repository: {
           pullRequest: {
@@ -78,6 +80,7 @@ function fakeGitHub(fake: Fake) {
             reviews: { nodes: fake.pending ? [fake.pending] : [] },
             reviewThreads: { nodes: fake.threads ?? [], pageInfo: { hasNextPage: false, endCursor: null } },
             ...(fake.comments ? { comments: fake.comments, submitted: { totalCount: 0, nodes: [] } } : {}),
+            ...fake.listing,
           },
         },
       };
@@ -277,9 +280,40 @@ describe("what was said on the PR as a whole", () => {
       viewerDidAuthor: false,
       author: author("someone"),
     };
-    const { client, sent } = fakeGitHub({ comments: { totalCount: 130, nodes: [comment] } });
+    const { client, sent } = fakeGitHub({
+      comments: { totalCount: 130, nodes: [comment] },
+      listing: {
+        number: 7,
+        title: "Invoices",
+        url: "https://github.com/acme/shop/pull/7",
+        isDraft: true,
+        createdAt: "2026-11-01T00:00:00Z",
+        updatedAt: "2026-11-02T00:00:00Z",
+        headRefOid: REVIEWED,
+        state: "OPEN",
+        changedFiles: 2,
+        additions: 30,
+        deletions: 4,
+        mergeable: "CONFLICTING",
+        author: { login: "ann", avatarUrl: "https://a/ann" },
+        repository: { name: "shop", owner: { login: "acme" } },
+        reviewRequests: { nodes: [{ requestedReviewer: { login: "bob", avatarUrl: "" } }] },
+        latestReviews: { nodes: [] },
+        commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+        timelineItems: { nodes: [] },
+      },
+    });
     const reviews = githubReviews("t", client);
     const review = await reviews.load(pr, REVIEWED);
+    // The PR as the lists show it, for the review's top bar.
+    expect(review.pr).toMatchObject({
+      author: { login: "ann" },
+      isDraft: true,
+      state: "open",
+      mergeable: "conflicting",
+      checks: "success",
+      reviewers: [{ who: { login: "bob" }, state: "requested" }],
+    });
     expect(review.conversation?.map((p) => p.id)).toEqual(["IC1"]);
     expect(review.conversationOmitted).toBe(129);
 

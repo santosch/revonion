@@ -12,6 +12,7 @@ import type {
   ReviewVerdict,
 } from "@revonion/schema";
 import { githubGraphql, prName } from "./github-graphql.ts";
+import { listingOf, PR_FIELDS, type PrNode } from "./prs.ts";
 
 // The review on GitHub, as it's written: each comment goes into the reviewer's pending review at
 // once (only they see it until it's submitted), the PR's conversations come back with where they
@@ -121,13 +122,15 @@ interface ThreadNode {
 interface ReviewPage {
   viewer: { login: string; avatarUrl: string };
   repository: {
-    pullRequest: {
-      reviews: { nodes: { id: string; body: string }[] };
-      reviewThreads: { nodes: ThreadNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
-      /** Only on the first page. */
-      comments?: { totalCount: number; nodes: PostNode[] };
-      submitted?: { totalCount: number; nodes: PostNode[] };
-    } | null;
+    pullRequest:
+      | (Partial<PrNode> & {
+          reviews: { nodes: { id: string; body: string }[] };
+          reviewThreads: { nodes: ThreadNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+          /** Only on the first page. */
+          comments?: { totalCount: number; nodes: PostNode[] };
+          submitted?: { totalCount: number; nodes: PostNode[] };
+        })
+      | null;
   };
 }
 
@@ -277,7 +280,7 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
             repository(owner: $owner, name: $repo) {
               pullRequest(number: $number) {
                 reviews(states: PENDING, first: 1) { nodes { id body } }
-                ${after === null ? CONVERSATION : ""}
+                ${after === null ? `${CONVERSATION} ${PR_FIELDS}` : ""}
                 reviewThreads(first: 50, after: $after) {
                   nodes {
                     id path originalLine originalStartLine diffSide subjectType isOutdated isResolved
@@ -304,6 +307,8 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
         viewer: first.viewer,
         pending: opening.reviews.nodes[0] ?? null,
         conversation: conversationOf(opening.comments?.nodes ?? [], opening.submitted?.nodes ?? []),
+        // The PR as the lists show it: author, reviewers, checks, whether it merges.
+        ...(opening.number !== undefined ? { pr: listingOf(opening as PrNode, first.viewer.login) } : {}),
         conversationOmitted: [opening.comments, opening.submitted].reduce(
           (n, list) => n + (list ? list.totalCount - list.nodes.length : 0),
           0

@@ -16,7 +16,7 @@ const MAX_PAGES = 4;
 
 type Actor = { __typename?: string; login?: string; avatarUrl?: string; name?: string; slug?: string } | null;
 
-interface PrNode {
+export interface PrNode {
   number?: number;
   title: string;
   url: string;
@@ -48,7 +48,7 @@ interface SearchResult {
 const ACTOR = "__typename ... on User { login avatarUrl } ... on Bot { login avatarUrl } ... on Team { name slug }";
 
 /** What a list shows about a PR. */
-const PR_FIELDS = `
+export const PR_FIELDS = `
   number title url isDraft createdAt updatedAt headRefOid state
   changedFiles additions deletions mergeable
   author { login avatarUrl }

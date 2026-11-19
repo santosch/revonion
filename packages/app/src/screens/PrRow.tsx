@@ -1,10 +1,9 @@
-import type { Generation, PrListing, PrRef } from "@revonion/schema";
-import { CircleCheck, CircleDashed, CircleX, GitMerge, LoaderCircle } from "lucide-react";
+import type { Generation, PrRef } from "@revonion/schema";
+import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { rowView, type DashboardRow } from "../dashboard";
 import { button } from "../styles";
-import { Avatar, ago, when } from "@revonion/ui";
-import { Reviewers } from "./Reviewers";
+import { Avatar, PrSignals, PrStateTag, Reviewers, ago, when } from "@revonion/ui";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { timeStyle: "medium" });
 
@@ -21,35 +20,6 @@ const STATE_SPOKEN: Record<Generation["state"], string> = {
 };
 
 const GENERATE = { "generate": "Generate", "new-round": "New round", "retry": "Try again" } as const;
-
-const CHECKS = {
-  success: { icon: CircleCheck, label: "Checks pass", tone: "text-(--rv-approve-text)" },
-  failure: { icon: CircleX, label: "Checks fail", tone: "text-(--rv-needs-text)" },
-  pending: { icon: CircleDashed, label: "Checks running", tone: "text-(--rv-routine-text)" },
-} as const;
-
-/** The PR's state on GitHub at a glance: CI, and whether it merges. */
-function Signals({ listing }: { listing: PrListing }) {
-  const checks = listing.checks ? CHECKS[listing.checks] : null;
-  return (
-    <span className="flex shrink-0 items-center gap-2">
-      {listing.mergeable === "conflicting" && (
-        <span
-          className="inline-flex items-center gap-1 text-[12px] text-(--rv-needs-text)"
-          title="It has merge conflicts"
-        >
-          <GitMerge className="size-3.5" aria-hidden />
-          Conflicts
-        </span>
-      )}
-      {checks && (
-        <span role="img" title={checks.label} aria-label={checks.label}>
-          <checks.icon className={`size-4 ${checks.tone}`} aria-hidden />
-        </span>
-      )}
-    </span>
-  );
-}
 
 /** Where generating stands, in one line, with the toggle for its log. */
 function GenerationStatus({
@@ -195,19 +165,9 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
           >
             {title}
           </a>
-          {listing?.state === "merged" || listing?.state === "closed" ? (
-            <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--rv-muted) ring-1 ring-(--rv-line-strong)">
-              {listing.state === "merged" ? "Merged" : "Closed"}
-            </span>
-          ) : (
-            draft && (
-              <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--rv-muted) ring-1 ring-(--rv-line-strong)">
-                Draft
-              </span>
-            )
-          )}
+          <PrStateTag state={listing?.state} draft={draft} />
           <span className="ml-auto" />
-          {listing && <Signals listing={listing} />}
+          {listing && <PrSignals listing={listing} />}
           {actions}
         </div>
         <p className="truncate text-[13px] text-(--rv-muted)">

@@ -16,4 +16,5 @@ export { buildReviewDraft, draftToMarkdown, type ReviewDraft, type ReviewComment
 export { buildModel, type ReviewModel } from "./model/review-model";
 export { emptyAnswers, mergeAnswers, progress, type Progress } from "./model/answers";
 export { Avatar } from "./primitives/Avatar";
+export { PrSignals, PrStateTag, Reviewers } from "./primitives/PrSignals";
 export { ago, when } from "./time";

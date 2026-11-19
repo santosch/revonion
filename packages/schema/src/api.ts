@@ -194,6 +194,8 @@ export interface GitHubReview {
   threads: GitHubThread[];
   /** What was said on the PR as a whole, oldest first. */
   conversation?: GitHubPost[];
+  /** The PR as GitHub lists it now: author, reviewers, checks, whether it merges, its state. */
+  pr?: PrListing;
   /** How many older comments and reviews the conversation leaves out (it has the newest). */
   conversationOmitted?: number;
 }
