@@ -2,12 +2,14 @@ import { GraphqlResponseError, type graphql } from "@octokit/graphql";
 import type {
   CommentDraft,
   GitHubComment,
+  GitHubPost,
   GitHubReview,
   GitHubThread,
   LinesAt,
   PostedComment,
   PrRef,
   ReviewEvent,
+  ReviewVerdict,
 } from "@revonion/schema";
 import { githubGraphql, prName } from "./github-graphql.ts";
 
@@ -31,9 +33,63 @@ export interface GitHubReviews {
   resolve(threadId: string, resolved: boolean): Promise<void>;
   /** Submits the pending review (or a review without comments when there is none). */
   submit(pr: PrRef, headSha: string, event: ReviewEvent, body: string): Promise<{ url: string }>;
+  /** Comments on the PR as a whole, in its conversation: public at once, not part of a review. */
+  commentOnPr(pr: PrRef, body: string): Promise<GitHubPost>;
 }
 
 const COMMENT_FIELDS = "id body createdAt url state viewerDidAuthor author { login avatarUrl }";
+const AUTHOR = "author { __typename login avatarUrl }";
+/** What the PR's conversation shows: comments, and the reviews submitted. */
+const CONVERSATION = `
+  comments(last: 100) { nodes { id body createdAt url viewerDidAuthor ${AUTHOR} } }
+  submitted: reviews(last: 100, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+    nodes { id body state submittedAt url viewerDidAuthor ${AUTHOR} }
+  }`;
+
+interface AuthorNode {
+  __typename: string;
+  login: string;
+  avatarUrl: string;
+}
+
+interface PostNode {
+  id: string;
+  body: string;
+  createdAt?: string;
+  submittedAt?: string;
+  url: string;
+  viewerDidAuthor: boolean;
+  state?: ReviewVerdict;
+  author: AuthorNode | null;
+}
+
+/** A comment in the conversation, or a submitted review; null for a review that says nothing. */
+function postOf(node: PostNode, kind: GitHubPost["kind"]): GitHubPost | null {
+  // A review that only carried comments on code says nothing of its own: they show at their lines.
+  if (kind === "review" && node.state === "COMMENTED" && !node.body.trim()) return null;
+  const author = node.author ?? { __typename: "User", login: "ghost", avatarUrl: "" };
+  return {
+    kind,
+    id: node.id,
+    author: {
+      login: author.login,
+      avatarUrl: author.avatarUrl,
+      bot: author.__typename === "Bot" || author.login.endsWith("[bot]"),
+    },
+    body: node.body,
+    createdAt: node.submittedAt ?? node.createdAt ?? "",
+    url: node.url,
+    mine: node.viewerDidAuthor,
+    ...(kind === "review" && node.state ? { verdict: node.state } : {}),
+  };
+}
+
+/** The PR's conversation in order: its comments and submitted reviews, oldest first. */
+export function conversationOf(comments: PostNode[], reviews: PostNode[]): GitHubPost[] {
+  return [...comments.map((c) => postOf(c, "comment")), ...reviews.map((r) => postOf(r, "review"))]
+    .filter((p): p is GitHubPost => p !== null)
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
 
 interface CommentNode {
   id: string;
@@ -67,6 +123,9 @@ interface ReviewPage {
     pullRequest: {
       reviews: { nodes: { id: string; body: string }[] };
       reviewThreads: { nodes: ThreadNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+      /** Only on the first page. */
+      comments?: { nodes: PostNode[] };
+      submitted?: { nodes: PostNode[] };
     } | null;
   };
 }
@@ -217,6 +276,7 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
             repository(owner: $owner, name: $repo) {
               pullRequest(number: $number) {
                 reviews(states: PENDING, first: 1) { nodes { id body } }
+                ${after === null ? CONVERSATION : ""}
                 reviewThreads(first: 50, after: $after) {
                   nodes {
                     id path originalLine originalStartLine diffSide subjectType isOutdated isResolved
@@ -238,9 +298,11 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
       } while (after);
 
       const places = await place(pr, headSha, threads);
+      const opening = first.repository.pullRequest!;
       return {
         viewer: first.viewer,
-        pending: first.repository.pullRequest!.reviews.nodes[0] ?? null,
+        pending: opening.reviews.nodes[0] ?? null,
+        conversation: conversationOf(opening.comments?.nodes ?? [], opening.submitted?.nodes ?? []),
         threads: threads.map((t, i): GitHubThread => ({
           id: t.id,
           path: t.path,
@@ -306,6 +368,19 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
       await github.request(`mutation($id: ID!) { ${name}(input: { threadId: $id }) { clientMutationId } }`, {
         id: threadId,
       });
+    },
+
+    async commentOnPr(pr, body) {
+      const { id } = await now(pr);
+      const result = await github.request<{ addComment: { commentEdge: { node: PostNode } } }>(
+        `mutation($subject: ID!, $body: String!) {
+          addComment(input: { subjectId: $subject, body: $body }) {
+            commentEdge { node { id body createdAt url viewerDidAuthor ${AUTHOR} } }
+          }
+        }`,
+        { subject: id, body }
+      );
+      return postOf(result.addComment.commentEdge.node, "comment")!;
     },
 
     async submit(pr, headSha, event, body) {

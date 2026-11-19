@@ -233,6 +233,9 @@ async function githubApi(
     await github.resolve(thread[1]!, body.resolved);
     return [200, { ok: true }];
   }
+  if (rest === "/conversation" && method === "POST") {
+    return [201, await github.commentOnPr(pr, text())];
+  }
   if (rest === "/submit" && method === "POST") {
     if (!isReviewEvent(body.event) || !isText(body.body)) {
       throw new HttpError(400, 'Send { headSha, event: "COMMENT" | "APPROVE" | "REQUEST_CHANGES", body }.');

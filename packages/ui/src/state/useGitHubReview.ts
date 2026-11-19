@@ -37,6 +37,10 @@ export interface GitHubStatus {
   deleteReply: (threadId: string, commentId: string) => Promise<void>;
   /** Submits the review; resolves with its address on GitHub. */
   submit: (event: ReviewEvent) => Promise<string>;
+  /** Whether the host can comment on the PR as a whole. */
+  canCommentOnPr: boolean;
+  /** Comments on the PR as a whole: public at once, not part of the pending review. */
+  commentOnPr: (body: string) => Promise<void>;
 }
 
 const describe = (step: SyncStep) => ("item" in step ? step.item.key : step.record.key);
@@ -182,6 +186,18 @@ export function useGitHubReview({
     deleteReply: async (threadId, commentId) => {
       await write(() => needSync().deleteComment(commentId));
       changeThread(threadId, (t) => ({ ...t, comments: t.comments.filter((c) => c.id !== commentId) }));
+    },
+    canCommentOnPr: sync !== undefined && "commentOnPr" in sync,
+    commentOnPr: async (body) => {
+      const post = await write(() => {
+        // Called on the host's object, which may be a class with its own state.
+        const host = needSync();
+        if (!host.commentOnPr) throw new Error("Commenting on the PR isn't available here.");
+        return host.commentOnPr(body);
+      });
+      setReview((current) =>
+        current ? { ...current, conversation: [...(current.conversation ?? []), post] } : current
+      );
     },
     submit: async (event) => {
       const body = reviewText(model, answers);

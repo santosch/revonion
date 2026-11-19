@@ -7,6 +7,7 @@ import { sidebarLines, stepKey, stepLabel, waitsAsHarmless, walkedGroups, type S
 import { groupStats } from "../model/review-model";
 import { GLIDE } from "../primitives/motion";
 import { KIND_ICON } from "../review/kind-icons";
+import { conversationSummary } from "../model/github-sync";
 import { VisitStatus } from "../review/VisitStatus";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
@@ -79,7 +80,7 @@ function Size({ groups }: { groups: Group[] }) {
 
 /** What waits on one of the review's own pages, under its title: so it weighs like a group. */
 function PageSummary({ step }: { step: Step }) {
-  const { model, answers } = useReview();
+  const { model, answers, github } = useReview();
   const line = (...parts: (string | false)[]) => (
     <span className="rv:block rv:truncate rv:text-[11.5px] rv:text-subtle">{parts.filter(Boolean).join(" · ")}</span>
   );
@@ -89,7 +90,8 @@ function PageSummary({ step }: { step: Step }) {
       const mismatches = model.bundle.layers.bigPicture.mismatches.length;
       return line(
         decisions > 0 ? plural(decisions, "decision") : "What it's for",
-        mismatches > 0 && plural(mismatches, "mismatch", "mismatches")
+        mismatches > 0 && plural(mismatches, "mismatch", "mismatches"),
+        ...conversationSummary(github.review?.conversation ?? [])
       );
     }
     case "structure": {

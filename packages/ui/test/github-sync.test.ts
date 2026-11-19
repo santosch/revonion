@@ -1,6 +1,7 @@
 import {
   parseBundle,
   type GitHubComment,
+  type GitHubPost,
   type GitHubReview,
   type GitHubThread,
   type LineComment,
@@ -23,6 +24,8 @@ import {
   recordSubmitted,
   reviewText,
   threadOf,
+  threadsOffCode,
+  conversationSummary,
   type SyncStep,
 } from "../src/model/github-sync";
 import { buildModel, type ReviewModel } from "../src/model/review-model";
@@ -266,5 +269,54 @@ describe("the review's own text", () => {
     expect(reviewText(model, submitted)).toBe("");
     // New words go out, even when an earlier review said them too.
     expect(reviewText(model, { ...submitted, summary: "Thanks" })).toBe("Thanks");
+  });
+});
+
+describe("conversations outside the shown code", () => {
+  it("go to the first group with their file when no hunk shows their lines", () => {
+    const model = buildModel(demo());
+    const threads = [
+      // src/db/schema.ts is g-model's; its hunk shows new lines 18–22.
+      thread({ id: "in-hunk", at: { side: "new", startLine: 20, endLine: 21 } }),
+      thread({ id: "unchanged-lines", at: { side: "new", startLine: 80, endLine: 80 } }),
+      thread({ id: "changed-since", at: null, outdated: true }),
+      thread({ id: "on-file", at: "file" }),
+      thread({ id: "other-group", path: "web/src/pages/OrderPage.tsx", at: "file" }),
+      thread({ id: "harmless-only", path: "src/orders/repository.ts", at: "file" }),
+    ];
+    expect(threadsOffCode(model, threads, "g-model").map((t) => t.id)).toEqual([
+      "unchanged-lines",
+      "changed-since",
+      "on-file",
+    ]);
+    expect(threadsOffCode(model, threads, "g-ui").map((t) => t.id)).toEqual(["other-group"]);
+    // A file only proven-harmless groups have isn't on any group's page.
+    expect(model.groups.flatMap((g) => threadsOffCode(model, threads, g.id)).map((t) => t.id)).not.toContain(
+      "harmless-only"
+    );
+  });
+});
+
+describe("the PR's conversation in the sidebar", () => {
+  const post = (patch: Partial<GitHubPost>): GitHubPost => ({
+    kind: "review",
+    id: "R",
+    author: { login: "anna", avatarUrl: "", bot: false },
+    body: "",
+    createdAt: "2026-11-19T10:00:00Z",
+    url: "u",
+    mine: false,
+    ...patch,
+  });
+  it("says how much was said, and whether a reviewer's newest verdict asks for changes", () => {
+    expect(conversationSummary([])).toEqual([]);
+    expect(conversationSummary([post({ verdict: "CHANGES_REQUESTED" }), post({ kind: "comment", id: "C" })])).toEqual([
+      "2 on GitHub",
+      "changes requested",
+    ]);
+    // Anna approved later: her newest verdict counts.
+    expect(
+      conversationSummary([post({ verdict: "CHANGES_REQUESTED" }), post({ id: "R2", verdict: "APPROVED" })])
+    ).toEqual(["2 on GitHub"]);
   });
 });

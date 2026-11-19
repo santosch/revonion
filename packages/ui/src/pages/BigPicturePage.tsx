@@ -7,6 +7,7 @@ import { Page } from "../primitives/Page";
 import { PageHeader, SectionTitle } from "../primitives/Typography";
 import { RowButton, RowList } from "../primitives/RowList";
 import { EvidenceList } from "../review/Evidence";
+import { PrConversation } from "../review/PrConversation";
 import { VerdictTag } from "../review/tags";
 import { Visuals } from "../review/Visuals";
 import { useReview } from "../state/context";
@@ -50,7 +51,7 @@ function ChecksLine({ evidence }: { evidence: Evidence[] }) {
 
 /** The first page: what the PR is, in its author's words, and where the code tells another story. */
 export function BigPicturePage() {
-  const { model, goToGroup, goToQuestion } = useReview();
+  const { model, goToGroup, goToQuestion, github } = useReview();
   const { bundle } = model;
   const { bigPicture } = bundle.layers;
   const { pr, evidence, feedbackChecks, omitted } = bundle;
@@ -127,6 +128,8 @@ export function BigPicturePage() {
           </ul>
         )}
       </section>
+
+      <PrConversation github={github} />
 
       {diagrams.length > 0 && <Visuals visuals={diagrams} />}
 

@@ -124,6 +124,7 @@ export function serverGitHubReview(pr: PrRef, headSha: string): GitHubReviewSync
       await send("PUT", `/threads/${id(threadId)}/resolved`, { resolved });
     },
     submit: (event, text) => send("POST", "/submit", { event, body: text }),
+    commentOnPr: (text) => send("POST", "/conversation", { body: text }),
   };
 }
 

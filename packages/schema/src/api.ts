@@ -157,12 +157,39 @@ export interface GitHubThread {
   comments: GitHubComment[];
 }
 
+/** How a submitted review ended: GitHub's states, without "pending". */
+export const REVIEW_VERDICTS = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"] as const;
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+
+/**
+ * Something said on the PR as a whole, not on its code: a comment in its conversation, or a
+ * submitted review with its verdict and text.
+ */
+export interface GitHubPost {
+  kind: "comment" | "review";
+  id: string;
+  author: Person & {
+    /** An app or bot account (a review bot, CI), not a person. */
+    bot: boolean;
+  };
+  /** Markdown; empty for a review that only has a verdict. */
+  body: string;
+  createdAt: string;
+  url: string;
+  /** Written by the signed-in user. */
+  mine: boolean;
+  /** Reviews only: how it ended. */
+  verdict?: ReviewVerdict;
+}
+
 /** A PR's review conversations on GitHub, as the signed-in user sees them. */
 export interface GitHubReview {
   viewer: Person;
   /** The signed-in user's review that isn't submitted yet (GitHub's "pending" review). */
   pending: { id: string; body: string } | null;
   threads: GitHubThread[];
+  /** What was said on the PR as a whole, oldest first. */
+  conversation?: GitHubPost[];
 }
 
 /** A comment of the review on its way to GitHub. */

@@ -70,7 +70,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 ## Reviewing
 
 - **Your comments live on GitHub.** Every comment, whether on a line, from a warning or as a decision's answer, goes into your pending review at once. You submit it at the end as Comment, Approve or Request changes. Edits go both ways, so you can switch to github.com at any time.
-- **Others' conversations are in the review.** They show at their lines, where you can reply and resolve them.
+- **The whole conversation is in the review.** What people and bots said on the PR (comments, reviews with their verdict, a review bot's summary) is on the big picture page, where you can answer. Comments on code are at their lines, where you can reply and resolve them; those whose lines aren't shown are on the page of the group with their file.
 - **Your progress is everywhere.** Marking a group reviewed ticks its files as viewed on GitHub, and files ticked on GitHub count as seen in Revonion.
 - **New round.** When the PR gets new commits, **New round** reviews only what changed. Earlier comments are checked against the new code: fixed, partly fixed, or not.
 

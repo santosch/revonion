@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { GraphqlResponseError } from "@octokit/graphql";
 import type { CommentDraft } from "@revonion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { githubReviews, type GitHubReviews } from "../src/github-review.ts";
+import { conversationOf, githubReviews, type GitHubReviews } from "../src/github-review.ts";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewHandler } from "../src/server.ts";
 
@@ -246,6 +246,68 @@ describe("the PR's conversations", () => {
   });
 });
 
+describe("what was said on the PR as a whole", () => {
+  const author = (login: string, typename = "User") => ({ __typename: typename, login, avatarUrl: "" });
+  it("is its comments and submitted reviews in order, bots marked, reviews with only code comments left out", () => {
+    const posts = conversationOf(
+      [
+        {
+          id: "IC1",
+          body: "Coverage: 81%",
+          createdAt: "2026-11-04T10:00:00Z",
+          url: "u1",
+          viewerDidAuthor: false,
+          author: author("codecov", "Bot"),
+        },
+        {
+          id: "IC2",
+          body: "Can you split this?",
+          createdAt: "2026-11-04T12:00:00Z",
+          url: "u2",
+          viewerDidAuthor: true,
+          author: author("me"),
+        },
+      ],
+      [
+        {
+          id: "R1",
+          body: "Looks good apart from the retry.",
+          state: "CHANGES_REQUESTED",
+          submittedAt: "2026-11-04T11:00:00Z",
+          url: "u3",
+          viewerDidAuthor: false,
+          author: author("remy-the-reviewer[bot]"),
+        },
+        // Only comments on code: they show at their lines.
+        {
+          id: "R2",
+          body: "",
+          state: "COMMENTED",
+          submittedAt: "2026-11-04T13:00:00Z",
+          url: "u4",
+          viewerDidAuthor: false,
+          author: author("someone"),
+        },
+        {
+          id: "R3",
+          body: "",
+          state: "APPROVED",
+          submittedAt: "2026-11-04T14:00:00Z",
+          url: "u5",
+          viewerDidAuthor: false,
+          author: null,
+        },
+      ]
+    );
+    expect(posts.map((p) => [p.id, p.kind, p.author.login, p.author.bot, p.verdict ?? null, p.mine])).toEqual([
+      ["IC1", "comment", "codecov", true, null, false],
+      ["R1", "review", "remy-the-reviewer[bot]", true, "CHANGES_REQUESTED", false],
+      ["IC2", "comment", "me", false, null, true],
+      ["R3", "review", "ghost", false, "APPROVED", false],
+    ]);
+  });
+});
+
 describe("the GitHub review on the local server", () => {
   const dir = mkdtempSync(join(tmpdir(), "revonion-github-"));
   const calls: unknown[][] = [];
@@ -273,6 +335,18 @@ describe("the GitHub review on the local server", () => {
       };
     },
     resolve: async (...args) => void calls.push(["resolve", ...args]),
+    commentOnPr: async (...args) => {
+      calls.push(["converse", ...args]);
+      return {
+        kind: "comment",
+        id: "IC",
+        author: { login: "me", avatarUrl: "", bot: false },
+        body: "Thanks!",
+        createdAt: "",
+        url: "https://x",
+        mine: true,
+      };
+    },
     submit: async (...args) => {
       calls.push(["submit", ...args]);
       return { url: "https://github.com/review" };
@@ -306,10 +380,22 @@ describe("the GitHub review on the local server", () => {
     expect((await call("DELETE", "/comments/PRRC_x1")).status).toBe(200);
     expect((await call("POST", "/threads/PRRT_1/replies", { headSha: REVIEWED, body: "Done." })).status).toBe(201);
     expect((await call("PUT", "/threads/PRRT_1/resolved", { resolved: true })).status).toBe(200);
+    expect((await call("POST", "/conversation", { body: "Thanks!" })).status).toBe(201);
+    expect((await call("POST", "/conversation", { body: "" })).status).toBe(400);
     expect((await call("POST", "/submit", { headSha: REVIEWED, event: "APPROVE", body: "" })).status).toBe(201);
     expect((await call("POST", "/submit", { headSha: REVIEWED, event: "MERGE", body: "" })).status).toBe(400);
     expect((await call("DELETE", "/comments/../../x")).status).toBe(404);
-    expect(calls.map((c) => c[0])).toEqual(["load", "comment", "edit", "delete", "reply", "resolve", "submit"]);
-    expect(calls[6]).toEqual(["submit", pr, REVIEWED, "APPROVE", ""]);
+    expect(calls.map((c) => c[0])).toEqual([
+      "load",
+      "comment",
+      "edit",
+      "delete",
+      "reply",
+      "resolve",
+      "converse",
+      "submit",
+    ]);
+    expect(calls[6]).toEqual(["converse", pr, "Thanks!"]);
+    expect(calls[7]).toEqual(["submit", pr, REVIEWED, "APPROVE", ""]);
   });
 });

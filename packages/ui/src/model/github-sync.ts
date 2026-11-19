@@ -1,18 +1,21 @@
 import type {
   CommentDraft,
   GitHubComment,
+  GitHubPost,
   GitHubReview,
   GitHubThread,
   LinesAt,
   PostedComment,
   ReviewAnswers,
   ReviewEvent,
+  ReviewVerdict,
   SentComment,
 } from "@revonion/schema";
 import { findAnswer, putLineComment, removeLineComment } from "./answers";
 import { newCommentId } from "./line-comments";
 import { buildReviewDraft, onLinesText, quotedText, stoppedText, type ReviewComment } from "./output";
-import type { ReviewModel } from "./review-model";
+import { walkedGroups } from "./path";
+import { groupFiles, type ReviewModel } from "./review-model";
 
 // The review lives on GitHub as it's written. Every comment (on lines, or a decision's) goes into
 // the reviewer's pending review at once; changing or deleting it here changes it there. What
@@ -29,6 +32,11 @@ export interface GitHubReviewSync {
   reply(threadId: string, body: string): Promise<GitHubComment>;
   resolve(threadId: string, resolved: boolean): Promise<void>;
   submit(event: ReviewEvent, body: string): Promise<{ url: string }>;
+  /**
+   * Comments on the PR as a whole, in its conversation: public at once, not part of the pending
+   * review. Without it, the conversation can be read but not answered.
+   */
+  commentOnPr?(body: string): Promise<GitHubPost>;
 }
 
 /** A comment of the review on its way to GitHub. */
@@ -322,8 +330,42 @@ export function otherThreads(answers: ReviewAnswers, remote: GitHubReview | null
   return remote.threads.filter((t) => !own.has(t.id));
 }
 
+/** Whether lines are among a hunk's lines (changed or around them) on their side. */
+const inHunk = (at: LinesAt, hunk: { oldStart: number; oldLines: number; newStart: number; newLines: number }) => {
+  const [start, count] = at.side === "old" ? [hunk.oldStart, hunk.oldLines] : [hunk.newStart, hunk.newLines];
+  return count > 0 && at.endLine >= start && at.endLine < start + count;
+};
+
+/**
+ * The conversations on GitHub that no code on show carries, for one group's page: on one of its
+ * files, but on the file as a whole, on lines that changed since, or on lines no hunk shows. Each
+ * goes to the first group (in reading order, of those walked) with its file, so it shows once.
+ */
+export function threadsOffCode(model: ReviewModel, threads: GitHubThread[], groupId: string): GitHubThread[] {
+  const walked = walkedGroups(model);
+  const home = (path: string) => walked.find((g) => groupFiles(model, g).some(({ file }) => file.path === path));
+  return threads.filter((thread) => {
+    if (home(thread.path)?.id !== groupId) return false;
+    if (thread.at === null || thread.at === "file") return true;
+    const at = thread.at;
+    const file = model.bundle.files.find((f) => f.path === thread.path);
+    return !file?.hunks.some((hunk) => inHunk(at, hunk));
+  });
+}
+
 /** The conversation a comment of this review started, if it is on GitHub. */
 export function threadOf(answers: ReviewAnswers, remote: GitHubReview | null, key: string): GitHubThread | undefined {
   const record = answers.github.comments.find((r) => r.key === key);
   return record && isLive(record) ? remote?.threads.find((t) => t.id === record.threadId) : undefined;
+}
+
+/** What waits in the PR's conversation, for the sidebar: how much was said, and who wants changes. */
+export function conversationSummary(posts: GitHubPost[]): string[] {
+  if (posts.length === 0) return [];
+  // Each reviewer's newest verdict counts.
+  const verdicts = new Map<string, ReviewVerdict>();
+  for (const post of posts)
+    if (post.verdict && post.verdict !== "COMMENTED") verdicts.set(post.author.login, post.verdict);
+  const changes = [...verdicts.values()].filter((v) => v === "CHANGES_REQUESTED").length;
+  return [`${posts.length} on GitHub`, ...(changes > 0 ? ["changes requested"] : [])];
 }

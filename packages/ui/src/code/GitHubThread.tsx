@@ -12,12 +12,16 @@ import { cx, plural } from "../util";
 // a reply (part of the reviewer's pending review), and resolving it. A resolved one folds away.
 
 /** A small label for where a comment stands on GitHub. */
-export function GitHubTag({ children, tone = "muted" }: { children: string; tone?: "muted" | "needs" }) {
+export function GitHubTag({ children, tone = "muted" }: { children: string; tone?: "muted" | "needs" | "approve" }) {
   return (
     <span
       className={cx(
         "rv:rounded rv:px-1.5 rv:py-px rv:text-[11px] rv:font-medium",
-        tone === "needs" ? "rv:bg-needs-soft rv:text-needs-text" : "rv:bg-sunken rv:text-muted"
+        tone === "needs"
+          ? "rv:bg-needs-soft rv:text-needs-text"
+          : tone === "approve"
+            ? "rv:bg-approve-soft rv:text-approve-text"
+            : "rv:bg-sunken rv:text-muted"
       )}
     >
       {children}
@@ -58,8 +62,18 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
   );
 }
 
-/** Writing a reply: Ctrl+Enter sends, Escape closes. */
-function ReplyForm({ onSend, onClose }: { onSend: (body: string) => Promise<void>; onClose: () => void }) {
+/** Writing a reply (or another answer on GitHub): Ctrl+Enter sends, Escape closes. */
+export function ReplyForm({
+  onSend,
+  onClose,
+  placeholder = "Reply. It goes into your pending review. Ctrl+Enter sends.",
+  label = "Reply",
+}: {
+  onSend: (body: string) => Promise<void>;
+  onClose: () => void;
+  placeholder?: string;
+  label?: string;
+}) {
   const [body, setBody] = useState("");
   const [state, setState] = useState<{ sending: boolean; error?: string }>({ sending: false });
   const send = () => {
@@ -94,7 +108,7 @@ function ReplyForm({ onSend, onClose }: { onSend: (body: string) => Promise<void
         value={body}
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Reply. It goes into your pending review. Ctrl+Enter sends."
+        placeholder={placeholder}
         className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:font-sans rv:text-[13.5px] rv:leading-relaxed rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
       />
       <div className="rv:flex rv:items-center rv:justify-end rv:gap-2">
@@ -109,7 +123,7 @@ function ReplyForm({ onSend, onClose }: { onSend: (body: string) => Promise<void
           disabled={!body.trim() || state.sending}
           shortcut="Ctrl+Enter"
         >
-          Reply
+          {label}
         </Button>
       </div>
     </form>
