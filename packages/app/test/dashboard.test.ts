@@ -89,6 +89,23 @@ describe("the dashboard", () => {
     expect(reviewRequested.map((r) => r.newCommits)).toEqual([true, false]);
   });
 
+  it("shows the other reviews' PRs as GitHub has them; a merged one gets no new round", () => {
+    const { others } = buildDashboard(
+      {
+        viewer,
+        reviewRequested: [],
+        mine: [],
+        others: [listing(8, "def5678"), listing(9, "def5678", { state: "merged" })],
+      },
+      [review(8), review(9)],
+      []
+    );
+    expect(others.map((r) => [r.pr.number, r.listing?.title, r.newCommits])).toEqual([
+      [8, "PR 8", true],
+      [9, "PR 9", false],
+    ]);
+  });
+
   it("works without GitHub's lists", () => {
     expect(buildDashboard(null, [review(1)], [generation(2, "g", "running")]).others.map((r) => r.pr.number)).toEqual([
       1, 2,

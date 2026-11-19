@@ -100,7 +100,14 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     if (!options.prs || options.prs instanceof Error) {
       throw new HttpError(503, options.prs?.message ?? "Listing PRs isn't available.");
     }
-    return [200, await options.prs.lists()];
+    // The PRs of the reviews and generations on this machine, so their rows show what GitHub knows.
+    const others = [
+      ...(await reviews.list()).map((r) => r.pr),
+      ...(options.generations && !(options.generations instanceof Error)
+        ? options.generations.list().map((g) => g.pr)
+        : []),
+    ];
+    return [200, await options.prs.lists(others)];
   }
 
   if (url.pathname.startsWith("/api/generations")) return generationsApi(options, request, url);

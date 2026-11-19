@@ -195,10 +195,16 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
           >
             {title}
           </a>
-          {draft && (
+          {listing?.state === "merged" || listing?.state === "closed" ? (
             <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--rv-muted) ring-1 ring-(--rv-line-strong)">
-              Draft
+              {listing.state === "merged" ? "Merged" : "Closed"}
             </span>
+          ) : (
+            draft && (
+              <span className="shrink-0 rounded px-1.5 py-px text-[11px] text-(--rv-muted) ring-1 ring-(--rv-line-strong)">
+                Draft
+              </span>
+            )
           )}
           <span className="ml-auto" />
           {listing && <Signals listing={listing} />}

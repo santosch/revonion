@@ -501,6 +501,31 @@ describe("the PRs to review", () => {
     expect(mine.map((pr) => [pr.number, pr.reviewers])).toEqual([[9, []]]);
   });
 
+  it("also show the other reviews' PRs, open or done, looked up by number in one request", async () => {
+    const lookups: Record<string, unknown>[] = [];
+    const call = async (query: string, variables: Record<string, unknown>) => {
+      if (query.includes("search(")) {
+        return {
+          viewer: { login: "me", name: null, avatarUrl: "" },
+          search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node(1)] },
+        };
+      }
+      lookups.push(variables);
+      return { p0: { pullRequest: node(5, { state: "MERGED" }) }, p1: null };
+    };
+    const fake = Object.assign(call, { defaults: () => fake, endpoint: {} }) as unknown as Parameters<
+      typeof githubPrFinder
+    >[1];
+    const lists = await githubPrFinder("token", fake).lists([
+      { owner: "acme", repo: "shop", number: 1 }, // in a list already: not asked again
+      { owner: "acme", repo: "shop", number: 5 },
+      { owner: "acme", repo: "shop", number: 5 },
+      { owner: "gone", repo: "repo", number: 3 },
+    ]);
+    expect(lookups).toEqual([{ o0: "acme", r0: "shop", n0: 5, o1: "gone", r1: "repo", n1: 3 }]);
+    expect(lists.others?.map((pr) => [pr.number, pr.state])).toEqual([[5, "merged"]]);
+  });
+
   it("puts a reviewer asked again after their review back to waiting", () => {
     const reviewers = reviewersOf({
       author: { login: "author" },

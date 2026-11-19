@@ -2,9 +2,9 @@ import type { Generation, Person, PrListing, PrLists, PrRef, ReviewSummary } fro
 import { prKey } from "./local-server";
 
 // The dashboard's rows: every PR worth showing, with its review on this machine and its latest
-// generation, in three sections. PRs that ask for your review and your own come from GitHub;
-// "others" are reviews (and generations) of PRs in neither list, e.g. merged ones, or ones added
-// by link.
+// generation, in three sections. PRs that ask for your review and your own come from GitHub's
+// lists; "others" are reviews (and generations) of PRs in neither list, e.g. merged ones, or ones
+// added by link, with what GitHub shows about each.
 
 export interface DashboardRow {
   key: string;
@@ -47,7 +47,14 @@ export function buildDashboard(
       ...(listing ? { listing } : {}),
       ...(review ? { review } : {}),
       ...(generation ? { generation } : {}),
-      newCommits: Boolean(listing && review && listing.headSha !== review.headSha),
+      // A PR that's merged or closed gets no new round.
+      newCommits: Boolean(
+        listing &&
+        review &&
+        listing.headSha !== review.headSha &&
+        listing.state !== "merged" &&
+        listing.state !== "closed"
+      ),
     };
   };
 
@@ -62,13 +69,15 @@ export function buildDashboard(
   const reviewRequested = section(prs?.reviewRequested ?? []);
   const mine = section(prs?.mine ?? []);
 
+  // GitHub's listing of the other reviews' PRs, once it's read: the same row as in the lists.
+  const otherListing = new Map((prs?.others ?? []).map((listing) => [prKey(listing), listing]));
   const otherKeys = new Set<string>();
   const others: DashboardRow[] = [];
   for (const pr of [...reviews.map((r) => r.pr), ...generations.map((g) => g.pr)]) {
     const key = prKey(pr);
     if (listed.has(key) || otherKeys.has(key)) continue;
     otherKeys.add(key);
-    others.push(row(pr));
+    others.push(row(pr, otherListing.get(key)));
   }
   return { reviewRequested, mine, others };
 }

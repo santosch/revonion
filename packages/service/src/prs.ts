@@ -1,11 +1,13 @@
 import { graphql } from "@octokit/graphql";
-import type { Person, PrListing, PrLists, Reviewer, ReviewerState } from "@revonion/schema";
+import type { Person, PrListing, PrLists, PrRef, Reviewer, ReviewerState } from "@revonion/schema";
+import { BATCH, prName } from "./github-graphql.ts";
 
 // The PRs a reviewer would want to start a review for: those that ask for their review, and their
 // own open ones, with what a list shows about them. One GraphQL search per list and page.
 
 export interface PrFinder {
-  lists(): Promise<PrLists>;
+  /** The lists, and the PRs `others` names that are in neither (the PRs of other reviews). */
+  lists(others?: PrRef[]): Promise<PrLists>;
 }
 
 /** PRs per page, and pages at most per list. */
@@ -22,6 +24,7 @@ interface PrNode {
   createdAt: string;
   updatedAt: string;
   headRefOid: string;
+  state?: "OPEN" | "MERGED" | "CLOSED";
   changedFiles: number;
   additions: number;
   deletions: number;
@@ -44,24 +47,24 @@ interface SearchResult {
 
 const ACTOR = "__typename ... on User { login avatarUrl } ... on Bot { login avatarUrl } ... on Team { name slug }";
 
+/** What a list shows about a PR. */
+const PR_FIELDS = `
+  number title url isDraft createdAt updatedAt headRefOid state
+  changedFiles additions deletions mergeable
+  author { login avatarUrl }
+  repository { name owner { login } }
+  reviewRequests(first: 20) { nodes { requestedReviewer { ${ACTOR} } } }
+  latestReviews(first: 20) { nodes { state author { login avatarUrl } } }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) {
+    nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { ${ACTOR} } } }
+  }`;
+
 const SEARCH = `query($q: String!, $after: String) {
   viewer { login name avatarUrl }
   search(query: $q, type: ISSUE, first: ${PAGE}, after: $after) {
     pageInfo { hasNextPage endCursor }
-    nodes {
-      ... on PullRequest {
-        number title url isDraft createdAt updatedAt headRefOid
-        changedFiles additions deletions mergeable
-        author { login avatarUrl }
-        repository { name owner { login } }
-        reviewRequests(first: 20) { nodes { requestedReviewer { ${ACTOR} } } }
-        latestReviews(first: 20) { nodes { state author { login avatarUrl } } }
-        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-        timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) {
-          nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { ${ACTOR} } } }
-        }
-      }
-    }
+    nodes { ... on PullRequest { ${PR_FIELDS} } }
   }
 }`;
 
@@ -124,6 +127,7 @@ export function listingOf(node: PrNode, viewer: string): PrListing {
     checks: rollup ? (CHECKS[rollup] ?? null) : null,
     // The viewer knows whether they reviewed; the others are what's news.
     reviewers: reviewersOf(node).filter((r) => !("login" in r.who) || r.who.login !== viewer),
+    ...(node.state ? { state: node.state === "MERGED" ? "merged" : node.state === "CLOSED" ? "closed" : "open" } : {}),
     ...(requestedAt ? { reviewRequestedAt: requestedAt } : {}),
   };
 }
@@ -151,14 +155,56 @@ export function githubPrFinder(token: string, request: typeof graphql = graphql)
     return { viewer: viewer!, found };
   };
 
+  /** These PRs, open or not, as far as GitHub shows them: a batch of lookups per request. */
+  const byNumber = async (prs: PrRef[]) => {
+    const found: PrNode[] = [];
+    for (let start = 0; start < prs.length; start += BATCH) {
+      const batch = prs.slice(start, start + BATCH);
+      const params = batch.map((_, i) => `$o${i}: String!, $r${i}: String!, $n${i}: Int!`).join(", ");
+      const fields = batch
+        .map(
+          (_, i) => `p${i}: repository(owner: $o${i}, name: $r${i}) { pullRequest(number: $n${i}) { ${PR_FIELDS} } }`
+        )
+        .join("\n");
+      const variables: Record<string, string | number> = {};
+      batch.forEach((pr, i) => {
+        variables[`o${i}`] = pr.owner;
+        variables[`r${i}`] = pr.repo;
+        variables[`n${i}`] = pr.number;
+      });
+      type Answer = Record<string, { pullRequest: PrNode | null } | null>;
+      // A repository that's gone or out of reach fails its part only; the rest still answers.
+      const result = await gql<Answer>(`query(${params}) { ${fields} }`, variables).catch(
+        (error: { data?: Answer }) => {
+          if (error.data) return error.data;
+          throw error;
+        }
+      );
+      batch.forEach((_, i) => {
+        const node = result[`p${i}`]?.pullRequest;
+        if (node) found.push(node);
+      });
+    }
+    return found;
+  };
+
   return {
-    async lists() {
+    async lists(others = []) {
       const [requested, mine] = await Promise.all([search("review-requested:@me"), search("author:@me")]);
       const { viewer } = requested;
+      const listed = new Set(
+        [...requested.found, ...mine.found].map((node) =>
+          prName({ owner: node.repository.owner.login, repo: node.repository.name, number: node.number! })
+        )
+      );
+      const rest = others.filter(
+        (pr, i) => !listed.has(prName(pr)) && others.findIndex((o) => prName(o) === prName(pr)) === i
+      );
       return {
         viewer: { login: viewer.login, avatarUrl: viewer.avatarUrl, ...(viewer.name ? { name: viewer.name } : {}) },
         reviewRequested: requested.found.map((node) => listingOf(node, viewer.login)),
         mine: mine.found.map((node) => listingOf(node, viewer.login)),
+        others: (await byNumber(rest)).map((node) => listingOf(node, viewer.login)),
       };
     },
   };

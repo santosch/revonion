@@ -106,6 +106,8 @@ export interface PrListing extends PrRef {
   /** The combined state of its CI checks on the newest commit; null without any. */
   checks: "success" | "failure" | "pending" | null;
   reviewers: Reviewer[];
+  /** Whether it's still open; the lists hold open PRs only, other reviews' PRs may be done. */
+  state?: "open" | "merged" | "closed";
   /** When the user's review was last asked for, if it was. */
   reviewRequestedAt?: string;
 }
@@ -117,6 +119,8 @@ export interface PrLists {
   reviewRequested: PrListing[];
   /** The user's own open PRs. */
   mine: PrListing[];
+  /** The PRs of the other reviews on this machine (in neither list), as far as GitHub shows them. */
+  others?: PrListing[];
 }
 
 /** A comment in a conversation on a PR's code on GitHub. */
