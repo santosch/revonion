@@ -186,6 +186,32 @@ export interface GitHubPost {
   verdict?: ReviewVerdict;
 }
 
+/**
+ * What happened to a PR on its way through review, without what was said: reviews (with how many
+ * comments they carry), commits, who was asked to review, force pushes, and changes of its state.
+ */
+export type HistoryEntry =
+  | {
+      kind: "review";
+      id: string;
+      author: Person;
+      /** Submitted by the signed-in user. */
+      mine: boolean;
+      verdict: ReviewVerdict;
+      at: string;
+      url: string;
+      /** The commit it was given on. */
+      commit: string | null;
+      /** Its comments on code. */
+      comments: number;
+      /** It has a text of its own. */
+      said: boolean;
+    }
+  | { kind: "commit"; oid: string; at: string; author: Person }
+  | { kind: "requested"; at: string; by: Person | null; reviewer: Person | { team: string } }
+  | { kind: "force-pushed"; at: string; by: Person | null }
+  | { kind: "ready" | "draft" | "merged" | "closed" | "reopened"; at: string; by: Person | null };
+
 /** A PR's review conversations on GitHub, as the signed-in user sees them. */
 export interface GitHubReview {
   viewer: Person;
@@ -198,6 +224,10 @@ export interface GitHubReview {
   pr?: PrListing;
   /** How many older comments and reviews the conversation leaves out (it has the newest). */
   conversationOmitted?: number;
+  /** Its history, oldest first (the newest entries). */
+  history?: HistoryEntry[];
+  /** How many older entries the history leaves out. */
+  historyOmitted?: number;
 }
 
 /** A comment of the review on its way to GitHub. */

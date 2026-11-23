@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { GraphqlResponseError } from "@octokit/graphql";
 import type { CommentDraft } from "@revonion/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { conversationOf, githubReviews, type GitHubReviews } from "../src/github-review.ts";
+import { conversationOf, githubReviews, historyOf, type GitHubReviews } from "../src/github-review.ts";
 import { Reviews } from "../src/reviews.ts";
 import { createReviewHandler } from "../src/server.ts";
 
@@ -378,6 +378,62 @@ describe("what was said on the PR as a whole", () => {
       ["R1", "review", "remy-the-reviewer[bot]", true, "CHANGES_REQUESTED", false],
       ["IC2", "comment", "me", false, null, true],
       ["R3", "review", "ghost", false, "APPROVED", false],
+    ]);
+  });
+});
+
+describe("the PR's history", () => {
+  const me = { login: "me", avatarUrl: "a" };
+
+  it("is its commits, reviews with their comments counted, requests and events, in order, without the pending review", () => {
+    const history = historyOf([
+      {
+        __typename: "PullRequestReview",
+        id: "R1",
+        state: "APPROVED",
+        submittedAt: "2026-11-20T12:00:00Z",
+        url: "u1",
+        viewerDidAuthor: true,
+        body: "",
+        commit: { oid: "c1" },
+        comments: { totalCount: 3 },
+        author: me,
+      },
+      { __typename: "PullRequestReview", id: "R2", state: "PENDING", submittedAt: null, author: me },
+      {
+        __typename: "PullRequestCommit",
+        commit: { oid: "c1", committedDate: "2026-11-20T10:00:00Z", author: { name: "Claude", user: null } },
+      },
+      {
+        __typename: "ReviewRequestedEvent",
+        createdAt: "2026-11-20T11:00:00Z",
+        actor: { login: "dev", avatarUrl: "" },
+        requestedReviewer: { __typename: "Team", name: "core" },
+      },
+      { __typename: "MergedEvent", createdAt: "2026-11-21T09:00:00Z", actor: me },
+      { __typename: "LabeledEvent", createdAt: "2026-11-21T09:00:00Z" },
+    ]);
+    expect(history).toEqual([
+      { kind: "commit", oid: "c1", at: "2026-11-20T10:00:00Z", author: { login: "Claude", avatarUrl: "" } },
+      {
+        kind: "requested",
+        at: "2026-11-20T11:00:00Z",
+        by: { login: "dev", avatarUrl: "" },
+        reviewer: { team: "core" },
+      },
+      {
+        kind: "review",
+        id: "R1",
+        author: me,
+        mine: true,
+        verdict: "APPROVED",
+        at: "2026-11-20T12:00:00Z",
+        url: "u1",
+        commit: "c1",
+        comments: 3,
+        said: false,
+      },
+      { kind: "merged", at: "2026-11-21T09:00:00Z", by: me },
     ]);
   });
 });

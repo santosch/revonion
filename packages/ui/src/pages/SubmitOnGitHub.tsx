@@ -1,13 +1,14 @@
-import type { ReviewEvent } from "@revonion/schema";
+import type { ReviewEvent, ReviewVerdict } from "@revonion/schema";
 import { Check, ExternalLink, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
 import { otherThreads, reviewText, threadsNotAtCode } from "../model/github-sync";
+import { standing } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { SectionTitle } from "../primitives/Typography";
+import { ReviewHistory, YourVerdict } from "../review/ReviewHistory";
 import { useReview } from "../state/context";
-import { ago, when } from "../time";
 import { cx, plural } from "../util";
 
 // Submitting the review on GitHub. Its comments are there already, in the reviewer's pending
@@ -19,10 +20,15 @@ const EVENTS: { value: ReviewEvent; label: string; hint: string }[] = [
   { value: "REQUEST_CHANGES", label: "Request changes", hint: "It needs changes before it's merged." },
 ];
 
-const VERDICT: Record<ReviewEvent, string> = {
-  COMMENT: "with comments",
-  APPROVE: "approving it",
-  REQUEST_CHANGES: "asking for changes",
+/** The verdicts a review can be submitted with, as GitHub records them. */
+const RECORDED: Partial<Record<ReviewVerdict, ReviewEvent>> = {
+  APPROVED: "APPROVE",
+  CHANGES_REQUESTED: "REQUEST_CHANGES",
+};
+
+const ALREADY: Partial<Record<ReviewEvent, string>> = {
+  APPROVE: "You approved this commit already.",
+  REQUEST_CHANGES: "You requested changes on this commit already.",
 };
 
 export function SubmitOnGitHub() {
@@ -31,19 +37,24 @@ export function SubmitOnGitHub() {
   const [state, setState] = useState<{ submitting: boolean; error?: string }>({ submitting: false });
   const { review } = github;
   const own = review !== null && review.viewer.login === model.bundle.pr.author;
-  // On one's own PR there's only commenting, whatever was picked before that was known.
-  // A stopped review asks for changes, unless the reviewer picks otherwise.
-  const event = own ? "COMMENT" : (picked ?? (answers.stop ? "REQUEST_CHANGES" : "COMMENT"));
+  const reviewed = model.bundle.pr.headSha;
+  // The verdict the reviewer gave on the commit reviewed here, if they gave one.
+  const mine = review ? standing(review.history ?? [], reviewed) : null;
+  const given = mine?.onReviewed ? RECORDED[mine.verdict] : undefined;
+  // On one's own PR there's only commenting, whatever was picked before that was known. The
+  // verdict given starts picked; a stopped review asks for changes, unless the reviewer picks otherwise.
+  const event = own ? "COMMENT" : (picked ?? given ?? (answers.stop ? "REQUEST_CHANGES" : "COMMENT"));
   const pending = review?.threads.flatMap((t) => t.comments).filter((c) => c.mine && c.pending).length ?? 0;
   const text = useMemo(() => reviewText(model, answers), [model, answers]);
   // What the text says besides the reviewer's own words: the stop, comments without a place.
   const more = text !== (answers.summary?.trim() ?? "");
-  const last = answers.github.submitted.at(-1);
   // Conversations that don't show at lines of the code walked through: on a file, on code that
   // changed or no hunk shows, or in files only proven-harmless groups have.
   const elsewhere = threadsNotAtCode(model, otherThreads(answers, review)).filter((t) => !t.resolved);
   const ready = review !== null && !github.sending && !state.submitting;
-  const something = pending > 0 || text.trim() !== "" || event === "APPROVE";
+  // The same verdict again, with nothing to add, would only repeat it on GitHub.
+  const repeat = event === given && pending === 0 && text.trim() === "";
+  const something = !repeat && (pending > 0 || text.trim() !== "" || event === "APPROVE");
 
   const submit = () => {
     setState({ submitting: true });
@@ -57,6 +68,7 @@ export function SubmitOnGitHub() {
     <>
       <section className="rv:space-y-4">
         <SectionTitle>Submit on GitHub</SectionTitle>
+        {review && <YourVerdict review={review} reviewed={reviewed} />}
         <p className="rv:text-[13px] rv:text-muted" role="status">
           {!review
             ? github.error
@@ -126,22 +138,15 @@ export function SubmitOnGitHub() {
             {state.submitting ? "Submitting…" : "Submit review"}
           </Button>
           {state.error && <span className="rv:text-[13px] rv:text-needs-text">{state.error}</span>}
-          {last && !state.error && (
+          {repeat && !state.error && (
             <span className="rv:text-[13px] rv:text-muted">
-              Submitted <span title={when(last.at)}>{ago(last.at)}</span>, {VERDICT[last.event]}.{" "}
-              <a
-                href={last.url}
-                target="_blank"
-                rel="noreferrer"
-                className="rv:inline-flex rv:items-center rv:gap-1 rv:text-accent rv:hover:underline"
-              >
-                On GitHub
-                <ExternalLink className="rv:size-3" aria-hidden />
-              </a>
+              {ALREADY[event]} Comments, your words or another verdict can still go.
             </span>
           )}
         </div>
       </section>
+
+      {review && <ReviewHistory review={review} reviewed={reviewed} />}
 
       {elsewhere.length > 0 && (
         <section className="rv:space-y-3">

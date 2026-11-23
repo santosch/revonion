@@ -5,12 +5,15 @@ import type {
   GitHubPost,
   GitHubReview,
   GitHubThread,
+  HistoryEntry,
   LinesAt,
+  Person,
   PostedComment,
   PrRef,
   ReviewEvent,
   ReviewVerdict,
 } from "@revonion/schema";
+import { REVIEW_VERDICTS } from "@revonion/schema";
 import { githubGraphql, prName } from "./github-graphql.ts";
 import { listingOf, PR_FIELDS, type PrNode } from "./prs.ts";
 
@@ -47,6 +50,109 @@ const CONVERSATION = `
     totalCount
     nodes { id body state submittedAt url viewerDidAuthor ${AUTHOR} }
   }`;
+
+/** The PR's history: what the timeline has besides what was said. */
+const HISTORY = `
+  history: timelineItems(last: 100, itemTypes: [
+    PULL_REQUEST_COMMIT, PULL_REQUEST_REVIEW, REVIEW_REQUESTED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT,
+    READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT
+  ]) {
+    filteredCount
+    nodes {
+      __typename
+      ... on PullRequestCommit { commit { oid committedDate author { name user { login avatarUrl } } } }
+      ... on PullRequestReview {
+        id state submittedAt url viewerDidAuthor body commit { oid } comments { totalCount } author { login avatarUrl }
+      }
+      ... on ReviewRequestedEvent {
+        createdAt actor { login avatarUrl }
+        requestedReviewer { __typename ... on User { login avatarUrl } ... on Team { name } ... on Mannequin { login avatarUrl } }
+      }
+      ... on HeadRefForcePushedEvent { createdAt actor { login avatarUrl } }
+      ... on ReadyForReviewEvent { createdAt actor { login avatarUrl } }
+      ... on ConvertToDraftEvent { createdAt actor { login avatarUrl } }
+      ... on MergedEvent { createdAt actor { login avatarUrl } }
+      ... on ClosedEvent { createdAt actor { login avatarUrl } }
+      ... on ReopenedEvent { createdAt actor { login avatarUrl } }
+    }
+  }`;
+
+type PersonNode = { login: string; avatarUrl: string } | null;
+
+export interface HistoryNode {
+  __typename: string;
+  commit?: {
+    oid: string;
+    committedDate?: string;
+    author?: { name: string | null; user: PersonNode } | null;
+  } | null;
+  id?: string;
+  state?: string;
+  submittedAt?: string | null;
+  url?: string;
+  viewerDidAuthor?: boolean;
+  body?: string;
+  comments?: { totalCount: number };
+  author?: PersonNode;
+  createdAt?: string;
+  actor?: PersonNode;
+  requestedReviewer?: { __typename: string; login?: string; avatarUrl?: string; name?: string } | null;
+}
+
+const personOf = (node: PersonNode | undefined): Person | null =>
+  node ? { login: node.login, avatarUrl: node.avatarUrl } : null;
+
+const EVENTS: Record<string, "force-pushed" | "ready" | "draft" | "merged" | "closed" | "reopened"> = {
+  HeadRefForcePushedEvent: "force-pushed",
+  ReadyForReviewEvent: "ready",
+  ConvertToDraftEvent: "draft",
+  MergedEvent: "merged",
+  ClosedEvent: "closed",
+  ReopenedEvent: "reopened",
+};
+
+const isVerdict = (state: string | undefined): state is ReviewVerdict =>
+  REVIEW_VERDICTS.some((verdict) => verdict === state);
+
+/** The PR's history in order, oldest first; the pending review isn't part of it. */
+export function historyOf(nodes: HistoryNode[]): HistoryEntry[] {
+  return nodes
+    .flatMap((node): HistoryEntry[] => {
+      if (node.__typename === "PullRequestCommit" && node.commit) {
+        const { oid, committedDate, author } = node.commit;
+        const who = personOf(author?.user) ?? { login: author?.name ?? "unknown", avatarUrl: "" };
+        return [{ kind: "commit", oid, at: committedDate ?? "", author: who }];
+      }
+      if (node.__typename === "PullRequestReview") {
+        if (!isVerdict(node.state) || !node.submittedAt) return [];
+        return [
+          {
+            kind: "review",
+            id: node.id ?? "",
+            author: personOf(node.author) ?? { login: "ghost", avatarUrl: "" },
+            mine: node.viewerDidAuthor ?? false,
+            verdict: node.state,
+            at: node.submittedAt,
+            url: node.url ?? "",
+            commit: node.commit?.oid ?? null,
+            comments: node.comments?.totalCount ?? 0,
+            said: Boolean(node.body?.trim()),
+          },
+        ];
+      }
+      if (node.__typename === "ReviewRequestedEvent" && node.requestedReviewer) {
+        const { requestedReviewer: asked } = node;
+        const reviewer =
+          asked.__typename === "Team"
+            ? { team: asked.name ?? "a team" }
+            : { login: asked.login ?? "ghost", avatarUrl: asked.avatarUrl ?? "" };
+        return [{ kind: "requested", at: node.createdAt ?? "", by: personOf(node.actor), reviewer }];
+      }
+      const kind = EVENTS[node.__typename];
+      return kind ? [{ kind, at: node.createdAt ?? "", by: personOf(node.actor) }] : [];
+    })
+    .toSorted((a, b) => a.at.localeCompare(b.at));
+}
 
 interface AuthorNode {
   __typename: string;
@@ -129,6 +235,7 @@ interface ReviewPage {
           /** Only on the first page. */
           comments?: { totalCount: number; nodes: PostNode[] };
           submitted?: { totalCount: number; nodes: PostNode[] };
+          history?: { filteredCount: number; nodes: HistoryNode[] };
         })
       | null;
   };
@@ -280,7 +387,7 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
             repository(owner: $owner, name: $repo) {
               pullRequest(number: $number) {
                 reviews(states: PENDING, first: 1) { nodes { id body } }
-                ${after === null ? `${CONVERSATION} ${PR_FIELDS}` : ""}
+                ${after === null ? `${CONVERSATION} ${HISTORY} ${PR_FIELDS}` : ""}
                 reviewThreads(first: 50, after: $after) {
                   nodes {
                     id path originalLine originalStartLine diffSide subjectType isOutdated isResolved
@@ -313,6 +420,12 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
           (n, list) => n + (list ? list.totalCount - list.nodes.length : 0),
           0
         ),
+        ...(opening.history
+          ? {
+              history: historyOf(opening.history.nodes),
+              historyOmitted: opening.history.filteredCount - opening.history.nodes.length,
+            }
+          : {}),
         threads: threads.map((t, i): GitHubThread => ({
           id: t.id,
           path: t.path,
