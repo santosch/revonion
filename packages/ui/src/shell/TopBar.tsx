@@ -16,7 +16,7 @@ import { SyncNotice } from "./SyncNotice";
  * GitHub, what the review knows.
  */
 export function TopBar({ actions }: { actions?: ReactNode }) {
-  const { model, answers, diffMode, setDiffMode, setHelpOpen, seen, step, github } = useReview();
+  const { model, answers, diffMode, setDiffMode, diffModeHere, setHelpOpen, seen, step, github } = useReview();
   const { pr, round } = model.bundle;
   const listing = github.review?.pr;
   const author = listing?.author ?? { login: pr.author, avatarUrl: "" };
@@ -63,15 +63,17 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
           {counts.questions.answered}/{counts.questions.total} decided · {counts.groups.visited}/{counts.groups.total}{" "}
           seen
         </span>
-        <SegmentedControl
-          label="Diff view"
-          value={diffMode}
-          onChange={setDiffMode}
-          segments={[
-            { value: "split", label: "Split", title: "Side by side (d)" },
-            { value: "unified", label: "Unified", title: "Unified (d)" },
-          ]}
-        />
+        {diffModeHere && (
+          <SegmentedControl
+            label="Diff view"
+            value={diffMode}
+            onChange={setDiffMode}
+            segments={[
+              { value: "split", label: "Split", title: "Side by side (d)" },
+              { value: "unified", label: "Unified", title: "Unified (d)" },
+            ]}
+          />
+        )}
         <Button
           variant="quiet"
           size="sm"

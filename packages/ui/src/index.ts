@@ -11,7 +11,7 @@ export {
 } from "./model/stores";
 export type { ViewedSync } from "./model/viewed";
 export type { GitHubReviewSync } from "./model/github-sync";
-export { readChoice, writePreference } from "./model/preferences";
+export { loadDiffMode, readChoice, saveDiffMode, writePreference, type DiffMode } from "./model/preferences";
 export { buildReviewDraft, draftToMarkdown, type ReviewDraft, type ReviewComment } from "./model/output";
 export { buildModel, type ReviewModel } from "./model/review-model";
 export { emptyAnswers, mergeAnswers, progress, type Progress } from "./model/answers";

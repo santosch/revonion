@@ -97,6 +97,8 @@ export interface ReviewContextValue {
 
   diffMode: DiffMode;
   setDiffMode: (mode: DiffMode) => void;
+  /** Whether the review switches the diff view itself (in its top bar); not when the host keeps it. */
+  diffModeHere: boolean;
   helpOpen: boolean;
   setHelpOpen: (open: boolean) => void;
 }

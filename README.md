@@ -78,7 +78,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 
 ## Settings
 
-The icons at the top of the dashboard (and the gear in a review) open the settings: your GitHub profile (the account of `gh auth login`, or `GITHUB_TOKEN`), how reviews are made, the theme, and the keyboard shortcuts.
+The icons at the top of the dashboard (and the gear in a review) open the settings: your GitHub profile (the account of `gh auth login`, or `GITHUB_TOKEN`), how reviews are made, the theme, the diff view (split or unified), and the keyboard shortcuts.
 
 - **Agent:** Claude Code (the default) or Codex. Each bills what it's signed in with: your subscription or an API key. Claude Code only gets to read the PR's checkout; Codex's sandbox can read your other files too.
 - **Where reviews are made:** on your machine, or in GitHub Actions (see below).

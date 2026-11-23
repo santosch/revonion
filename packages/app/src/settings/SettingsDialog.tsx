@@ -1,5 +1,5 @@
 import type { Agent, Profile, Runner, WritingStyle } from "@revonion/schema";
-import { Avatar, SHORTCUT_HELP } from "@revonion/ui";
+import { Avatar, SHORTCUT_HELP, type DiffMode } from "@revonion/ui";
 import {
   ExternalLink,
   Keyboard,
@@ -7,6 +7,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  FileDiff,
   Sparkles,
   Sun,
   UserRound,
@@ -21,7 +22,7 @@ import type { GenerationSettings } from "./generation";
 // Revonion's settings in one window: who it acts as on GitHub, how new reviews are made, how it
 // looks, and its keyboard shortcuts. A list of sections on the left, the chosen one on the right.
 
-export type SettingsSection = "profile" | "generation" | "appearance" | "keyboard";
+export type SettingsSection = "profile" | "generation" | "appearance" | "diff" | "keyboard";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; text: string }[] = [
   {
@@ -37,6 +38,12 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; text: st
     text: "How new reviews and new rounds are made. Reviews made already stay as they are.",
   },
   { id: "appearance", label: "Appearance", icon: Palette, text: "How Revonion looks on this computer." },
+  {
+    id: "diff",
+    label: "Diff view",
+    icon: FileDiff,
+    text: "How the changes of a PR show in a review: the code pages, the decisions' code, the files of a group.",
+  },
   {
     id: "keyboard",
     label: "Keyboard",
@@ -304,6 +311,78 @@ function AppearanceSection({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   );
 }
 
+const LAYOUTS: { value: DiffMode; label: string; text: string }[] = [
+  { value: "split", label: "Split", text: "The old code on the left, the new on the right." },
+  { value: "unified", label: "Unified", text: "Removed and added lines one under the other, in one column." },
+];
+
+/** A little diff in the layout's shape: removed lines in red, added in green. */
+function LayoutPreview({ mode }: { mode: DiffMode }) {
+  const line = (tone: "del" | "add" | "ctx", width: string) => (
+    <span
+      className={`block h-1.5 rounded-full ${
+        tone === "del" ? "bg-(--rv-del)/70" : tone === "add" ? "bg-(--rv-add)/70" : "bg-(--rv-line-strong)"
+      }`}
+      style={{ width }}
+    />
+  );
+  const row = (tone: "del" | "add" | "ctx") =>
+    tone === "ctx" ? "" : tone === "del" ? "bg-(--rv-del-soft)" : "bg-(--rv-add-soft)";
+  if (mode === "split") {
+    return (
+      <span className="grid h-20 grid-cols-2 gap-px overflow-hidden rounded-md bg-(--rv-line) text-left">
+        {(["old", "new"] as const).map((side) => (
+          <span key={side} className="flex flex-col gap-1 bg-(--rv-canvas) py-2">
+            <span className="px-2">{line("ctx", "70%")}</span>
+            <span className={`px-2 py-0.5 ${row(side === "old" ? "del" : "add")}`}>
+              {line(side === "old" ? "del" : "add", "60%")}
+            </span>
+            <span className="px-2">{line("ctx", "45%")}</span>
+          </span>
+        ))}
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-20 flex-col gap-1 overflow-hidden rounded-md bg-(--rv-canvas) py-2 ring-1 ring-(--rv-line)">
+      <span className="px-2">{line("ctx", "45%")}</span>
+      <span className={`px-2 py-0.5 ${row("del")}`}>{line("del", "40%")}</span>
+      <span className={`px-2 py-0.5 ${row("add")}`}>{line("add", "50%")}</span>
+      <span className="px-2">{line("ctx", "30%")}</span>
+    </span>
+  );
+}
+
+function DiffSection({ mode, onMode }: { mode: DiffMode; onMode: (mode: DiffMode) => void }) {
+  return (
+    <Setting
+      title="Layout"
+      text="Split needs a wide window; on a narrow one, unified reads better. In a review, d switches between them."
+    >
+      <div role="radiogroup" aria-label="Diff layout" className="grid grid-cols-2 gap-3">
+        {LAYOUTS.map(({ value, label, text }) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            onClick={() => onMode(value)}
+            className={`space-y-2 rounded-lg p-1.5 text-left ring-1 transition ${
+              mode === value ? "ring-2 ring-(--rv-accent)" : "ring-(--rv-line-strong) hover:ring-(--rv-subtle)"
+            }`}
+          >
+            <LayoutPreview mode={value} />
+            <span className="block space-y-0.5 px-1 pb-0.5">
+              <span className="block text-[13px] font-medium">{label}</span>
+              <span className="block text-[12px] leading-snug text-(--rv-muted)">{text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </Setting>
+  );
+}
+
 function KeyboardSection() {
   return (
     <dl>
@@ -341,12 +420,14 @@ interface Props {
   onSection: (section: SettingsSection | null) => void;
   theme: Theme;
   onTheme: (theme: Theme) => void;
+  diffMode: DiffMode;
+  onDiffMode: (mode: DiffMode) => void;
   /** How reviews are made; without it (no server to make them), the section isn't there. */
   generation?: GenerationSettings;
 }
 
 /** The settings window: a modal over the app, its sections in a list on the left. */
-export function SettingsDialog({ section, onSection, theme, onTheme, generation }: Props) {
+export function SettingsDialog({ section, onSection, theme, onTheme, diffMode, onDiffMode, generation }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -416,6 +497,7 @@ export function SettingsDialog({ section, onSection, theme, onTheme, generation 
               {shown.id === "profile" && <ProfileSection />}
               {shown.id === "generation" && generation && <GenerationSection settings={generation} />}
               {shown.id === "appearance" && <AppearanceSection theme={theme} onTheme={onTheme} />}
+              {shown.id === "diff" && <DiffSection mode={diffMode} onMode={onDiffMode} />}
               {shown.id === "keyboard" && <KeyboardSection />}
             </div>
           </div>

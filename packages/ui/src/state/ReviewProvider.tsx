@@ -63,6 +63,9 @@ export interface ReviewProviderProps {
   githubSync?: GitHubReviewSync | undefined;
   /** Making a new round for the commits since this one, if the host can. */
   newRound?: NewRound | undefined;
+  /** The diff view, when the host keeps it (in its settings); else the review keeps its own. */
+  diffMode?: DiffMode | undefined;
+  onDiffModeChange?: ((mode: DiffMode) => void) | undefined;
   /** Shortcuts on the whole page, or only while focus is inside the review. */
   shortcuts: "global" | "within";
   /** The element shortcuts and focus actions are scoped to. */
@@ -82,6 +85,8 @@ export function ReviewProvider({
   viewedSync,
   githubSync,
   newRound,
+  diffMode: hostDiffMode,
+  onDiffModeChange,
   shortcuts,
   root,
   children,
@@ -97,7 +102,8 @@ export function ReviewProvider({
     const index = saved ? path.findIndex((step) => stepKey(step) === saved) : -1;
     return { index: Math.max(0, index), direction: 1 };
   });
-  const [diffMode, setDiffMode] = useState<DiffMode>(loadDiffMode);
+  const [ownDiffMode, setOwnDiffMode] = useState<DiffMode>(loadDiffMode);
+  const diffMode = hostDiffMode ?? ownDiffMode;
   const [helpOpen, setHelpOpen] = useState(false);
   // Saved answers load once. Changes made before they arrive are replayed on top of them; nothing
   // is saved until the load settled, and never over answers that failed to load.
@@ -341,9 +347,13 @@ export function ReviewProvider({
     setPosition({ index, direction: index >= here ? 1 : -1 });
   };
 
-  /** Switches the diff view and remembers the choice. */
+  /** Switches the diff view: the host's, if it keeps it, else the review's own, remembered here. */
   const changeDiffMode = (mode: DiffMode) => {
-    setDiffMode(mode);
+    if (hostDiffMode) {
+      onDiffModeChange?.(mode);
+      return;
+    }
+    setOwnDiffMode(mode);
     saveDiffMode(mode);
   };
 
@@ -439,6 +449,7 @@ export function ReviewProvider({
 
     diffMode,
     setDiffMode: changeDiffMode,
+    diffModeHere: hostDiffMode === undefined,
     helpOpen,
     setHelpOpen,
   };

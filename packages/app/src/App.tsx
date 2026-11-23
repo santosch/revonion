@@ -1,4 +1,12 @@
-import { answersStorageKey, localStorageAnswerStore, Revonion, ReviewSkeleton } from "@revonion/ui";
+import {
+  answersStorageKey,
+  loadDiffMode,
+  localStorageAnswerStore,
+  Revonion,
+  ReviewSkeleton,
+  saveDiffMode,
+  type DiffMode,
+} from "@revonion/ui";
 import { FolderOpen, LayoutList, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
@@ -42,6 +50,12 @@ export function App() {
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
+  // The diff view, in the settings (the review's d asks for a change too); remembered in this browser.
+  const [diffMode, setDiffMode] = useState<DiffMode>(loadDiffMode);
+  const changeDiffMode = (mode: DiffMode) => {
+    setDiffMode(mode);
+    saveDiffMode(mode);
+  };
   const generation = useGenerationSettings();
   // The reviews on this machine when the app runs on `revonion serve`, null on a static host;
   // undefined until known.
@@ -123,6 +137,8 @@ export function App() {
       onSection={setSettings}
       theme={theme}
       onTheme={changeTheme}
+      diffMode={diffMode}
+      onDiffMode={changeDiffMode}
       generation={generation}
     />
   );
@@ -140,12 +156,13 @@ export function App() {
           {...(githubSync ? { githubSync } : {})}
           {...(newRound ? { newRound } : {})}
           theme={theme}
+          {...(fromServer ? { diffMode, onDiffModeChange: changeDiffMode } : {})}
           actions={
             <>
               {fromServer ? (
                 <button
                   type="button"
-                  onClick={() => setSettings("appearance")}
+                  onClick={() => setSettings("diff")}
                   title="Settings"
                   aria-label="Settings"
                   className={iconButton}

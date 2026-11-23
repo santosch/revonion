@@ -7,6 +7,7 @@ import type { ViewedSync } from "./model/viewed";
 import { ReviewLayout } from "./shell/ReviewLayout";
 import { ReviewProvider } from "./state/ReviewProvider";
 import type { NewRound } from "./state/context";
+import type { DiffMode } from "./model/preferences";
 import { cx } from "./util";
 
 export interface RevonionProps {
@@ -29,6 +30,13 @@ export interface RevonionProps {
    * the submit page offers it where it says that commits came in.
    */
   newRound?: NewRound;
+  /**
+   * The diff view (split or unified), when the host keeps it, e.g. in its settings: the review then
+   * has no switch of its own, and its shortcut (d) asks the host through `onDiffModeChange`.
+   * Without it, the review switches it in its top bar and remembers it in this browser.
+   */
+  diffMode?: DiffMode;
+  onDiffModeChange?: (mode: DiffMode) => void;
   /** "system" follows the OS. */
   theme?: "light" | "dark" | "system";
   /**
@@ -52,6 +60,8 @@ export function Revonion({
   viewedSync,
   githubSync,
   newRound,
+  diffMode,
+  onDiffModeChange,
   theme = "system",
   shortcuts = "global",
   actions,
@@ -75,6 +85,8 @@ export function Revonion({
           viewedSync={viewedSync}
           githubSync={githubSync}
           newRound={newRound}
+          diffMode={diffMode}
+          onDiffModeChange={onDiffModeChange}
           shortcuts={shortcuts}
           root={root}
         >

@@ -46,6 +46,14 @@ describe("Revonion", () => {
     // A click on something that can't take the focus gives it to the review's root, not the host.
     expect(html).toMatch(/^<div data-theme="system" tabindex="-1" class="rv-root[^"]*rv:outline-none/);
   });
+
+  it("switches the diff view in its top bar, unless the host keeps it", () => {
+    const parsed = parseBundle(demoBundle);
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(renderToString(<Revonion bundle={parsed.value} />)).toContain('aria-label="Diff view"');
+    const hosted = renderToString(<Revonion bundle={parsed.value} diffMode="unified" onDiffModeChange={() => {}} />);
+    expect(hosted).not.toContain('aria-label="Diff view"');
+  });
 });
 
 describe("Markdown", () => {
