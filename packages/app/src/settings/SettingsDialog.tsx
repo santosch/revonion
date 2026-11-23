@@ -83,7 +83,7 @@ const STYLES: Choice<WritingStyle>[] = [
     label: "Simplified Technical English",
     text: "Short sentences, one idea each, common words: the rules of aircraft manuals.",
   },
-  { value: "detailed", label: "Detailed", text: "Full prose that explains more, in longer sentences." },
+  { value: "detailed", label: "Detailed Claudish", text: "Full prose that explains more, in longer sentences." },
   { value: "caveman", label: "Caveman", text: "As short as it gets. Fragments, facts only." },
 ];
 

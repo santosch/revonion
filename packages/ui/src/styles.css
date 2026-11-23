@@ -266,6 +266,22 @@
     background: none;
     padding: 0;
   }
+  /* Folded text (`<details>`), as GitHub folds it: the summary to click, the rest under a line. */
+  .rv-root .rv-prose details > summary {
+    cursor: pointer;
+    color: var(--rv-muted);
+    width: fit-content;
+  }
+  .rv-root .rv-prose details > summary:hover {
+    color: var(--rv-fg);
+  }
+  .rv-root .rv-prose details[open] > summary {
+    margin-bottom: 0.5em;
+  }
+  .rv-root .rv-prose details[open] {
+    border-left: 2px solid var(--rv-line-strong);
+    padding-left: 0.85em;
+  }
   .rv-root .rv-prose blockquote {
     border-left: 2px solid var(--rv-line-strong);
     padding-left: 0.85em;

@@ -1,10 +1,12 @@
 import type { ComponentProps } from "react";
 import ReactMarkdown, { defaultUrlTransform, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { remarkSafeHtml } from "./markdown-html";
 import { cx } from "../util";
 import { ZoomableImage } from "./ZoomableImage";
 
-// Raw HTML in Markdown is not rendered (react-markdown's default), and unsafe link protocols are
+// Raw HTML in Markdown is not rendered (react-markdown's default), but for the few tags comments use
+// for structure (`<details>`, `<code>`, `<br>`…, see markdown-html), and unsafe link protocols are
 // dropped, so bundle text can't inject markup or scripts. Images open full screen.
 
 function Link({ node, ...props }: ComponentProps<"a"> & ExtraProps) {
@@ -99,7 +101,7 @@ export function Markdown({
   return (
     <div className={cx("rv-prose", className)}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkSafeHtml]}
         components={from === "others" ? OTHERS_COMPONENTS : COMPONENTS}
         urlTransform={urlTransform}
       >
