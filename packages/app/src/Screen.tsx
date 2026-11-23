@@ -1,3 +1,4 @@
+import { Toasts } from "@revonion/ui";
 import type { ReactNode } from "react";
 import type { Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
@@ -24,6 +25,7 @@ export function Screen({
         <ThemeToggle theme={theme} onChange={onThemeChange} />
       </header>
       <main className="relative min-h-0 flex-1 overflow-y-auto">{children}</main>
+      <Toasts />
     </div>
   );
 }

@@ -72,9 +72,13 @@ Revonion lists the pull requests that wait for your review and your own open one
 - **Your comments live on GitHub.** Every comment, whether on a line, from a warning or as a decision's answer, goes into your pending review at once. You submit it at the end as Comment, Approve or Request changes. Edits go both ways, so you can switch to github.com at any time.
 - **The whole conversation is in the review.** What people and bots said on the PR (comments, reviews with their verdict, a review bot's summary) is on the big picture page, where you can answer. Comments on code are at their lines, where you can reply and resolve them; those whose lines aren't shown are on the page of the group with their file.
 - **Your progress is everywhere.** Marking a group reviewed ticks its files as viewed on GitHub, and files ticked on GitHub count as seen in Revonion.
-- **New round.** When the PR gets new commits, **New round** reviews only what changed. Earlier comments are checked against the new code: fixed, partly fixed, or not.
+- **Where everyone stands.** The submit page shows your verdict and the commit you gave it on, and the PR's history: who approved or asked for changes when, how many comments each review has (a click goes to them), the commits in between, and who was asked to review.
+- **New round.** When the PR gets new commits, **Re-check** on the submit page (or **New round** on the dashboard) reviews only what changed, and the review opens on the new round when it's done. Earlier comments are checked against the new code: fixed, partly fixed, or not.
+- **Nothing fails silently.** When something doesn't reach GitHub or isn't saved, a message says so and what to do. Answers that can't be saved are kept in your browser until they can be.
 
 ## Settings
+
+The icons at the top of the dashboard (and the gear in a review) open the settings: your GitHub profile (the account of `gh auth login`, or `GITHUB_TOKEN`), how reviews are made, the theme, and the keyboard shortcuts.
 
 - **Agent:** Claude Code (the default) or Codex. Each bills what it's signed in with: your subscription or an API key. Claude Code only gets to read the PR's checkout; Codex's sandbox can read your other files too.
 - **Where reviews are made:** on your machine, or in GitHub Actions (see below).

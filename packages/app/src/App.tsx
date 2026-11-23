@@ -1,5 +1,5 @@
 import { answersStorageKey, localStorageAnswerStore, Revonion, ReviewSkeleton } from "@revonion/ui";
-import { FolderOpen, LayoutList } from "lucide-react";
+import { FolderOpen, LayoutList, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
 import type { ReviewSummary } from "@revonion/schema";
@@ -15,6 +15,9 @@ import {
 } from "./local-server";
 import { Dashboard } from "./screens/Dashboard";
 import { Locked } from "./screens/Locked";
+import { useGenerationSettings } from "./settings/generation";
+import { SettingsDialog, type SettingsSection } from "./settings/SettingsDialog";
+import { useNewRound } from "./useNewRound";
 import { Welcome } from "./screens/Welcome";
 import { iconButton } from "./styles";
 import { loadTheme, saveTheme, type Theme } from "./theme";
@@ -38,6 +41,8 @@ export function App() {
   const [result, setResult] = useState<LoadResult | null>(null);
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [settings, setSettings] = useState<SettingsSection | null>(null);
+  const generation = useGenerationSettings();
   // The reviews on this machine when the app runs on `revonion serve`, null on a static host;
   // undefined until known.
   const [reviews, setReviews] = useState<ReviewSummary[] | "locked" | null>();
@@ -58,6 +63,8 @@ export function App() {
 
   const bundle = result?.ok ? result.bundle : null;
   const fromServer = result?.ok === true && result.kind === "service";
+  // A new round for the commits since, made on the server and opened here when it's done.
+  const newRound = useNewRound(bundle && fromServer ? bundle.pr : null, generation, (loaded) => open(loaded));
 
   // Which screen the app shows without a review depends on its host (asked once; the dashboard
   // keeps its list fresh itself).
@@ -109,39 +116,66 @@ export function App() {
     saveTheme(next);
   };
 
+  // The settings, over whatever screen is shown, when the app runs on `revonion serve`.
+  const settingsDialog = (
+    <SettingsDialog
+      section={settings}
+      onSection={setSettings}
+      theme={theme}
+      onTheme={changeTheme}
+      generation={generation}
+    />
+  );
+
   if (loading) return <ReviewSkeleton theme={theme} />;
 
   if (bundle && store) {
     return (
-      <Revonion
-        key={`${answersStorageKey(bundle)}@${bundle.pr.headSha}`}
-        bundle={bundle}
-        answerStore={store}
-        {...(viewedSync ? { viewedSync } : {})}
-        {...(githubSync ? { githubSync } : {})}
-        theme={theme}
-        actions={
-          <>
-            <ThemeToggle theme={theme} onChange={changeTheme} />
-            <button
-              type="button"
-              onClick={() => {
-                setResult(null);
-                setQuery("");
-              }}
-              title={fromServer ? "Your PRs" : "Open another review"}
-              aria-label={fromServer ? "Your PRs" : "Open another review"}
-              className={iconButton}
-            >
+      <>
+        <Revonion
+          key={`${answersStorageKey(bundle)}@${bundle.pr.headSha}`}
+          bundle={bundle}
+          answerStore={store}
+          {...(viewedSync ? { viewedSync } : {})}
+          {...(githubSync ? { githubSync } : {})}
+          {...(newRound ? { newRound } : {})}
+          theme={theme}
+          actions={
+            <>
               {fromServer ? (
-                <LayoutList className="size-4" aria-hidden />
+                <button
+                  type="button"
+                  onClick={() => setSettings("appearance")}
+                  title="Settings"
+                  aria-label="Settings"
+                  className={iconButton}
+                >
+                  <Settings className="size-4" aria-hidden />
+                </button>
               ) : (
-                <FolderOpen className="size-4" aria-hidden />
+                <ThemeToggle theme={theme} onChange={changeTheme} />
               )}
-            </button>
-          </>
-        }
-      />
+              <button
+                type="button"
+                onClick={() => {
+                  setResult(null);
+                  setQuery("");
+                }}
+                title={fromServer ? "Your PRs" : "Open another review"}
+                aria-label={fromServer ? "Your PRs" : "Open another review"}
+                className={iconButton}
+              >
+                {fromServer ? (
+                  <LayoutList className="size-4" aria-hidden />
+                ) : (
+                  <FolderOpen className="size-4" aria-hidden />
+                )}
+              </button>
+            </>
+          }
+        />
+        {fromServer && settingsDialog}
+      </>
     );
   }
 
@@ -151,5 +185,17 @@ export function App() {
   if (reviews === undefined) return <div data-theme={theme} className="rv-root h-full" />;
   if (reviews === "locked") return <Locked {...screen} />;
   if (reviews === null) return <Welcome {...screen} error={error} onLoaded={open} />;
-  return <Dashboard {...screen} reviews={reviews} error={error} onLoaded={open} />;
+  return (
+    <>
+      <Dashboard
+        theme={theme}
+        reviews={reviews}
+        error={error}
+        onLoaded={open}
+        settings={generation}
+        onSettings={setSettings}
+      />
+      {settingsDialog}
+    </>
+  );
 }

@@ -280,3 +280,17 @@
     text-align: left;
   }
 }
+
+/* What the review points out (a comment it went to): a ring that fades. */
+@keyframes rv-flash {
+  from {
+    outline: 2px solid var(--rv-accent);
+    outline-offset: 6px;
+    background-color: var(--rv-accent-soft);
+    box-shadow: 0 0 0 6px var(--rv-accent-soft);
+  }
+  to {
+    outline: 2px solid transparent;
+    outline-offset: 6px;
+  }
+}

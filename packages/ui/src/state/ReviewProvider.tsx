@@ -26,8 +26,9 @@ import {
   waitsAsHarmless,
 } from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
-import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
+import { atShownLines, homeOf, isLive, otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
 import { newCommentId } from "../model/line-comments";
+import { ActionNeeded, dismissToast, showToast, toastError } from "../model/toasts";
 import { buildModel } from "../model/review-model";
 import type { ShortcutAction } from "../model/shortcuts";
 import {
@@ -41,7 +42,14 @@ import {
 } from "../model/stores";
 import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
-import { ReviewContext, type Position, type ReviewContextValue, type SyncStatus } from "./context";
+import {
+  ReviewContext,
+  type NewRound,
+  type Position,
+  type Reveal,
+  type ReviewContextValue,
+  type SyncStatus,
+} from "./context";
 import { useGitHubReview } from "./useGitHubReview";
 import { useShortcuts } from "./useShortcuts";
 import { useWhileVisible } from "./useWhileVisible";
@@ -53,6 +61,8 @@ export interface ReviewProviderProps {
   viewedSync?: ViewedSync | undefined;
   /** The PR's review on GitHub, if the host can reach it. */
   githubSync?: GitHubReviewSync | undefined;
+  /** Making a new round for the commits since this one, if the host can. */
+  newRound?: NewRound | undefined;
   /** Shortcuts on the whole page, or only while focus is inside the review. */
   shortcuts: "global" | "within";
   /** The element shortcuts and focus actions are scoped to. */
@@ -71,6 +81,7 @@ export function ReviewProvider({
   answerStore,
   viewedSync,
   githubSync,
+  newRound,
   shortcuts,
   root,
   children,
@@ -105,12 +116,20 @@ export function ReviewProvider({
   // Saves refused one after another; a store that refuses every save is given up on.
   const conflicts = useRef(0);
   const [unsaved, setUnsaved] = useState<{ error: string; kept: boolean } | null>(null);
+  // Reading the saved answers again after it failed.
+  const [loadTry, setLoadTry] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     store.load().then(
       (loaded) => {
         if (cancelled) return;
+        // Read after it failed before: what was said about it is over (a save says if it fails).
+        if (load.current === "failed") {
+          setUnsaved(null);
+          dismissToast("unsaved");
+        }
         load.current = "done";
         setAnswersLoaded(true);
         const stored = loaded && answersMatchBundle(loaded, bundle) ? loaded : null;
@@ -135,19 +154,31 @@ export function ReviewProvider({
       (error: unknown) => {
         if (cancelled) return;
         load.current = "failed";
-        // Nothing is saved over answers that couldn't be read; changes are kept in the browser.
+        // Nothing is saved over answers that couldn't be read; changes are kept in the browser, and
+        // reading is tried again (the server may be back).
         setUnsaved({ error: `Couldn't load the saved answers: ${(error as Error).message}`, kept: false });
+        retry = setTimeout(() => setLoadTry((n) => n + 1), SAVE_RETRY_MS);
       }
     );
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
-  }, [store, bundle]);
+  }, [store, bundle, loadTry]);
 
   /** A save that didn't work: the answers stay in the browser, and saving is tried again. */
   const notSaved = (error: unknown, now: ReviewAnswers) => {
     const kept = keepUnsaved(bundle, { base: base.current, answers: now });
     setUnsaved({ error: (error as Error).message, kept });
+    if (error instanceof ActionNeeded) toastError(error, "");
+    else {
+      showToast({
+        id: "unsaved",
+        tone: "error",
+        title: "Your answers aren't saved",
+        text: `${(error as Error).message}. ${kept ? "They're kept in this browser and saved as soon as it works again." : "Saving is tried again; keep this window open."}`,
+      });
+    }
   };
 
   useEffect(() => {
@@ -170,6 +201,7 @@ export function ReviewProvider({
           conflicts.current = 0;
           dropUnsaved(bundle);
           setUnsaved(null);
+          dismissToast("unsaved");
         } catch (error) {
           if (!(error instanceof AnswersChanged)) {
             notSaved(error, answers);
@@ -247,7 +279,9 @@ export function ReviewProvider({
         setReadError(null);
       },
       (error: unknown) => {
-        if (read === reads.current) setReadError((error as Error).message);
+        if (read !== reads.current) return;
+        setReadError((error as Error).message);
+        toastError(error, "Viewed files can't be read from GitHub", "viewed");
       }
     );
   }, Boolean(viewedSync));
@@ -268,8 +302,12 @@ export function ReviewProvider({
           setViewedOnGitHub((current) => new Set([...(current ?? []), ...ticked]));
           if (moved.length > 0) setChangedSince((current) => new Set([...current, ...moved]));
           setMarkError(failed.length > 0 ? `GitHub didn't take ${failed.join(", ")}` : null);
+          if (failed.length === 0) dismissToast("viewed");
         },
-        (error: unknown) => setMarkError((error as Error).message)
+        (error: unknown) => {
+          setMarkError((error as Error).message);
+          toastError(error, "Viewed files aren't ticked on GitHub", "viewed");
+        }
       )
       .finally(() => {
         for (const p of paths) marking.current.delete(p);
@@ -317,6 +355,31 @@ export function ReviewProvider({
     const group = model.groupById.get(groupOf(step) ?? "");
     if (!group) return undefined;
     return { groupIds: [group.id], state: group.triage.level === "needs-you" ? "reviewed" : "skimmed" };
+  };
+
+  const [revealing, setRevealing] = useState<Reveal | null>(null);
+  const reveal: ReviewContextValue["reveal"] = (target) => {
+    if ("post" in target) {
+      setRevealing({ id: target.post, url: target.url });
+      go(stepForKind(path, "big-picture"));
+      return;
+    }
+    const thread = github.review?.threads.find((t) => t.id === target.thread);
+    const first = thread?.comments[0];
+    if (!thread || !first) return;
+    // A conversation this review started shows as the reviewer's own comment.
+    const own = answers.github.comments.find((r) => isLive(r) && r.threadId === thread.id && r.key.startsWith("line:"));
+    const home = homeOf(model, thread.path);
+    const details = home ? path.findIndex((s) => s.kind === "details" && s.groupId === home.id) : -1;
+    // At its lines on the group's code page (or its page), off them in the group page's list, or
+    // on the submit page when no group walked has its file.
+    const index = !home
+      ? stepForKind(path, "summary")
+      : atShownLines(model, thread) && details >= 0
+        ? details
+        : stepForGroup(path, home.id);
+    setRevealing({ id: own ? own.key.slice("line:".length) : first.id, path: thread.path, url: first.url });
+    go(index);
   };
 
   /** The top-level rows of the sidebar, as places in the path. */
@@ -369,6 +432,11 @@ export function ReviewProvider({
       }),
     respondToWarning: (warningId, response) => update((a) => respondToWarning(a, warningId, response, new Date())),
 
+    reveal,
+    revealing,
+    revealed: () => setRevealing(null),
+    newRound,
+
     diffMode,
     setDiffMode: changeDiffMode,
     helpOpen,
@@ -407,7 +475,8 @@ export function ReviewProvider({
       setHelpOpen(false);
       return true;
     }
-    if (root.current?.querySelector("dialog[open]")) return false;
+    // The host's dialogs too (its settings over the review).
+    if (document.querySelector("dialog[open]")) return false;
     const { decision } = value;
     switch (action.type) {
       case "next":

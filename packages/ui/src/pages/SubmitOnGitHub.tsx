@@ -3,11 +3,11 @@ import { Check, ExternalLink, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
 import { otherThreads, reviewText, threadsNotAtCode } from "../model/github-sync";
-import { standing } from "../model/history";
+import { commitsAfter, standing } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { SectionTitle } from "../primitives/Typography";
-import { ReviewHistory, YourVerdict } from "../review/ReviewHistory";
+import { Recheck, ReviewHistory, YourVerdict } from "../review/ReviewHistory";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
 
@@ -40,6 +40,7 @@ export function SubmitOnGitHub() {
   const reviewed = model.bundle.pr.headSha;
   // The verdict the reviewer gave on the commit reviewed here, if they gave one.
   const mine = review ? standing(review.history ?? [], reviewed) : null;
+  const after = review ? commitsAfter(review.history ?? [], reviewed) : 0;
   const given = mine?.onReviewed ? RECORDED[mine.verdict] : undefined;
   // On one's own PR there's only commenting, whatever was picked before that was known. The
   // verdict given starts picked; a stopped review asks for changes, unless the reviewer picks otherwise.
@@ -69,6 +70,13 @@ export function SubmitOnGitHub() {
       <section className="rv:space-y-4">
         <SectionTitle>Submit on GitHub</SectionTitle>
         {review && <YourVerdict review={review} reviewed={reviewed} />}
+        {/* Commits that came in since, where the verdict doesn't say so already. */}
+        {after > 0 && !(mine?.onReviewed && mine.commitsSince > 0) && (
+          <p className="rv:flex rv:flex-wrap rv:items-center rv:gap-x-3 rv:gap-y-2 rv:text-[13px] rv:text-muted">
+            <span>{plural(after, "commit")} came in after the commit reviewed here.</span>
+            <Recheck />
+          </p>
+        )}
         <p className="rv:text-[13px] rv:text-muted" role="status">
           {!review
             ? github.error
@@ -159,7 +167,11 @@ export function SubmitOnGitHub() {
             {elsewhere.map((thread) => {
               const first = thread.comments[0]!;
               return (
-                <li key={thread.id} className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:py-2.5 rv:text-[13px]">
+                <li
+                  key={thread.id}
+                  data-rv-id={first.id}
+                  className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:py-2.5 rv:text-[13px]"
+                >
                   <Avatar who={first.author} size={18} />
                   <span className="rv:shrink-0 rv:font-mono rv:text-xs rv:text-muted">{thread.path}</span>
                   {thread.outdated && <GitHubTag>Outdated</GitHubTag>}

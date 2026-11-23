@@ -2,7 +2,14 @@ import { readFile, stat } from "node:fs/promises";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { InvalidPrRef, isPrRef } from "@revonion/engine";
-import { isReviewEvent, isRunner, parseAnalysisSettings, type CommentDraft, type PrRef } from "@revonion/schema";
+import {
+  isReviewEvent,
+  isRunner,
+  parseAnalysisSettings,
+  type CommentDraft,
+  type PrRef,
+  type Profile,
+} from "@revonion/schema";
 import { AnswersConflict, InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, NotRunning, RoundCovered, type Generations } from "./generations.ts";
 import type { GitHubReviews } from "./github-review.ts";
@@ -33,6 +40,8 @@ export interface ServerOptions {
   onReviewUse?: (pr: PrRef) => void;
   /** The review on GitHub (comments, conversations, submitting), or why it isn't available. */
   github?: GitHubReviews | Error;
+  /** Where the GitHub token comes from, where reviews are kept, and the version, for the profile. */
+  about?: Omit<Profile, "github" | "error">;
 }
 
 /** The header every change must carry. */
@@ -90,6 +99,19 @@ function isLocalHost(host: string | undefined, port: number): boolean {
 
 const PR_PATH = /^\/api\/reviews\/([^/]+)\/([^/]+)\/(\d+)(\/.*)?$/;
 
+/** Who Revonion acts as on GitHub, and where its token comes from. */
+async function profile(options: ServerOptions): Promise<Profile> {
+  const about = options.about ?? { token: "gh" as const, storage: "", version: "" };
+  if (!options.prs || options.prs instanceof Error || !options.prs.viewer) {
+    return { ...about, github: null, error: options.prs instanceof Error ? options.prs.message : "No GitHub access." };
+  }
+  try {
+    return { ...about, github: await options.prs.viewer() };
+  } catch (error) {
+    return { ...about, github: null, error: (error as Error).message };
+  }
+}
+
 async function api(options: ServerOptions, request: IncomingMessage, url: URL): Promise<[number, unknown]> {
   const { reviews, viewed } = options;
   // An open app says it's still there (a server started in the background stops when idle).
@@ -109,6 +131,8 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     ];
     return [200, await options.prs.lists(others)];
   }
+
+  if (url.pathname === "/api/profile" && request.method === "GET") return [200, await profile(options)];
 
   if (url.pathname.startsWith("/api/generations")) return generationsApi(options, request, url);
 

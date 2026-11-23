@@ -1,5 +1,5 @@
 import { graphql } from "@octokit/graphql";
-import type { Person, PrListing, PrLists, PrRef, Reviewer, ReviewerState } from "@revonion/schema";
+import type { Person, PrListing, PrLists, PrRef, Profile, Reviewer, ReviewerState } from "@revonion/schema";
 import { BATCH, prName } from "./github-graphql.ts";
 
 // The PRs a reviewer would want to start a review for: those that ask for their review, and their
@@ -8,6 +8,8 @@ import { BATCH, prName } from "./github-graphql.ts";
 export interface PrFinder {
   /** The lists, and the PRs `others` names that are in neither (the PRs of other reviews). */
   lists(others?: PrRef[]): Promise<PrLists>;
+  /** Who is signed in. */
+  viewer?(): Promise<NonNullable<Profile["github"]>>;
 }
 
 /** PRs per page, and pages at most per list. */
@@ -206,6 +208,13 @@ export function githubPrFinder(token: string, request: typeof graphql = graphql)
         mine: mine.found.map((node) => listingOf(node, viewer.login)),
         others: (await byNumber(rest)).map((node) => listingOf(node, viewer.login)),
       };
+    },
+
+    async viewer() {
+      const result = await gql<{ viewer: { login: string; name: string | null; avatarUrl: string; url: string } }>(
+        "query { viewer { login name avatarUrl url } }"
+      );
+      return result.viewer;
     },
   };
 }

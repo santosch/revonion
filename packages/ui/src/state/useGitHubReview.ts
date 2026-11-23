@@ -15,6 +15,7 @@ import {
   type SyncStep,
 } from "../model/github-sync";
 import type { ReviewModel } from "../model/review-model";
+import { dismissToast, toastError } from "../model/toasts";
 import { useWhileVisible } from "./useWhileVisible";
 
 /** How long the review waits after a change before sending it (typing goes out once it pauses). */
@@ -85,9 +86,12 @@ export function useGitHubReview({
         update((current) => adoptRemote(model, current, loaded));
         setReview(loaded);
         setError(null);
+        dismissToast("github-load");
       },
       (reason: unknown) => {
-        if (read === reads.current) setError((reason as Error).message);
+        if (read !== reads.current) return;
+        setError((reason as Error).message);
+        toastError(reason, "GitHub can't be read", "github-load");
       }
     );
   };
@@ -100,6 +104,16 @@ export function useGitHubReview({
       return await run();
     } finally {
       writes.current++;
+    }
+  };
+
+  /** A write the reviewer asked for: what failed shows as a message, and the caller hears it too. */
+  const act = async <T>(what: string, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await write(run);
+    } catch (reason) {
+      toastError(reason, what);
+      throw reason;
     }
   };
 
@@ -128,6 +142,7 @@ export function useGitHubReview({
         update(change);
         setFailed(null);
         setError(null);
+        dismissToast("github-sync");
         wrote.current = true;
       };
       write(async () => {
@@ -144,6 +159,7 @@ export function useGitHubReview({
       })
         .catch((reason: unknown) => {
           setError((reason as Error).message);
+          toastError(reason, "Your comments aren't reaching GitHub", "github-sync");
           setFailed({ step: describe(step), answers });
         })
         .finally(() => setRunning(false));
@@ -176,20 +192,22 @@ export function useGitHubReview({
     sending: Boolean(step) || running,
     error,
     reply: async (threadId, body) => {
-      const comment: GitHubComment = await write(() => needSync().reply(threadId, body));
+      const comment: GitHubComment = await act("Your reply didn't reach GitHub", () =>
+        needSync().reply(threadId, body)
+      );
       changeThread(threadId, (t) => ({ ...t, comments: [...t.comments, comment] }));
     },
     resolve: async (threadId, resolved) => {
-      await write(() => needSync().resolve(threadId, resolved));
+      await act("The conversation's state didn't change on GitHub", () => needSync().resolve(threadId, resolved));
       changeThread(threadId, (t) => ({ ...t, resolved }));
     },
     deleteReply: async (threadId, commentId) => {
-      await write(() => needSync().deleteComment(commentId));
+      await act("The comment wasn't deleted on GitHub", () => needSync().deleteComment(commentId));
       changeThread(threadId, (t) => ({ ...t, comments: t.comments.filter((c) => c.id !== commentId) }));
     },
     canCommentOnPr: typeof sync?.commentOnPr === "function",
     commentOnPr: async (body) => {
-      const post = await write(() => {
+      const post = await act("Your comment didn't reach GitHub", () => {
         // Called on the host's object, which may be a class with its own state.
         const host = needSync();
         if (!host.commentOnPr) throw new Error("Commenting on the PR isn't available here.");
@@ -201,7 +219,7 @@ export function useGitHubReview({
     },
     submit: async (event) => {
       const body = reviewText(model, answers);
-      const { url } = await write(() => needSync().submit(event, body));
+      const { url } = await act("The review wasn't submitted", () => needSync().submit(event, body));
       update((current) => recordSubmitted(current, { url, event, body }, new Date()));
       load();
       return url;

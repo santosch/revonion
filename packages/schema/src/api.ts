@@ -79,6 +79,20 @@ export interface Person {
   avatarUrl: string;
 }
 
+/** Where Revonion's GitHub token comes from: an environment variable, or the GitHub CLI's sign-in. */
+export type TokenSource = "GITHUB_TOKEN" | "GH_TOKEN" | "gh";
+
+/** Who Revonion acts as on GitHub, and where it keeps its things. */
+export interface Profile {
+  /** The GitHub account; null when there's no token or GitHub can't be asked (`error` says why). */
+  github: (Person & { name: string | null; url: string }) | null;
+  error?: string;
+  token: TokenSource;
+  /** Where the reviews are kept. */
+  storage: string;
+  version: string;
+}
+
 /** Where a reviewer stands on a PR: asked (and not yet answered), or their latest review. */
 export type ReviewerState = "requested" | "approved" | "changes-requested" | "commented" | "dismissed";
 
@@ -135,6 +149,8 @@ export interface GitHubComment {
   pending: boolean;
   /** Written by the signed-in user. */
   mine: boolean;
+  /** The review it's part of. */
+  reviewId?: string;
 }
 
 /** Lines of one side of a file at the reviewed commit. */
@@ -207,7 +223,15 @@ export type HistoryEntry =
       /** It has a text of its own. */
       said: boolean;
     }
-  | { kind: "commit"; oid: string; at: string; author: Person }
+  | {
+      kind: "commit";
+      oid: string;
+      at: string;
+      author: Person;
+      /** The first line of its message. */
+      headline: string;
+      url: string;
+    }
   | { kind: "requested"; at: string; by: Person | null; reviewer: Person | { team: string } }
   | { kind: "force-pushed"; at: string; by: Person | null }
   | { kind: "ready" | "draft" | "merged" | "closed" | "reopened"; at: string; by: Person | null };

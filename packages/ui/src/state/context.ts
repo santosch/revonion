@@ -15,6 +15,24 @@ export type SyncStatus =
   | { state: "ok"; changedSince: string[] }
   | { state: "failed"; error: string; changedSince: string[] };
 
+/** Something to point out on the page it's on: the element with `data-rv-id={id}`, in `path` if it's code. */
+export interface Reveal {
+  id: string;
+  path?: string;
+  /** Where it is on GitHub, if the review doesn't show it. */
+  url?: string;
+}
+
+/**
+ * Making a new round of the review, for the commits that came in since this one: the host does
+ * it (generates the round, then opens it in place of this one); the review starts it and shows how
+ * it goes.
+ */
+export interface NewRound {
+  state: { kind: "idle" } | { kind: "running"; step?: string } | { kind: "failed"; error: string };
+  start: () => void;
+}
+
 /** Where the reviewer is: a step of the path, and which way the last move went. */
 export interface Position {
   index: number;
@@ -64,6 +82,18 @@ export interface ReviewContextValue {
     warningId: string,
     response: { state: "dismissed" } | { state: "commented"; lineCommentId: string } | null
   ) => void;
+
+  /**
+   * Goes to where something from GitHub shows in the review and points it out: a post of the PR's
+   * conversation (on the big picture), or a conversation on its code.
+   */
+  reveal: (target: { post: string; url: string } | { thread: string }) => void;
+  /** What is being revealed: the element marked with its id, in its file. */
+  revealing: Reveal | null;
+  /** The element was found (or wasn't): revealing is over. */
+  revealed: () => void;
+  /** A new round for the commits that came in since this one, if the host can make one. */
+  newRound: NewRound | undefined;
 
   diffMode: DiffMode;
   setDiffMode: (mode: DiffMode) => void;

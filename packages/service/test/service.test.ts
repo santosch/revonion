@@ -373,7 +373,11 @@ describe("the local server", () => {
       reviews,
       viewed,
       generations,
-      prs: { lists: async () => ({ viewer: viewerOf, reviewRequested: [listing], mine: [] }) },
+      prs: {
+        lists: async () => ({ viewer: viewerOf, reviewRequested: [listing], mine: [] }),
+        viewer: async () => ({ ...viewerOf, name: "Me", url: "https://github.com/me" }),
+      },
+      about: { token: "gh", storage: "/home/me/.local/share/revonion/reviews", version: "1.2.3" },
       log: () => {},
     });
     await new Promise<void>((done) => withGenerations.listen(0, "127.0.0.1", done));
@@ -406,6 +410,12 @@ describe("the local server", () => {
       };
       expect(one).toMatchObject({ state: "failed", error: "stopped by the test" });
       expect(((await (await fetch(`${at}/api/generations`)).json()) as unknown[]).length).toBe(1);
+      expect(await (await fetch(`${at}/api/profile`)).json()).toEqual({
+        github: { login: "me", avatarUrl: "", name: "Me", url: "https://github.com/me" },
+        token: "gh",
+        storage: "/home/me/.local/share/revonion/reviews",
+        version: "1.2.3",
+      });
       expect(await (await fetch(`${at}/api/prs`)).json()).toEqual({
         viewer: viewerOf,
         reviewRequested: [listing],
@@ -414,7 +424,8 @@ describe("the local server", () => {
     } finally {
       withGenerations.close();
     }
-    // Without GitHub, the server says so.
+    // Without GitHub, the server says so; the profile says why.
+    expect(await (await get("/api/profile")).json()).toMatchObject({ github: null, error: "No GitHub access." });
     expect((await get("/api/generations")).status).toBe(503);
     expect((await get("/api/prs")).status).toBe(503);
   });

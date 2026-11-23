@@ -12,6 +12,8 @@ import {
   octokitSource,
   revonionHome,
   resolveToken,
+  tokenSource,
+  VERSION,
 } from "@revonion/engine";
 import {
   createReviewHandler,
@@ -129,6 +131,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     generations,
     appDir: app,
     onReviewUse: (pr) => lastUse.set(prKey(pr), Date.now()),
+    about: { token: tokenSource(), storage: stateDir, version: VERSION },
   });
   const keep = (() => {
     try {

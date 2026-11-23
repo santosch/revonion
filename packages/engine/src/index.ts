@@ -7,6 +7,7 @@ export { agentEnv, ModelError, TOKEN_ENV, type ModelRequest, type ModelResponse,
 export {
   octokitSource,
   resolveToken,
+  tokenSource,
   parseRemote,
   type GitHubSource,
   type ImageFile,

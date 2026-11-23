@@ -6,6 +6,7 @@ import type { GitHubReviewSync } from "./model/github-sync";
 import type { ViewedSync } from "./model/viewed";
 import { ReviewLayout } from "./shell/ReviewLayout";
 import { ReviewProvider } from "./state/ReviewProvider";
+import type { NewRound } from "./state/context";
 import { cx } from "./util";
 
 export interface RevonionProps {
@@ -23,6 +24,11 @@ export interface RevonionProps {
    * they're written, the PR's conversations show at their lines, and the review is submitted.
    */
   githubSync?: GitHubReviewSync;
+  /**
+   * Making a new round of the review for the commits that came in since this one, if the host can:
+   * the submit page offers it where it says that commits came in.
+   */
+  newRound?: NewRound;
   /** "system" follows the OS. */
   theme?: "light" | "dark" | "system";
   /**
@@ -45,6 +51,7 @@ export function Revonion({
   answerStore,
   viewedSync,
   githubSync,
+  newRound,
   theme = "system",
   shortcuts = "global",
   actions,
@@ -67,6 +74,7 @@ export function Revonion({
           answerStore={answerStore}
           viewedSync={viewedSync}
           githubSync={githubSync}
+          newRound={newRound}
           shortcuts={shortcuts}
           root={root}
         >

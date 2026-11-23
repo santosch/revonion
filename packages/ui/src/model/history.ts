@@ -5,6 +5,7 @@ import type { HistoryEntry, Person, ReviewVerdict } from "@revonion/schema";
 
 type Review = Extract<HistoryEntry, { kind: "review" }>;
 type Requested = Extract<HistoryEntry, { kind: "requested" }>;
+type Commit = Extract<HistoryEntry, { kind: "commit" }>;
 type Event = Extract<HistoryEntry, { kind: "force-pushed" | "ready" | "draft" | "merged" | "closed" | "reopened" }>;
 
 /** Where the signed-in user stands on the PR: their review that counts, and how many commits came after it. */
@@ -39,7 +40,15 @@ export function standing(history: HistoryEntry[], reviewed: string): Standing | 
 }
 
 export type HistoryRow =
-  | { kind: "commits"; key: string; at: string; count: number; authors: Person[]; reviewed: boolean; newer: boolean }
+  | {
+      kind: "commits";
+      key: string;
+      at: string;
+      commits: Commit[];
+      authors: Person[];
+      reviewed: boolean;
+      newer: boolean;
+    }
   | { kind: "requested"; key: string; at: string; by: Person | null; reviewers: Requested["reviewer"][] }
   | (Review & { key: string })
   | (Event & { key: string });
@@ -59,7 +68,7 @@ export function historyRows(history: HistoryEntry[], reviewed: string): HistoryR
     if (entry.kind === "commit") {
       const run = last?.kind === "commits" && !last.reviewed ? last : null;
       if (run) {
-        run.count++;
+        run.commits.push(entry);
         run.at = entry.at;
         if (!run.authors.some((a) => same(a, entry.author))) run.authors.push(entry.author);
         run.reviewed = entry.oid === reviewed;
@@ -68,7 +77,7 @@ export function historyRows(history: HistoryEntry[], reviewed: string): HistoryR
           kind: "commits",
           key: entry.oid,
           at: entry.at,
-          count: 1,
+          commits: [entry],
           authors: [entry.author],
           reviewed: entry.oid === reviewed,
           newer: past,
@@ -85,6 +94,8 @@ export function historyRows(history: HistoryEntry[], reviewed: string): HistoryR
           by: entry.by,
           reviewers: [entry.reviewer],
         });
+    } else if (entry.kind === "closed" && last?.kind === "merged") {
+      // GitHub closes what it merges: the merge says it.
     } else if (entry.kind === "review") {
       rows.push({ ...entry, key: entry.id });
     } else {
@@ -93,3 +104,19 @@ export function historyRows(history: HistoryEntry[], reviewed: string): HistoryR
   }
   return rows;
 }
+
+/** How many commits came in after the one reviewed here (none when it isn't in the history). */
+export function commitsAfter(history: HistoryEntry[], reviewed: string): number {
+  const commits = history.filter((e) => e.kind === "commit");
+  const at = commits.findIndex((c) => c.oid === reviewed);
+  return at < 0 ? 0 : commits.length - at - 1;
+}
+
+/** A comment's text on one line, without its Markdown and HTML. */
+export const excerpt = (body: string) =>
+  body
+    .replace(/<[^>]+>/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>~]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();

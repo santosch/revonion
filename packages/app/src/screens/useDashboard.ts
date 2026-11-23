@@ -1,23 +1,10 @@
-import {
-  AGENTS,
-  RUNNERS,
-  WRITING_STYLES,
-  type Agent,
-  type Generation,
-  type PrLists,
-  type PrRef,
-  type ReviewSummary,
-  type Runner,
-  type WritingStyle,
-} from "@revonion/schema";
-import { readChoice, writePreference } from "@revonion/ui";
+import type { Generation, PrLists, PrRef, ReviewSummary } from "@revonion/schema";
+import { toastError } from "@revonion/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboard } from "../dashboard";
-import { cancelGeneration, listGenerations, listPrs, listReviews, startGeneration } from "../local-server";
+import { cancelGeneration, listGenerations, listPrs, listReviews, prKey, startGeneration } from "../local-server";
+import type { GenerationSettings } from "../settings/generation";
 
-const RUNNER_KEY = "revonion:runner";
-const STYLE_KEY = "revonion:style";
-const AGENT_KEY = "revonion:agent";
 /** How often running generations are asked about. */
 const POLL_MS = 2000;
 
@@ -50,7 +37,7 @@ function cachePrs(prs: PrLists) {
  * generations the server runs. All is read when the dashboard shows and when the window comes back
  * into view; generations are polled while one runs.
  */
-export function useDashboard(initialReviews: ReviewSummary[]) {
+export function useDashboard(initialReviews: ReviewSummary[], settings: GenerationSettings) {
   const [reviews, setReviews] = useState(initialReviews);
   // What GitHub listed last time shows at once; the answer to asking again replaces it in place.
   const [prs, setPrs] = useState<PrLists | null>(cachedPrs);
@@ -58,10 +45,6 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   const [prsLoading, setPrsLoading] = useState(false);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [generationsError, setGenerationsError] = useState<string | null>(null);
-  const [startError, setStartError] = useState<string | null>(null);
-  const [runner, setRunner] = useState<Runner>(() => readChoice(RUNNER_KEY, RUNNERS, "local"));
-  const [style, setStyle] = useState<WritingStyle>(() => readChoice(STYLE_KEY, WRITING_STYLES, "ste"));
-  const [agent, setAgent] = useState<Agent>(() => readChoice(AGENT_KEY, AGENTS, "claude-code"));
   // Generations seen finished, so a newly finished one reads the reviews again.
   const finished = useRef(new Set<string>());
   // The newest change to the generations; an answer to an older request is out of date.
@@ -108,7 +91,6 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
   }, [loadReviews]);
 
   const refresh = useCallback(async () => {
-    setStartError(null);
     await Promise.all([loadReviews(), loadPrs(), loadGenerations()]);
   }, [loadReviews, loadPrs, loadGenerations]);
 
@@ -132,50 +114,40 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
 
   /**
    * Starts generating a PR's review (with `newRound`, only if the newest round doesn't cover the PR's
-   * head); false if the server refused (the reason is in `errors`).
+   * head); false if the server refused (a message says why).
    */
   const generate = useCallback(
     async (pr: PrRef, newRound = false) => {
-      setStartError(null);
       try {
-        const started = await startGeneration(pr, runner, { style, agent }, { newRound });
+        const started = await startGeneration(
+          pr,
+          settings.runner,
+          { style: settings.style, agent: settings.agent },
+          { newRound }
+        );
         generationsVersion.current++;
         setGenerations((list) => [started, ...list]);
         return true;
       } catch (error) {
-        setStartError(message(error));
+        toastError(error, `The review of ${prKey(pr)} didn't start`);
         return false;
       }
     },
-    [runner, style, agent]
+    [settings.runner, settings.style, settings.agent]
   );
 
   /** Stops a running generation; the list shows it as cancelled once it has stopped. */
   const cancel = useCallback(
     async (generation: Generation) => {
-      setStartError(null);
       try {
         await cancelGeneration(generation.id);
       } catch (error) {
-        setStartError(message(error));
+        toastError(error, "The review didn't stop");
       }
       await loadGenerations();
     },
     [loadGenerations]
   );
-
-  const changeRunner = (next: Runner) => {
-    setRunner(next);
-    writePreference(RUNNER_KEY, next);
-  };
-  const changeAgent = (next: Agent) => {
-    setAgent(next);
-    writePreference(AGENT_KEY, next);
-  };
-  const changeStyle = (next: WritingStyle) => {
-    setStyle(next);
-    writePreference(STYLE_KEY, next);
-  };
 
   const dashboard = useMemo(() => buildDashboard(prs, reviews, generations), [prs, reviews, generations]);
 
@@ -187,14 +159,7 @@ export function useDashboard(initialReviews: ReviewSummary[]) {
     prsLoaded: prs !== null || prsError !== null,
     /** GitHub is being asked for the lists right now. */
     prsLoading,
-    errors: { prs: prsError, generations: generationsError, start: startError },
-    clearStartError: () => setStartError(null),
-    runner,
-    setRunner: changeRunner,
-    style,
-    setStyle: changeStyle,
-    agent,
-    setAgent: changeAgent,
+    errors: { prs: prsError, generations: generationsError },
     generate,
     cancel,
     refresh,

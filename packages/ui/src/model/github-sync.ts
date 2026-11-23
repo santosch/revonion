@@ -346,11 +346,11 @@ export function threadsOffCode(model: ReviewModel, threads: GitHubThread[], grou
 }
 
 /** The first group walked (in reading order) with this file. */
-const homeOf = (model: ReviewModel, path: string) =>
+export const homeOf = (model: ReviewModel, path: string) =>
   walkedGroups(model).find((g) => groupFiles(model, g).some(({ file }) => file.path === path));
 
 /** Whether a conversation shows at its lines: in a hunk of its file, on a walked group's page. */
-function atShownLines(model: ReviewModel, thread: GitHubThread): boolean {
+export function atShownLines(model: ReviewModel, thread: GitHubThread): boolean {
   const at = thread.at;
   if (at === null || at === "file" || !homeOf(model, thread.path)) return false;
   const file = model.bundle.files.find((f) => f.path === thread.path);

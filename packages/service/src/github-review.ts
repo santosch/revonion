@@ -41,7 +41,8 @@ export interface GitHubReviews {
   commentOnPr(pr: PrRef, body: string): Promise<GitHubPost>;
 }
 
-const COMMENT_FIELDS = "id body createdAt url state viewerDidAuthor author { login avatarUrl }";
+const COMMENT_FIELDS =
+  "id body createdAt url state viewerDidAuthor author { login avatarUrl } pullRequestReview { id }";
 const AUTHOR = "author { __typename login avatarUrl }";
 /** What the PR's conversation shows: comments, and the reviews submitted. */
 const CONVERSATION = `
@@ -60,7 +61,7 @@ const HISTORY = `
     filteredCount
     nodes {
       __typename
-      ... on PullRequestCommit { commit { oid committedDate author { name user { login avatarUrl } } } }
+      ... on PullRequestCommit { commit { oid committedDate messageHeadline url author { name user { login avatarUrl } } } }
       ... on PullRequestReview {
         id state submittedAt url viewerDidAuthor body commit { oid } comments { totalCount } author { login avatarUrl }
       }
@@ -84,6 +85,8 @@ export interface HistoryNode {
   commit?: {
     oid: string;
     committedDate?: string;
+    messageHeadline?: string;
+    url?: string;
     author?: { name: string | null; user: PersonNode } | null;
   } | null;
   id?: string;
@@ -119,9 +122,18 @@ export function historyOf(nodes: HistoryNode[]): HistoryEntry[] {
   return nodes
     .flatMap((node): HistoryEntry[] => {
       if (node.__typename === "PullRequestCommit" && node.commit) {
-        const { oid, committedDate, author } = node.commit;
+        const { oid, committedDate, messageHeadline, url, author } = node.commit;
         const who = personOf(author?.user) ?? { login: author?.name ?? "unknown", avatarUrl: "" };
-        return [{ kind: "commit", oid, at: committedDate ?? "", author: who }];
+        return [
+          {
+            kind: "commit",
+            oid,
+            at: committedDate ?? "",
+            author: who,
+            headline: messageHeadline ?? "",
+            url: url ?? "",
+          },
+        ];
       }
       if (node.__typename === "PullRequestReview") {
         if (!isVerdict(node.state) || !node.submittedAt) return [];
@@ -208,6 +220,7 @@ interface CommentNode {
   viewerDidAuthor: boolean;
   author: { login: string; avatarUrl: string } | null;
   originalCommit?: { oid: string } | null;
+  pullRequestReview?: { id: string } | null;
 }
 
 interface ThreadNode {
@@ -249,6 +262,7 @@ const commentOf = (node: CommentNode): GitHubComment => ({
   url: node.url,
   pending: node.state === "PENDING",
   mine: node.viewerDidAuthor,
+  ...(node.pullRequestReview ? { reviewId: node.pullRequestReview.id } : {}),
 });
 
 /** The PR's node id and head commit now, and the signed-in user's pending review on it. */

@@ -230,6 +230,7 @@ describe("the PR's conversations", () => {
           viewerDidAuthor: false,
           author: { login: "someone", avatarUrl: "" },
           originalCommit: { oid: commit },
+          pullRequestReview: { id: "PRR_1" },
         },
       ],
     },
@@ -264,7 +265,7 @@ describe("the PR's conversations", () => {
     expect(review.threads[0]).toMatchObject({
       canReply: true,
       canResolve: true,
-      comments: [{ mine: false, pending: false }],
+      comments: [{ mine: false, pending: false, reviewId: "PRR_1" }],
     });
   });
 });
@@ -402,7 +403,13 @@ describe("the PR's history", () => {
       { __typename: "PullRequestReview", id: "R2", state: "PENDING", submittedAt: null, author: me },
       {
         __typename: "PullRequestCommit",
-        commit: { oid: "c1", committedDate: "2026-11-20T10:00:00Z", author: { name: "Claude", user: null } },
+        commit: {
+          oid: "c1",
+          committedDate: "2026-11-20T10:00:00Z",
+          messageHeadline: "Use the native rule",
+          url: "https://github.com/c1",
+          author: { name: "Claude", user: null },
+        },
       },
       {
         __typename: "ReviewRequestedEvent",
@@ -414,7 +421,14 @@ describe("the PR's history", () => {
       { __typename: "LabeledEvent", createdAt: "2026-11-21T09:00:00Z" },
     ]);
     expect(history).toEqual([
-      { kind: "commit", oid: "c1", at: "2026-11-20T10:00:00Z", author: { login: "Claude", avatarUrl: "" } },
+      {
+        kind: "commit",
+        oid: "c1",
+        at: "2026-11-20T10:00:00Z",
+        author: { login: "Claude", avatarUrl: "" },
+        headline: "Use the native rule",
+        url: "https://github.com/c1",
+      },
       {
         kind: "requested",
         at: "2026-11-20T11:00:00Z",

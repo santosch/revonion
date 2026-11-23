@@ -1,6 +1,7 @@
 import type { Person, PrRef, ReviewSummary } from "@revonion/schema";
-import { RefreshCw, Search, X } from "lucide-react";
-import { useState } from "react";
+import { Avatar, showToast, Toasts } from "@revonion/ui";
+import { Keyboard, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   authorsOf,
   greeting,
@@ -13,26 +14,16 @@ import {
 } from "../dashboard";
 import { loadReview, parsePrLink, prKey } from "../local-server";
 import type { LoadResult } from "../load-bundle";
-import type { ThemeProps } from "../Screen";
-import { button, errorBox, iconButton, textInput } from "../styles";
-import { ThemeToggle } from "../ThemeToggle";
+import type { GenerationSettings } from "../settings/generation";
+import type { SettingsSection } from "../settings/SettingsDialog";
+import type { Theme } from "../theme";
+import { button, iconButton, textInput } from "../styles";
 import { PrRow } from "./PrRow";
-import { Settings } from "./Settings";
 import { useDashboard } from "./useDashboard";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Something that went wrong, until it's dismissed (or the next refresh). */
-function Notice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  return (
-    <div role="alert" className={`${errorBox} flex items-start gap-3`}>
-      <pre className="min-w-0 flex-1 font-[inherit] whitespace-pre-wrap">{text}</pre>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 opacity-70 hover:opacity-100">
-        <X className="size-4" aria-hidden />
-      </button>
-    </div>
-  );
-}
+const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon } as const;
 
 const DRAFTS: [PrFilter["drafts"], string][] = [
   ["all", "All"],
@@ -186,7 +177,12 @@ function Section({
   );
 }
 
-interface Props extends ThemeProps {
+interface Props {
+  theme: Theme;
+  /** How new reviews are made. */
+  settings: GenerationSettings;
+  /** Opens the settings at a section. */
+  onSettings: (section: SettingsSection) => void;
   /** The reviews on this machine, as first read. */
   reviews: ReviewSummary[];
   /** Why the review the app was asked to show didn't open, if it didn't. */
@@ -195,12 +191,17 @@ interface Props extends ThemeProps {
 }
 
 /** The app on `revonion serve`: your PRs, their reviews, and generating new ones. */
-export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Props) {
-  const data = useDashboard(reviews);
+export function Dashboard({ reviews, error, onLoaded, theme, settings, onSettings }: Props) {
+  const data = useDashboard(reviews, settings);
+  const ThemeIcon = THEME_ICONS[theme];
+  // The review the app was asked to show and couldn't: said once.
+  useEffect(() => {
+    if (error) showToast({ tone: "error", title: "The review didn't open", text: error });
+  }, [error]);
   const { dashboard, errors } = data;
   const [filter, setFilter] = useState<PrFilter>(NO_FILTER);
   const [opening, setOpening] = useState<string | null>(null);
-  const [openError, setOpenError] = useState(error);
+
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -209,11 +210,11 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
 
   const open = (pr: PrRef) => {
     setOpening(prKey(pr));
-    setOpenError(null);
+
     void loadReview(pr).then((result) => {
       setOpening(null);
       if (result.ok) onLoaded(result);
-      else setOpenError(result.error);
+      else showToast({ tone: "error", title: "The review didn't open", text: result.error });
     });
   };
 
@@ -223,10 +224,6 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
     onGenerate: (pr, newRound) => void data.generate(pr, newRound),
     onCancel: (generation) => void data.cancel(generation),
   };
-  const notices = [
-    openError && { text: openError, dismiss: () => setOpenError(null) },
-    errors.start && { text: errors.start, dismiss: data.clearStartError },
-  ].filter((notice) => !!notice);
   const { requested, prepared } = waiting(dashboard);
   const summary = errors.prs
     ? "GitHub couldn't be asked for your PRs."
@@ -254,14 +251,6 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
               </p>
             </div>
             <div className="flex items-center gap-1">
-              <Settings
-                runner={data.runner}
-                onRunnerChange={data.setRunner}
-                style={data.style}
-                onStyleChange={data.setStyle}
-                agent={data.agent}
-                onAgentChange={data.setAgent}
-              />
               <button
                 type="button"
                 disabled={refreshing || data.prsLoading}
@@ -276,7 +265,49 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
                 {/* Turning while GitHub is asked: the lists shown may still change. */}
                 <RefreshCw className={`size-4 ${refreshing || data.prsLoading ? "animate-spin" : ""}`} aria-hidden />
               </button>
-              <ThemeToggle theme={theme} onChange={onThemeChange} />
+              <span className="mx-1 h-5 w-px bg-(--rv-line)" aria-hidden />
+              <button
+                type="button"
+                onClick={() => onSettings("generation")}
+                title="How new reviews are made"
+                aria-label="Generation settings"
+                className={iconButton}
+              >
+                <SlidersHorizontal className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSettings("appearance")}
+                title="Appearance"
+                aria-label="Appearance settings"
+                className={iconButton}
+              >
+                <ThemeIcon className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSettings("keyboard")}
+                title="Keyboard shortcuts"
+                aria-label="Keyboard shortcuts"
+                className={iconButton}
+              >
+                <Keyboard className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSettings("profile")}
+                title={data.viewer ? `Signed in to GitHub as ${data.viewer.login}` : "Profile"}
+                aria-label="Profile"
+                className="ml-1 rounded-full ring-2 ring-transparent transition hover:ring-(--rv-line-strong)"
+              >
+                {data.viewer ? (
+                  <Avatar who={data.viewer} size={28} />
+                ) : (
+                  <span className="flex size-7 items-center justify-center rounded-full bg-(--rv-sunken) text-(--rv-muted)">
+                    <UserRound className="size-4" aria-hidden />
+                  </span>
+                )}
+              </button>
             </div>
           </div>
           <FilterBar filter={filter} onChange={setFilter} authors={authorsOf(dashboard)} />
@@ -286,9 +317,6 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
       {/* The scrollbar's room on both sides, so the list lines up with the header. */}
       <main className="relative min-h-0 flex-1 [scrollbar-gutter:stable_both-edges] overflow-y-auto">
         <div className="mx-auto max-w-4xl space-y-10 px-6 pt-8 pb-20">
-          {notices.map((notice) => (
-            <Notice key={notice.text} text={notice.text} onDismiss={notice.dismiss} />
-          ))}
           {errors.generations && (
             <p role="status" className="text-[13px] text-(--rv-needs-text)">
               Generating isn't available: {errors.generations}
@@ -360,6 +388,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, onThemeChange }: Pr
           </form>
         </div>
       </main>
+      <Toasts />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { graphql } from "@octokit/graphql";
 import { Octokit } from "@octokit/rest";
-import type { Evidence, PullRequest, Visual } from "@revonion/schema";
+import type { Evidence, PullRequest, TokenSource, Visual } from "@revonion/schema";
 
 /** What the engine needs from GitHub. Tests use a fake; `octokitSource` is the real one. */
 export interface GitHubSource {
@@ -74,6 +74,11 @@ export interface ImageFile {
 export function parseRemote(url: string): { owner: string; repo: string } | null {
   const match = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url.trim());
   return match ? { owner: match[1]!, repo: match[2]! } : null;
+}
+
+/** Where `resolveToken` takes the GitHub token from. */
+export function tokenSource(env: NodeJS.ProcessEnv = process.env): TokenSource {
+  return env.GITHUB_TOKEN ? "GITHUB_TOKEN" : env.GH_TOKEN ? "GH_TOKEN" : "gh";
 }
 
 /**
