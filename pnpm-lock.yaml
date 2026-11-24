@@ -103,8 +103,8 @@ importers:
         specifier: workspace:*
         version: link:../viewer
       '@santosch/localapp':
-        specifier: ^0.9.1
-        version: 0.9.1
+        specifier: ^0.9.2
+        version: 0.9.2
     devDependencies:
       '@revonion/ui':
         specifier: workspace:*
@@ -972,8 +972,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@santosch/localapp@0.9.1':
-    resolution: {integrity: sha512-MrYfNzV0Gdi/kmKV+fGjstDxIE+AJe+XWZXD+FSAQU5Km1wfDQ4I3itIAmdHHNpsUpGos8rJt2MWlueV6ZfNxw==}
+  '@santosch/localapp@0.9.2':
+    resolution: {integrity: sha512-APL0FK0emNzh/LPKM44KJMiQxWGp4DTVEyVEaphAKvvsh7aR7HtqK8CbEpA0WGO6HMJotQO25duqF9azjipVMA==}
     engines: {node: '>=22'}
 
   '@shikijs/core@4.5.0':
@@ -2756,7 +2756,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@santosch/localapp@0.9.1': {}
+  '@santosch/localapp@0.9.2': {}
 
   '@shikijs/core@4.5.0':
     dependencies:
