@@ -20,3 +20,4 @@ export {
 export { githubPrFinder, type PrFinder } from "./prs.ts";
 export { githubReviews, type GitHubReviews } from "./github-review.ts";
 export { githubPrStates, keepDays, RECENT_USE_MS, removeDoneReviews, type PrState, type PrStates } from "./cleanup.ts";
+export { CHECK_EVERY_MS, newer, Updates, type Install, type UpdatesOptions } from "./updates.ts";

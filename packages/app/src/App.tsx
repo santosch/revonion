@@ -24,12 +24,14 @@ import {
 import { Dashboard } from "./screens/Dashboard";
 import { Locked } from "./screens/Locked";
 import { useGenerationSettings } from "./settings/generation";
+import { useUpdates } from "./settings/updates";
 import { SettingsDialog, type SettingsSection } from "./settings/SettingsDialog";
 import { useNewRound } from "./useNewRound";
 import { Welcome } from "./screens/Welcome";
 import { iconButton } from "./styles";
 import { loadTheme, saveTheme, type Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
+import { UpdateButton } from "./UpdateButton";
 
 /** Reads ?demo, ?bundle=<url> or ?review=<owner/repo/number> so a review can be linked to. */
 function initialRequest() {
@@ -96,6 +98,7 @@ export function App() {
 
   const onServer = fromServer || Array.isArray(reviews);
   useEffect(() => (onServer ? keepServerAlive() : undefined), [onServer]);
+  const updates = useUpdates(onServer);
 
   // Reviews from the server keep their answers there, and sync viewed files and the review itself
   // with GitHub; others keep answers in this browser.
@@ -140,6 +143,7 @@ export function App() {
       diffMode={diffMode}
       onDiffMode={changeDiffMode}
       generation={generation}
+      {...(onServer ? { updates } : {})}
     />
   );
 
@@ -159,6 +163,7 @@ export function App() {
           {...(fromServer ? { diffMode, onDiffModeChange: changeDiffMode } : {})}
           actions={
             <>
+              {fromServer && <UpdateButton updates={updates} onOpen={() => setSettings("updates")} />}
               {fromServer ? (
                 <button
                   type="button"
@@ -211,6 +216,7 @@ export function App() {
         onLoaded={open}
         settings={generation}
         onSettings={setSettings}
+        updates={updates}
       />
       {settingsDialog}
     </>

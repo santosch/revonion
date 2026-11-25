@@ -1,12 +1,16 @@
 import type { Agent, Profile, Runner, WritingStyle } from "@revonion/schema";
-import { Avatar, SHORTCUT_HELP, type DiffMode } from "@revonion/ui";
+import { ago, Avatar, SHORTCUT_HELP, when, type DiffMode } from "@revonion/ui";
 import {
+  Check,
+  CircleArrowUp,
+  CircleHelp,
   ExternalLink,
   Keyboard,
   LoaderCircle,
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
   FileDiff,
   Sparkles,
   Sun,
@@ -17,12 +21,14 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { loadProfile } from "../local-server";
 import type { Theme } from "../theme";
+import { button } from "../styles";
 import type { GenerationSettings } from "./generation";
+import type { Updates } from "./updates";
 
 // Revonion's settings in one window: who it acts as on GitHub, how new reviews are made, how it
 // looks, and its keyboard shortcuts. A list of sections on the left, the chosen one on the right.
 
-export type SettingsSection = "profile" | "generation" | "appearance" | "diff" | "keyboard";
+export type SettingsSection = "profile" | "generation" | "appearance" | "diff" | "keyboard" | "updates";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; text: string }[] = [
   {
@@ -49,6 +55,12 @@ const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; text: st
     label: "Keyboard",
     icon: Keyboard,
     text: "In a review, the keyboard does it all. Press ? there to see these at any time.",
+  },
+  {
+    id: "updates",
+    label: "Updates",
+    icon: CircleArrowUp,
+    text: "Whether a newer Revonion is out, and how to update to it.",
   },
 ];
 
@@ -249,6 +261,141 @@ function ProfileSection() {
   );
 }
 
+const short = (sha: string | undefined) => sha?.slice(0, 7) ?? "";
+
+/** What runs, as a version or a checkout's commit with its date. */
+function Build({ build }: { build: { version?: string; commit?: string; date?: string } }) {
+  if (build.commit) {
+    return (
+      <>
+        <code className="font-mono text-[12px]">{short(build.commit)}</code>
+        {build.date && <span className="text-(--rv-muted)">, from {ago(build.date)}</span>}
+      </>
+    );
+  }
+  return <>{build.version}</>;
+}
+
+function UpdatesSection({ updates }: { updates: Updates }) {
+  const { status, checking, error, check } = updates;
+  const tone = !status
+    ? { icon: LoaderCircle, className: "bg-(--rv-sunken) text-(--rv-muted)" }
+    : status.available
+      ? { icon: CircleArrowUp, className: "bg-(--rv-accent-soft) text-(--rv-accent)" }
+      : status.available === false
+        ? { icon: Check, className: "bg-(--rv-approve-soft) text-(--rv-approve-text)" }
+        : { icon: CircleHelp, className: "bg-(--rv-sunken) text-(--rv-muted)" };
+  const Icon = tone.icon;
+  const title = !status
+    ? error
+      ? "Revonion can't be asked"
+      : "Checking for a newer Revonion…"
+    : status.available
+      ? "A newer Revonion is out"
+      : status.available === false
+        ? "Revonion is up to date"
+        : "Whether a newer Revonion is out can't be told";
+  const detail = !status
+    ? error
+    : status.available && status.install === "checkout"
+      ? `GitHub's main branch has ${status.behind === 1 ? "1 commit" : `${status.behind} commits`} your checkout hasn't.`
+      : status.available
+        ? `Version ${status.latest?.version} is on npm; you have ${status.current.version}.`
+        : status.error;
+  const more = (status?.behind ?? 0) - (status?.changes?.length ?? 0);
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${tone.className}`}>
+          <Icon className={`size-5 ${!status && !error ? "animate-spin" : ""}`} aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-[15px] font-semibold">{title}</p>
+          {detail && <p className="text-[13px] leading-snug text-(--rv-muted)">{detail}</p>}
+        </div>
+        <button type="button" onClick={check} disabled={checking} className={button("secondary", "sm")}>
+          <RefreshCw className={`size-3.5 ${checking ? "animate-spin" : ""}`} aria-hidden />
+          {checking ? "Checking…" : "Check now"}
+        </button>
+      </div>
+
+      {status && (
+        <dl>
+          <Fact label="Installed as">
+            {status.install === "checkout" ? (
+              <>
+                A checkout of the repository in <code className="font-mono text-[12px]">{status.where}</code>
+              </>
+            ) : (
+              "The npm package"
+            )}
+          </Fact>
+          <Fact label="Running">
+            <Build build={status.current} />
+          </Fact>
+          {status.latest && (
+            <Fact label={status.install === "checkout" ? "Newest on GitHub" : "Newest on npm"}>
+              <a
+                href={status.latest.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-(--rv-accent) hover:underline"
+              >
+                <span>
+                  <Build build={status.latest} />
+                </span>
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            </Fact>
+          )}
+          <Fact label="Checked">
+            <span title={when(status.checkedAt)}>{ago(status.checkedAt)}</span>
+          </Fact>
+        </dl>
+      )}
+
+      {status?.available && status.changes && status.changes.length > 0 && (
+        <Setting title="What's new">
+          <ul className="space-y-1.5 text-[13px]">
+            {status.changes.map((change) => (
+              <li key={change.sha} className="flex items-baseline gap-3">
+                <a
+                  href={change.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-w-0 flex-1 truncate hover:text-(--rv-accent) hover:underline"
+                >
+                  {change.title}
+                </a>
+                <span className="shrink-0 text-[12px] text-(--rv-subtle)" title={when(change.date)}>
+                  {ago(change.date)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {more > 0 && <p className="text-[12.5px] text-(--rv-muted)">And {more} more.</p>}
+        </Setting>
+      )}
+
+      {status && status.available !== false && status.steps.length > 0 && (
+        <Setting
+          title="How to update"
+          text={status.install === "checkout" ? `In a terminal, in ${status.where}:` : "In a terminal:"}
+        >
+          <pre className="overflow-x-auto rounded-lg bg-(--rv-sunken) px-4 py-3 font-mono text-[12.5px] leading-relaxed">
+            {status.steps.join("\n")}
+          </pre>
+          <p className="text-[12.5px] leading-snug text-(--rv-muted)">
+            The last command stops Revonion, and this window with it; a review being made then stops too. Open Revonion
+            again from your app menu, or with{" "}
+            <code className={code}>{status.install === "checkout" ? "pnpm revonion" : "revonion"}</code>.
+          </p>
+        </Setting>
+      )}
+    </div>
+  );
+}
+
 function GenerationSection({ settings }: { settings: GenerationSettings }) {
   return (
     <div>
@@ -424,10 +571,21 @@ interface Props {
   onDiffMode: (mode: DiffMode) => void;
   /** How reviews are made; without it (no server to make them), the section isn't there. */
   generation?: GenerationSettings;
+  /** Whether a newer Revonion is out; without it (no server to ask), the section isn't there. */
+  updates?: Updates;
 }
 
 /** The settings window: a modal over the app, its sections in a list on the left. */
-export function SettingsDialog({ section, onSection, theme, onTheme, diffMode, onDiffMode, generation }: Props) {
+export function SettingsDialog({
+  section,
+  onSection,
+  theme,
+  onTheme,
+  diffMode,
+  onDiffMode,
+  generation,
+  updates,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -440,7 +598,7 @@ export function SettingsDialog({ section, onSection, theme, onTheme, diffMode, o
     if (!section && element.open) element.close();
   }, [section]);
 
-  const sections = SECTIONS.filter((s) => s.id !== "generation" || generation);
+  const sections = SECTIONS.filter((s) => (s.id !== "generation" || generation) && (s.id !== "updates" || updates));
   const shown = sections.find((s) => s.id === section) ?? sections[0]!;
 
   return (
@@ -472,7 +630,16 @@ export function SettingsDialog({ section, onSection, theme, onTheme, diffMode, o
                     : "text-(--rv-muted) hover:bg-(--rv-sunken) hover:text-(--rv-fg)"
                 }`}
               >
-                <Icon className="size-4 shrink-0" aria-hidden />
+                <span className="relative shrink-0">
+                  <Icon className="size-4" aria-hidden />
+                  {/* A newer Revonion is out: a dot on the entry, where the narrow list still shows it. */}
+                  {id === "updates" && updates?.status?.available && (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-(--rv-accent) ring-2 ring-(--rv-sidebar)"
+                      aria-label="A newer Revonion is out"
+                    />
+                  )}
+                </span>
                 <span className="max-sm:hidden">{label}</span>
               </button>
             ))}
@@ -499,6 +666,7 @@ export function SettingsDialog({ section, onSection, theme, onTheme, diffMode, o
               {shown.id === "appearance" && <AppearanceSection theme={theme} onTheme={onTheme} />}
               {shown.id === "diff" && <DiffSection mode={diffMode} onMode={onDiffMode} />}
               {shown.id === "keyboard" && <KeyboardSection />}
+              {shown.id === "updates" && updates && <UpdatesSection updates={updates} />}
             </div>
           </div>
         </div>

@@ -93,6 +93,40 @@ export interface Profile {
   version: string;
 }
 
+/** A commit of Revonion's repository, as the updates list what's new. */
+export interface RevonionCommit {
+  sha: string;
+  /** Its message's first line. */
+  title: string;
+  date: string;
+  url: string;
+}
+
+/**
+ * Whether a newer Revonion is out than the one running. A checkout of the repository compares its
+ * commit with the newest on GitHub's main branch; the npm package compares its version with npm's
+ * latest.
+ */
+export interface UpdateStatus {
+  install: "checkout" | "package";
+  /** What runs: the package's version, or the checkout's commit when the server started. */
+  current: { version: string; commit?: string; date?: string };
+  /** The newest there is: npm's latest version, or main's newest commit; null when it couldn't be asked. */
+  latest: { version?: string; commit?: string; date?: string; url: string } | null;
+  /** Whether a newer one is out; null when it can't be told (e.g. the checkout's commit isn't on GitHub). */
+  available: boolean | null;
+  /** For a checkout: how many commits on main it doesn't have, and the newest of them, newest first. */
+  behind?: number;
+  changes?: RevonionCommit[];
+  /** Where the checkout is, for its update commands. */
+  where?: string;
+  /** The commands that update it, to run in a terminal (in `where` for a checkout). */
+  steps: string[];
+  checkedAt: string;
+  /** Why it couldn't be checked, or what keeps it from telling. */
+  error?: string;
+}
+
 /** Where a reviewer stands on a PR: asked (and not yet answered), or their latest review. */
 export type ReviewerState = "requested" | "approved" | "changes-requested" | "commented" | "dismissed";
 

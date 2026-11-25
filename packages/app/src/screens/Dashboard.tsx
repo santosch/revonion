@@ -16,8 +16,10 @@ import { loadReview, parsePrLink, prKey } from "../local-server";
 import type { LoadResult } from "../load-bundle";
 import type { GenerationSettings } from "../settings/generation";
 import type { SettingsSection } from "../settings/SettingsDialog";
+import type { Updates } from "../settings/updates";
 import type { Theme } from "../theme";
 import { button, iconButton, textInput } from "../styles";
+import { UpdateButton } from "../UpdateButton";
 import { PrRow } from "./PrRow";
 import { useDashboard } from "./useDashboard";
 
@@ -188,10 +190,12 @@ interface Props {
   /** Why the review the app was asked to show didn't open, if it didn't. */
   error: string | null;
   onLoaded: (result: LoadResult) => void;
+  /** Whether a newer Revonion is out: an icon in the header while one is. */
+  updates: Updates;
 }
 
 /** The app on `revonion serve`: your PRs, their reviews, and generating new ones. */
-export function Dashboard({ reviews, error, onLoaded, theme, settings, onSettings }: Props) {
+export function Dashboard({ reviews, error, onLoaded, theme, settings, onSettings, updates }: Props) {
   const data = useDashboard(reviews, settings);
   const ThemeIcon = THEME_ICONS[theme];
   // The review the app was asked to show and couldn't: said once.
@@ -266,6 +270,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
                 <RefreshCw className={`size-4 ${refreshing || data.prsLoading ? "animate-spin" : ""}`} aria-hidden />
               </button>
               <span className="mx-1 h-5 w-px bg-(--rv-line)" aria-hidden />
+              <UpdateButton updates={updates} onOpen={() => onSettings("updates")} />
               <button
                 type="button"
                 onClick={() => onSettings("generation")}

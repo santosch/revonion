@@ -8,6 +8,7 @@ import {
   type Profile,
   type ReviewSummary,
   type Runner,
+  type UpdateStatus,
 } from "@revonion/schema";
 import {
   ActionNeeded,
@@ -259,4 +260,9 @@ export function keepServerAlive(): () => void {
 /** Who Revonion acts as on GitHub, where its token comes from, and where it keeps reviews. */
 export async function loadProfile(): Promise<Profile> {
   return body<Profile>(await call("/api/profile"));
+}
+
+/** Whether a newer Revonion is out; `fresh` has the server ask GitHub or npm again now. */
+export async function loadUpdates(fresh = false): Promise<UpdateStatus> {
+  return body<UpdateStatus>(await call(`/api/updates${fresh ? "?fresh" : ""}`));
 }

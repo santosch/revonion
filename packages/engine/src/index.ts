@@ -15,4 +15,4 @@ export {
 } from "./github.ts";
 export { StateDir, nextRound, revonionHome, defaultStateDir, isPrRef, InvalidPrRef } from "./state.ts";
 export { Git } from "./git.ts";
-export { UNRELEASED, VERSION } from "./version.ts";
+export { PACKAGE, REPOSITORY, UNRELEASED, VERSION } from "./version.ts";

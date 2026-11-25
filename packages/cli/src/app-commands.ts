@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { RequestListener } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { defineApp, type LocalApp } from "@santosch/localapp";
@@ -9,6 +9,7 @@ import {
   agentRuntime,
   defaultStateDir,
   GenerateError,
+  Git,
   octokitSource,
   revonionHome,
   resolveToken,
@@ -29,6 +30,8 @@ import {
   removeDoneReviews,
   Reviews,
   TOKEN_ENV,
+  Updates,
+  type Install,
 } from "@revonion/service";
 import type { Io } from "./cli.ts";
 import { UsageError } from "./usage.ts";
@@ -53,6 +56,31 @@ function appDir(): string {
   const bundled = fileURLToPath(new URL("./app", import.meta.url));
   if (existsSync(join(bundled, "index.html"))) return bundled;
   return join(dirname(fileURLToPath(import.meta.resolve("@revonion/app/package.json"))), "dist");
+}
+
+/**
+ * How this Revonion runs: from a checkout of its repository (this file is in its packages/cli),
+ * with the checkout's commit now, or as the npm package at its version.
+ */
+async function installed(): Promise<Install> {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const own = (() => {
+    try {
+      const pkg = JSON.parse(readFileSync(join(root, "packages/cli/package.json"), "utf8")) as { name?: string };
+      return pkg.name === "revonion" && existsSync(join(root, ".git"));
+    } catch {
+      return false;
+    }
+  })();
+  if (own) {
+    try {
+      const [commit = "", date = ""] = (await new Git(root).run(["log", "-1", "--format=%H %cI"])).trim().split(" ");
+      if (commit) return { kind: "checkout", root, commit, date };
+    } catch {
+      // Not a repository git can read after all: as the package.
+    }
+  }
+  return { kind: "package", version: VERSION };
 }
 
 /** Every command but `serve` only launches, stops or asks: the server's handler isn't theirs. */
@@ -132,6 +160,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     appDir: app,
     onReviewUse: (pr) => lastUse.set(prKey(pr), Date.now()),
     about: { token: tokenSource(), storage: stateDir, version: VERSION },
+    updates: new Updates({ install: await installed(), ...(typeof token === "string" ? { token } : {}) }),
   });
   const keep = (() => {
     try {

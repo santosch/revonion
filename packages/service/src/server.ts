@@ -14,6 +14,7 @@ import { AnswersConflict, InvalidAnswers, type Reviews } from "./reviews.ts";
 import { GenerationBusy, NotRunning, RoundCovered, type Generations } from "./generations.ts";
 import type { GitHubReviews } from "./github-review.ts";
 import type { PrFinder } from "./prs.ts";
+import type { Updates } from "./updates.ts";
 import type { ViewedFiles } from "./viewed.ts";
 
 // The local server behind the standalone app: the app's files, and a small JSON API over the
@@ -42,6 +43,8 @@ export interface ServerOptions {
   github?: GitHubReviews | Error;
   /** Where the GitHub token comes from, where reviews are kept, and the version, for the profile. */
   about?: Omit<Profile, "github" | "error">;
+  /** Whether a newer Revonion is out; without it, updates aren't checked. */
+  updates?: Updates;
 }
 
 /** The header every change must carry. */
@@ -133,6 +136,10 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
   }
 
   if (url.pathname === "/api/profile" && request.method === "GET") return [200, await profile(options)];
+  if (url.pathname === "/api/updates" && request.method === "GET") {
+    if (!options.updates) throw new HttpError(404, "Updates aren't checked here.");
+    return [200, await options.updates.status(url.searchParams.has("fresh"))];
+  }
 
   if (url.pathname.startsWith("/api/generations")) return generationsApi(options, request, url);
 
