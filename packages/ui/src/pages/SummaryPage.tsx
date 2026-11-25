@@ -127,7 +127,7 @@ export function SummaryPage() {
             .filter(Boolean)
             .join(", ")}
         >
-          <RowList>
+          <RowList inCard>
             {open.map((q) => (
               <RowButton key={q.id} onClick={() => goToQuestion(q.id)}>
                 {q.title}

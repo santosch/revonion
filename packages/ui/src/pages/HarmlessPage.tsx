@@ -1,5 +1,6 @@
 import { waitsAsHarmless } from "../model/path";
 import { groupStats } from "../model/review-model";
+import { CodeSection } from "../primitives/CodeSection";
 import { Page } from "../primitives/Page";
 import { PageHeader, SectionTitle } from "../primitives/Typography";
 import { FileList } from "../review/FileList";
@@ -19,12 +20,16 @@ export function HarmlessPage() {
         </p>
       </PageHeader>
       {groups.map((group) => (
-        <section key={group.id} className="rv:space-y-3">
-          <SectionTitle>
-            {group.title} <span className="rv:font-normal rv:text-muted">· {group.triage.reason}</span>
-          </SectionTitle>
+        <CodeSection
+          key={group.id}
+          label={
+            <SectionTitle>
+              {group.title} <span className="rv:font-normal rv:text-muted">· {group.triage.reason}</span>
+            </SectionTitle>
+          }
+        >
           <FileList groups={[group]} />
-        </section>
+        </CodeSection>
       ))}
     </Page>
   );

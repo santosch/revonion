@@ -296,3 +296,63 @@
     text-align: left;
   }
 }
+
+/* ─── Full-width code ─────────────────────────────────────────────────────────
+ * Code and diagrams leave the page's text column for the whole content area (the page is inside a
+ * CSS container: 100cqi is that area's width). Code sits between two hairlines from edge to edge;
+ * where the area is wide, it is a box with a margin to both edges, so it sits in the middle as the
+ * text does. Code that heads off from the text gets room above and below it. Inside full-width code,
+ * more of it (an excerpt opened in a file list) stays where it is: no second break-out, box or room.
+ */
+.rv-root {
+  --rv-bleed-gutter: 0px;
+}
+@container (min-width: 64rem) {
+  .rv-page {
+    --rv-bleed-gutter: 1.5rem;
+    --rv-code-inset: 1.25rem;
+  }
+}
+
+@layer utilities {
+  .rv-root .rv-bleed {
+    margin-inline-start: calc(
+      var(--rv-bleed-gutter) - max(0px, (100cqi - var(--rv-page-width)) / 2) - var(--rv-page-inset)
+    );
+    width: calc(100cqi - 2 * var(--rv-bleed-gutter));
+  }
+  .rv-root .rv-frame {
+    border-block: 1px solid var(--rv-line);
+  }
+  .rv-root .rv-spaced {
+    margin-block: 2.5rem;
+  }
+  .rv-root .rv-page > .rv-spaced {
+    margin-block: 3.5rem;
+  }
+  .rv-root .rv-spaced:first-child {
+    margin-block-start: 0;
+  }
+  .rv-root .rv-spaced:last-child {
+    margin-block-end: 0;
+  }
+  .rv-root .rv-bleed .rv-bleed {
+    margin-inline-start: 0;
+    width: auto;
+  }
+  .rv-root .rv-bleed .rv-spaced {
+    margin-block: 0;
+  }
+}
+@container (min-width: 64rem) {
+  .rv-root .rv-frame {
+    border-inline: 1px solid var(--rv-line);
+    border-radius: 0.5rem;
+    /* Clips the corners without making a scroll container, so the file headers inside still stick. */
+    overflow: clip;
+  }
+  .rv-root .rv-frame .rv-frame {
+    border-inline: 0;
+    border-radius: 0;
+  }
+}

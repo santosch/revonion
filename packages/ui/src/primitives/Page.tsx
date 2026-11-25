@@ -8,7 +8,12 @@ import { PAGE_INSET } from "./layout";
  */
 export function Page({ children }: { children: ReactNode }) {
   return (
-    <div className={cx("rv:mx-auto rv:w-full rv:max-w-(--rv-page-width) rv:space-y-10 rv:pt-10 rv:pb-16", PAGE_INSET)}>
+    <div
+      className={cx(
+        "rv-page rv:mx-auto rv:w-full rv:max-w-(--rv-page-width) rv:space-y-10 rv:pt-10 rv:pb-16",
+        PAGE_INSET
+      )}
+    >
       {children}
     </div>
   );

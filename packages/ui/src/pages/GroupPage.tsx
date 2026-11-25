@@ -1,4 +1,5 @@
 import { MessageSquare } from "lucide-react";
+import { FileName } from "../code/CodeBlock";
 import { GitHubTag, GitHubThreadView } from "../code/GitHubThread";
 import { useCodeComments } from "../code/comments";
 import { threadsOffCode } from "../model/github-sync";
@@ -13,8 +14,8 @@ import { plural } from "../util";
 /**
  * A group's page: what it changes, and its files with the structure they add, folded. A group
  * without a details page (routine) has its code here, one click away. Conversations on GitHub
- * about its files that no code on show carries fold into one row under the files, each a card
- * when opened.
+ * about its files that no code on show carries fold into a card under the files; opened, each
+ * conversation has its file as its header.
  */
 export function GroupPage({ groupId }: { groupId: string }) {
   const { model, github } = useReview();
@@ -35,17 +36,16 @@ export function GroupPage({ groupId }: { groupId: string }) {
           icon={<MessageSquare className="rv:size-4 rv:shrink-0" aria-hidden />}
           summary={`${plural(offCode.length, "conversation")} on GitHub about these files, not at the code shown${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`}
         >
-          <ul className="rv:space-y-2">
+          <ul className="rv:divide-y rv:divide-line">
             {offCode.map((thread) => (
-              <li
-                key={thread.id}
-                className="rv:space-y-3 rv:rounded-lg rv:border rv:border-line rv:bg-surface rv:px-4 rv:py-3"
-              >
-                <p className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:font-mono rv:text-xs rv:text-muted">
-                  <span className="rv:truncate">{thread.path}</span>
+              <li key={thread.id}>
+                <header className="rv:flex rv:min-w-0 rv:items-center rv:gap-2.5 rv:border-b rv:border-line rv:bg-sunken/60 rv:px-4 rv:py-2.5 rv:text-[13px]">
+                  <FileName path={thread.path} />
                   {thread.at === "file" && <GitHubTag>On the file</GitHubTag>}
-                </p>
-                <GitHubThreadView thread={thread} github={github} />
+                </header>
+                <div className="rv:px-4 rv:py-4">
+                  <GitHubThreadView thread={thread} github={github} />
+                </div>
               </li>
             ))}
           </ul>

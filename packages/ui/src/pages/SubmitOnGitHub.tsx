@@ -161,11 +161,14 @@ export function SubmitOnGitHub() {
           icon={<MessageSquare className="rv:size-4 rv:shrink-0" aria-hidden />}
           summary={`${plural(elsewhere.length, "open conversation")} on GitHub not at the code shown${outdated > 0 ? `, ${outdated} of them outdated` : ""}`}
         >
-          <ul className="rv:divide-y rv:divide-line rv:border-y rv:border-line">
+          <ul className="rv:divide-y rv:divide-line">
             {elsewhere.map((thread) => {
               const first = thread.comments[0]!;
               return (
-                <li key={thread.id} className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:py-2.5 rv:text-[13px]">
+                <li
+                  key={thread.id}
+                  className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:px-4 rv:py-2.5 rv:text-[13px]"
+                >
                   <Avatar who={first.author} size={18} />
                   <span className="rv:shrink-0 rv:font-mono rv:text-xs rv:text-muted">{thread.path}</span>
                   {thread.outdated && <GitHubTag>Outdated</GitHubTag>}

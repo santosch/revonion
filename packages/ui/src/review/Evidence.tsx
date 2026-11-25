@@ -1,6 +1,7 @@
 import type { Evidence, FeedbackCheck } from "@revonion/schema";
 import { CircleCheck, CircleDashed, CircleDot, CircleX, ExternalLink } from "lucide-react";
 import { SnippetBlock } from "../code/SnippetBlock";
+import { CodeSection } from "../primitives/CodeSection";
 import { Markdown } from "../primitives/Markdown";
 import { cx } from "../util";
 import { AnchorExcerpt } from "./AnchorExcerpt";
@@ -66,22 +67,22 @@ export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
         <Markdown>{check.thread.body}</Markdown>
       </blockquote>
       {check.thread.before && (
-        <div className="rv:space-y-1.5">
-          <p className="rv:text-xs rv:text-muted">The code back then</p>
+        <CodeSection label={<p className="rv:text-xs rv:text-muted">The code back then</p>}>
           <SnippetBlock snippet={check.thread.before} commentable={false} />
-        </div>
+        </CodeSection>
       )}
       <div className="rv:flex rv:items-start rv:gap-3">
         <VerdictTag verdict={check.verdict} />
         <Markdown className="rv:min-w-0 rv:flex-1">{check.explanation}</Markdown>
       </div>
       {check.anchors.length > 0 && (
-        <div className="rv:space-y-1.5">
-          <p className="rv:text-xs rv:text-muted">The code now</p>
-          {check.anchors.map((anchor) => (
-            <AnchorExcerpt key={`${anchor.path}:${anchor.startLine}`} anchor={anchor} />
-          ))}
-        </div>
+        <CodeSection label={<p className="rv:text-xs rv:text-muted">The code now</p>}>
+          <div className="rv:space-y-4">
+            {check.anchors.map((anchor) => (
+              <AnchorExcerpt key={`${anchor.path}:${anchor.startLine}`} anchor={anchor} />
+            ))}
+          </div>
+        </CodeSection>
       )}
     </div>
   );

@@ -9,9 +9,8 @@ import { anchorExcerpt, parsePatch, snippetLines } from "../model/diff";
 import { canReveal } from "../model/file-view";
 import { languageFor } from "../model/language";
 import { groupOf } from "../model/path";
-import { FULL_BLEED } from "../primitives/layout";
+import { CODE_FRAME } from "../primitives/layout";
 import { useReview } from "../state/context";
-import { cx } from "../util";
 
 const range = (anchor: Anchor) =>
   anchor.startLine === anchor.endLine ? `${anchor.startLine}` : `${anchor.startLine}–${anchor.endLine}`;
@@ -50,7 +49,7 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
 
   if (opens && wide) {
     return (
-      <div className={cx(FULL_BLEED, "rv:border-y rv:border-line")}>
+      <div className={CODE_FRAME}>
         <FileDiff
           file={opens.file}
           hunks={opens.hunks}

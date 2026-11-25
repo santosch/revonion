@@ -176,15 +176,19 @@ function Comments({
     setError(null);
     github.deleteReply(thread.id, comment.id).catch((reason: unknown) => setError((reason as Error).message));
   };
+  // A hairline between the comments, so where one ends and the next starts is plain.
   return (
     <>
-      {comments.map((comment) => (
-        <CommentView
-          key={comment.id}
-          comment={comment}
-          onDelete={comment.mine && comment.pending ? () => remove(comment) : undefined}
-        />
-      ))}
+      <div className="rv:divide-y rv:divide-line">
+        {comments.map((comment) => (
+          <div key={comment.id} className="rv:py-3.5 rv:first:pt-0 rv:last:pb-0">
+            <CommentView
+              comment={comment}
+              onDelete={comment.mine && comment.pending ? () => remove(comment) : undefined}
+            />
+          </div>
+        ))}
+      </div>
       {error && <p className="rv:text-xs rv:text-needs-text">Couldn't delete the reply: {error}</p>}
     </>
   );

@@ -6,7 +6,7 @@ import { CodeWarningsContext, type CodeWarnings } from "../code/warnings";
 import { warningState } from "../model/answers";
 import { asideOf } from "../model/aside";
 import { groupFiles, type GroupFile } from "../model/review-model";
-import { CODE_INSET, FULL_BLEED } from "../primitives/layout";
+import { CODE_FRAME, CODE_INSET } from "../primitives/layout";
 import { useReview } from "../state/context";
 import { cx } from "../util";
 import { AnchorExcerpt } from "./AnchorExcerpt";
@@ -181,7 +181,7 @@ export function FileList({ groups, open = false }: { groups: Group[]; open?: boo
   );
   return (
     <CodeWarningsContext value={warnings}>
-      <div className={cx(FULL_BLEED, "rv:divide-y rv:divide-line rv:border-y rv:border-line")}>
+      <div className={cx(CODE_FRAME, "rv:divide-y rv:divide-line")}>
         {files.map(({ groupFile, outline, key }) => (
           <FileRow key={key} groupFile={groupFile} outline={outline} startOpen={open} warnings={warnings.warnings} />
         ))}
