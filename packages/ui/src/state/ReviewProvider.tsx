@@ -369,11 +369,6 @@ export function ReviewProvider({
 
   const [revealing, setRevealing] = useState<Reveal | null>(null);
   const reveal: ReviewContextValue["reveal"] = (target) => {
-    if ("post" in target) {
-      setRevealing({ id: target.post, url: target.url });
-      go(stepForKind(path, "big-picture"));
-      return;
-    }
     const thread = github.review?.threads.find((t) => t.id === target.thread);
     const first = thread?.comments[0];
     if (!thread || !first) return;

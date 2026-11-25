@@ -445,7 +445,7 @@ describe("the PR's history", () => {
         url: "u1",
         commit: "c1",
         comments: 3,
-        said: false,
+        body: "",
       },
       { kind: "merged", at: "2026-11-21T09:00:00Z", by: me },
     ]);

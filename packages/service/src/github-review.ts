@@ -148,7 +148,7 @@ export function historyOf(nodes: HistoryNode[]): HistoryEntry[] {
             url: node.url ?? "",
             commit: node.commit?.oid ?? null,
             comments: node.comments?.totalCount ?? 0,
-            said: Boolean(node.body?.trim()),
+            body: node.body?.trim() ?? "",
           },
         ];
       }

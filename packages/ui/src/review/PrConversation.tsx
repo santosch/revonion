@@ -32,7 +32,7 @@ function Post({ post }: { post: GitHubPost }) {
   const long = isLong(post.body);
   const verdict = post.verdict ? VERDICT[post.verdict] : undefined;
   return (
-    <article data-rv-id={post.id} className="rv:space-y-1.5">
+    <article className="rv:space-y-1.5">
       <header className="rv:flex rv:flex-wrap rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
         <Avatar who={post.author} size={18} />
         <span className="rv:font-medium rv:text-fg">{post.mine ? "You" : post.author.login}</span>

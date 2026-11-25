@@ -7,7 +7,7 @@ import { commitsAfter, standing } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { SectionTitle } from "../primitives/Typography";
-import { Recheck, ReviewHistory, YourVerdict } from "../review/ReviewHistory";
+import { Recheck, Reviewers, YourVerdict } from "../review/Reviewers";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
 
@@ -154,7 +154,7 @@ export function SubmitOnGitHub() {
         </div>
       </section>
 
-      {review && <ReviewHistory review={review} reviewed={reviewed} />}
+      {review && <Reviewers review={review} author={model.bundle.pr.author} />}
 
       {elsewhere.length > 0 && (
         <section className="rv:space-y-3">

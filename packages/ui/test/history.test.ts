@@ -1,6 +1,6 @@
 import type { HistoryEntry } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
-import { commitsAfter, excerpt, historyRows, standing } from "../src/model/history";
+import { commitsAfter, excerpt, reviewerTiles, standing } from "../src/model/history";
 
 const person = (login: string) => ({ login, avatarUrl: "" });
 const commit = (oid: string, at: string, login = "dev"): HistoryEntry => ({
@@ -16,18 +16,19 @@ const review = (
   at: string,
   verdict: Extract<HistoryEntry, { kind: "review" }>["verdict"],
   on: string,
-  mine = false
+  mine = false,
+  login = mine ? "me" : "other"
 ): HistoryEntry => ({
   kind: "review",
   id,
-  author: person(mine ? "me" : "other"),
+  author: person(login),
   mine,
   verdict,
   at,
   url: `https://github.com/${id}`,
   commit: on,
   comments: 2,
-  said: false,
+  body: id === "r1" ? "Please split the migration." : "",
 });
 
 const history: HistoryEntry[] = [
@@ -60,24 +61,46 @@ describe("where the reviewer stands", () => {
   });
 });
 
-describe("the history's rows", () => {
-  it("are commits in a row as one, split after the one reviewed here, and requests made together as one", () => {
-    const rows = historyRows(history, "c3");
-    expect(
-      rows.map((r) =>
-        r.kind === "commits"
-          ? `${r.commits.length} commits${r.reviewed ? " (reviewed)" : ""}${r.newer ? " (new)" : ""}`
-          : r.kind === "requested"
-            ? `asked ${r.reviewers.length}`
-            : r.kind
-      )
-    ).toEqual(["2 commits", "asked 2", "review", "1 commits (reviewed)", "review", "review", "2 commits (new)"]);
-    expect(rows[0]).toMatchObject({ authors: [person("dev"), person("bot")] });
-    expect(rows[0]?.kind === "commits" && rows[0].commits.map((c) => c.headline)).toEqual(["Commit c1", "Commit c2"]);
+describe("the reviewers", () => {
+  const tiles = (entries: HistoryEntry[], reviewers?: Parameters<typeof reviewerTiles>[1]) =>
+    reviewerTiles(entries, reviewers, "dev").map((t) => ({
+      key: t.key,
+      verdict: t.review?.verdict ?? null,
+      since: t.review?.commitsSince ?? null,
+      asked: t.asked !== null,
+    }));
+
+  it("are one each, newest review first, with the review that counts and the commits since; then those still asked", () => {
+    expect(tiles(history)).toEqual([
+      { key: "me", verdict: "APPROVED", since: 2, asked: false },
+      { key: "other", verdict: "CHANGES_REQUESTED", since: 3, asked: false },
+      { key: "team:core", verdict: null, since: null, asked: true },
+    ]);
+    expect(reviewerTiles(history, undefined, "dev")[1]?.review?.body).toBe("Please split the migration.");
   });
 
-  it("show nothing as new when the commit reviewed here isn't in the history", () => {
-    expect(historyRows(history, "gone").some((r) => r.kind === "commits" && r.newer)).toBe(false);
+  it("are asked again when a request came after their review, or as GitHub lists the PR now", () => {
+    const again: HistoryEntry = {
+      kind: "requested",
+      at: "2026-11-22T11:00:00Z",
+      by: person("dev"),
+      reviewer: person("other"),
+    };
+    expect(tiles([...history, again]).find((t) => t.key === "other")).toMatchObject({
+      verdict: "CHANGES_REQUESTED",
+      asked: true,
+    });
+    // GitHub's list wins: the team's request was taken back, someone else's is new.
+    expect(tiles(history, [{ who: person("new"), state: "requested" }]).map((t) => t.key)).toEqual([
+      "me",
+      "other",
+      "new",
+    ]);
+  });
+
+  it("leave out the PR's author, who answers in reviews too", () => {
+    const reply = review("r9", "2026-11-22T12:00:00Z", "COMMENTED", "c5", false, "dev");
+    expect(tiles([...history, reply]).map((t) => t.key)).not.toContain("dev");
   });
 });
 
@@ -86,20 +109,6 @@ describe("commits after the one reviewed here", () => {
     expect(commitsAfter(history, "c3")).toBe(2);
     expect(commitsAfter(history, "c5")).toBe(0);
     expect(commitsAfter(history, "gone")).toBe(0);
-  });
-});
-
-describe("a merge", () => {
-  it("is one row, without the close GitHub records with it", () => {
-    const by = person("dev");
-    const rows = historyRows(
-      [
-        { kind: "merged", at: "2026-11-23T12:00:00Z", by },
-        { kind: "closed", at: "2026-11-23T12:00:00Z", by },
-      ],
-      "c1"
-    );
-    expect(rows.map((r) => r.kind)).toEqual(["merged"]);
   });
 });
 

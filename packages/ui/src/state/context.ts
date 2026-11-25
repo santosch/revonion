@@ -84,10 +84,10 @@ export interface ReviewContextValue {
   ) => void;
 
   /**
-   * Goes to where something from GitHub shows in the review and points it out: a post of the PR's
-   * conversation (on the big picture), or a conversation on its code.
+   * Goes to where a conversation on the PR's code from GitHub shows in the review and points it
+   * out.
    */
-  reveal: (target: { post: string; url: string } | { thread: string }) => void;
+  reveal: (target: { thread: string }) => void;
   /** What is being revealed: the element marked with its id, in its file. */
   revealing: Reveal | null;
   /** The element was found (or wasn't): revealing is over. */

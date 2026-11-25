@@ -220,8 +220,8 @@ export type HistoryEntry =
       commit: string | null;
       /** Its comments on code. */
       comments: number;
-      /** It has a text of its own. */
-      said: boolean;
+      /** Its own text (Markdown), empty when it has only a verdict or comments on code. */
+      body: string;
     }
   | {
       kind: "commit";

@@ -1,12 +1,19 @@
-import type { HistoryEntry, Person, ReviewVerdict } from "@revonion/schema";
+import type { HistoryEntry, Person, Reviewer, ReviewVerdict } from "@revonion/schema";
 
-// A PR's history as the submit page shows it: where the reviewer stands, and what happened in
-// order, with commits that came in one after another as one row.
+// A PR's reviews as the submit page shows them: where the signed-in user stands, and where every
+// reviewer stands.
 
 type Review = Extract<HistoryEntry, { kind: "review" }>;
-type Requested = Extract<HistoryEntry, { kind: "requested" }>;
 type Commit = Extract<HistoryEntry, { kind: "commit" }>;
-type Event = Extract<HistoryEntry, { kind: "force-pushed" | "ready" | "draft" | "merged" | "closed" | "reopened" }>;
+
+/** As on GitHub: the latest review that approves, asks for changes or was dismissed; else the latest with comments. */
+const counting = (reviews: Review[]) => reviews.findLast((r) => r.verdict !== "COMMENTED") ?? reviews.at(-1);
+
+/** How many of the PR's commits came after the one a review was given on. */
+function commitsSince(commits: Commit[], review: Review): number {
+  const on = review.commit ? commits.findIndex((c) => c.oid === review.commit) : -1;
+  return on >= 0 ? commits.length - on - 1 : commits.filter((c) => c.at > review.at).length;
+}
 
 /** Where the signed-in user stands on the PR: their review that counts, and how many commits came after it. */
 export interface Standing {
@@ -19,90 +26,84 @@ export interface Standing {
   onReviewed: boolean;
 }
 
-/**
- * As on GitHub, the latest review that approves, asks for changes or was dismissed counts; a review
- * with only comments counts when there is none of those.
- */
 export function standing(history: HistoryEntry[], reviewed: string): Standing | null {
-  const mine = history.filter((e): e is Review => e.kind === "review" && e.mine);
-  const counts = mine.findLast((r) => r.verdict !== "COMMENTED") ?? mine.at(-1);
+  const counts = counting(history.filter((e): e is Review => e.kind === "review" && e.mine));
   if (!counts) return null;
-  const commits = history.filter((e) => e.kind === "commit");
-  const on = counts.commit ? commits.findIndex((c) => c.oid === counts.commit) : -1;
-  const commitsSince = on >= 0 ? commits.length - on - 1 : commits.filter((c) => c.at > counts.at).length;
   return {
     verdict: counts.verdict,
     at: counts.at,
     url: counts.url,
-    commitsSince,
+    commitsSince: commitsSince(
+      history.filter((e) => e.kind === "commit"),
+      counts
+    ),
     onReviewed: counts.commit === reviewed,
   };
 }
 
-export type HistoryRow =
-  | {
-      kind: "commits";
-      key: string;
-      at: string;
-      commits: Commit[];
-      authors: Person[];
-      reviewed: boolean;
-      newer: boolean;
-    }
-  | { kind: "requested"; key: string; at: string; by: Person | null; reviewers: Requested["reviewer"][] }
-  | (Review & { key: string })
-  | (Event & { key: string });
+/** One reviewer of the PR: their review that counts, or that they were asked and haven't reviewed yet. */
+export interface ReviewerTile {
+  key: string;
+  who: Person | { team: string };
+  mine: boolean;
+  /** Their review that counts, with how many commits came after it; null while they haven't reviewed. */
+  review: (Review & { commitsSince: number }) | null;
+  /** When they were asked (again) for a review they haven't given yet. */
+  asked: string | null;
+}
 
-const same = (a: Person | null, b: Person | null) => a?.login === b?.login;
+const keyOf = (who: Person | { team: string }) => ("login" in who ? who.login : `team:${who.team}`);
 
 /**
- * The history as rows: commits one after another as one (split after the commit reviewed here, so
- * what came in since shows as such), requests for reviews made together as one.
+ * Everyone who reviewed the PR or was asked to, the PR's author aside: newest review first, then
+ * those still asked without a review. Who is asked comes from the PR as GitHub lists it now
+ * (`reviewers`), else from the requests in the history after a reviewer's last review.
  */
-export function historyRows(history: HistoryEntry[], reviewed: string): HistoryRow[] {
-  const rows: HistoryRow[] = [];
-  // Commits after the one reviewed here are newer than the review (none when it was pushed over).
-  let past = false;
-  for (const [i, entry] of history.entries()) {
-    const last = rows.at(-1);
-    if (entry.kind === "commit") {
-      const run = last?.kind === "commits" && !last.reviewed ? last : null;
-      if (run) {
-        run.commits.push(entry);
-        run.at = entry.at;
-        if (!run.authors.some((a) => same(a, entry.author))) run.authors.push(entry.author);
-        run.reviewed = entry.oid === reviewed;
-      } else {
-        rows.push({
-          kind: "commits",
-          key: entry.oid,
-          at: entry.at,
-          commits: [entry],
-          authors: [entry.author],
-          reviewed: entry.oid === reviewed,
-          newer: past,
-        });
-      }
-      if (entry.oid === reviewed) past = true;
+export function reviewerTiles(
+  history: HistoryEntry[],
+  reviewers: Reviewer[] | undefined,
+  author: string
+): ReviewerTile[] {
+  const commits = history.filter((e) => e.kind === "commit");
+  const reviewsBy = new Map<string, Review[]>();
+  const askedBy = new Map<string, { who: Person | { team: string }; at: string }>();
+  for (const entry of history) {
+    if (entry.kind === "review" && entry.author.login !== author) {
+      reviewsBy.set(entry.author.login, [...(reviewsBy.get(entry.author.login) ?? []), entry]);
     } else if (entry.kind === "requested") {
-      if (last?.kind === "requested" && same(last.by, entry.by)) last.reviewers.push(entry.reviewer);
-      else
-        rows.push({
-          kind: "requested",
-          key: `requested-${i}`,
-          at: entry.at,
-          by: entry.by,
-          reviewers: [entry.reviewer],
-        });
-    } else if (entry.kind === "closed" && last?.kind === "merged") {
-      // GitHub closes what it merges: the merge says it.
-    } else if (entry.kind === "review") {
-      rows.push({ ...entry, key: entry.id });
-    } else {
-      rows.push({ ...entry, key: `${entry.kind}-${i}` });
+      askedBy.set(keyOf(entry.reviewer), { who: entry.reviewer, at: entry.at });
     }
   }
-  return rows;
+  const listed = reviewers && new Map(reviewers.map((r) => [keyOf(r.who), r]));
+  const tiles: ReviewerTile[] = [...reviewsBy].map(([login, reviews]) => {
+    const review = counting(reviews)!;
+    const request = askedBy.get(login);
+    const asked = listed
+      ? listed.get(login)?.state === "requested"
+      : request !== undefined && request.at > reviews.at(-1)!.at;
+    return {
+      key: login,
+      who: review.author,
+      mine: review.mine,
+      review: { ...review, commitsSince: commitsSince(commits, review) },
+      asked: asked ? (request?.at ?? "") : null,
+    };
+  });
+  // Asked and not reviewed yet.
+  const waiting = listed
+    ? [...listed.values()]
+        .filter((r) => r.state === "requested")
+        .map((r) => ({ who: r.who, at: askedBy.get(keyOf(r.who))?.at ?? "" }))
+    : [...askedBy.values()];
+  for (const { who, at } of waiting) {
+    if (reviewsBy.has(keyOf(who)) || keyOf(who) === author) continue;
+    tiles.push({ key: keyOf(who), who, mine: false, review: null, asked: at });
+  }
+  return tiles.toSorted((a, b) => {
+    if (a.review && b.review) return b.review.at.localeCompare(a.review.at);
+    if (a.review || b.review) return a.review ? -1 : 1;
+    return (b.asked ?? "").localeCompare(a.asked ?? "");
+  });
 }
 
 /** How many commits came in after the one reviewed here (none when it isn't in the history). */
