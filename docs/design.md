@@ -44,7 +44,7 @@ All colours are CSS variables on `.rv-root` (`--rv-*`), each defined once with `
 | `approve` | green: answered, reviewed, done; nothing else |
 | `needs`, `routine`, `trivial`, `harmless` | triage: rose-red, yellow, yellow mixed with gray, gray; `*-text` variants for writing |
 | `add`, `del` | diff lines |
-| `mark` | lines a decision points at |
+| `accent` bar | lines a decision points at: a bar on their left, over their diff colour |
 
 ## Components
 

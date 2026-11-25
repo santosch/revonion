@@ -41,12 +41,11 @@ const BACKGROUND: Record<CodeLine["kind"], string> = {
 
 const SIGN: Record<CodeLine["kind"], string> = { add: "+", del: "−", ctx: "" };
 
-/** The background of a line: lines picked for a comment, the anchor highlight, or its change. */
-const lineBackground = (line: CodeLine, picked = false) =>
-  picked ? "rv:bg-accent-soft" : line.marked ? "rv:bg-mark" : BACKGROUND[line.kind];
+/** The background of a line: lines picked for a comment, or its change (anchored lines keep theirs). */
+const lineBackground = (line: CodeLine, picked = false) => (picked ? "rv:bg-accent-soft" : BACKGROUND[line.kind]);
 
-/** The first cell of a line carries the marker bar for anchored lines. */
-const markerBar = (line: CodeLine) => line.marked && "rv:shadow-[inset_3px_0_0_var(--rv-accent)]";
+/** Anchored lines are marked by a bar in their first cell, so added and removed lines keep their colour. */
+const markerBar = (line: CodeLine) => line.marked && "rv:shadow-[inset_4px_0_0_var(--rv-accent)]";
 
 // Gutters are sized in `ch` like the code.
 const NUMBER = 6;

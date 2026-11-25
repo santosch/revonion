@@ -43,7 +43,6 @@
   --color-add-soft: var(--rv-add-soft);
   --color-del: var(--rv-del);
   --color-del-soft: var(--rv-del-soft);
-  --color-mark: var(--rv-mark);
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -85,7 +84,6 @@
   --rv-add-soft: light-dark(#e6f9ec, #0e2a1a);
   --rv-del: light-dark(#dc2626, #f87171);
   --rv-del-soft: light-dark(#fdecec, #321417);
-  --rv-mark: light-dark(#fff7cc, #3b3410);
   /* Text in a semantic colour: deep enough to read on light backgrounds. */
   --rv-approve-text: light-dark(#15803d, #4ade80);
   --rv-routine-text: light-dark(#a16207, #facc15);
