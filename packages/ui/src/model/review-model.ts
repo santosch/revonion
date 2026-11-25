@@ -1,13 +1,15 @@
-import type {
-  Evidence,
-  FeedbackCheck,
-  FileChange,
-  Group,
-  Hunk,
-  LayerId,
-  Question,
-  ReviewBundle,
-  Warning,
+import {
+  movedBlocks,
+  type Evidence,
+  type FeedbackCheck,
+  type FileChange,
+  type Group,
+  type Hunk,
+  type LayerId,
+  type MovedBlock,
+  type Question,
+  type ReviewBundle,
+  type Warning,
 } from "@revonion/schema";
 
 export const LAYERS: readonly LayerId[] = ["big-picture", "architecture", "details"];
@@ -57,9 +59,19 @@ export interface ReviewModel {
   warningsByGroup: Map<string, Warning[]>;
   evidenceById: Map<string, Evidence>;
   feedbackById: Map<string, FeedbackCheck>;
+  /** Code the PR moves, by the hunks it leaves and arrives in. */
+  movesByHunk: Map<string, MovedBlock[]>;
 }
 
 const byPriority = (a: Question, b: Question) => b.priority - a.priority;
+
+function movesByHunk(moves: MovedBlock[]): Map<string, MovedBlock[]> {
+  const map = new Map<string, MovedBlock[]>();
+  for (const move of moves) {
+    for (const id of new Set([move.from.hunkId, move.to.hunkId])) map.set(id, [...(map.get(id) ?? []), move]);
+  }
+  return map;
+}
 
 /** Items by a key, each list in the items' order. */
 function byKey<T>(items: readonly T[], key: (item: T) => string): Map<string, T[]> {
@@ -99,6 +111,7 @@ export function buildModel(bundle: ReviewBundle): ReviewModel {
     warningsByGroup: byKey(bundle.warnings, (w) => w.groupId),
     evidenceById: new Map(bundle.evidence.map((e) => [e.id, e])),
     feedbackById: new Map(bundle.feedbackChecks.map((c) => [c.id, c])),
+    movesByHunk: movesByHunk(movedBlocks(bundle.files)),
   };
 }
 

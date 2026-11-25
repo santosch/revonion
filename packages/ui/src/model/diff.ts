@@ -5,6 +5,8 @@ export interface CodeLine {
   oldNo?: number;
   newNo?: number;
   text: string;
+  /** Tells the line apart where its numbers don't (a removed line of code that moved here). */
+  key?: string;
   /** Highlighted because an anchor points here. */
   marked?: boolean;
 }
@@ -53,7 +55,7 @@ export function anchorExcerpt(lines: CodeLine[], anchor: Anchor, context = 2): C
 
 /** A stable React key for a line within one hunk or snippet. */
 export function lineKey(line: CodeLine): string {
-  return `${line.kind}:${line.oldNo ?? ""}:${line.newNo ?? ""}`;
+  return line.key ?? `${line.kind}:${line.oldNo ?? ""}:${line.newNo ?? ""}`;
 }
 
 /** One row of a side-by-side diff: indexes into the unified lines, either side may be empty. */

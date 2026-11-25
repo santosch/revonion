@@ -1,14 +1,17 @@
 import { isFormattingOnly, type FileChange, type Hunk } from "@revonion/schema";
-import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, WrapText } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, MoveRight, WrapText } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
-import { parsePatch } from "../model/diff";
+import { parsePatch, type CodeLine } from "../model/diff";
 import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
 import { languageFor } from "../model/language";
+import { withMoves } from "../model/moved";
 import type { DiffMode } from "../model/preferences";
 import { Dialog } from "../primitives/Dialog";
+import { useReview } from "../state/context";
 import { plural } from "../util";
 import { CodeBlock } from "./CodeBlock";
 import { DiffView } from "./DiffView";
+import { useCodeComments } from "./comments";
 import { useCodeWarnings } from "./warnings";
 import { WarningView } from "./WarningView";
 import { asItems, type DiffItem } from "./items";
@@ -32,6 +35,40 @@ function revealMore(gap: Gap, hidden: number, current: Revealed): Revealed {
 }
 
 const GAP_ICON = { start: ChevronUp, between: ChevronsUpDown, end: ChevronDown } as const;
+
+/** Unchanged lines kept next to a change in moved code. */
+const MOVED_CONTEXT = 1;
+
+/**
+ * Moved code's own diff, as a folded move shows it: what changed on the way with a line around
+ * it; the lines that came as they were fold into rows that open the whole move.
+ */
+function changedOnTheWay(lines: CodeLine[], key: string, open: () => void): DiffItem[] {
+  const near = (i: number) =>
+    lines.slice(Math.max(0, i - MOVED_CONTEXT), i + MOVED_CONTEXT + 1).some((l) => l.kind !== "ctx");
+  const items: DiffItem[] = [];
+  let folded = 0;
+  const fold = (at: number) => {
+    if (folded === 0) return;
+    items.push({
+      kind: "row",
+      key: `${key}~${at}`,
+      content: plural(folded, "line as it was", "lines as they were"),
+      icon: <ChevronsUpDown className="rv:size-3.5" aria-hidden />,
+      onClick: open,
+    });
+    folded = 0;
+  };
+  for (const [i, line] of lines.entries()) {
+    if (line.kind === "ctx" && !near(i)) folded++;
+    else {
+      fold(i);
+      items.push({ kind: "line", line });
+    }
+  }
+  fold(lines.length);
+  return items;
+}
 
 /**
  * One file of a change: the shown hunks, with the unchanged lines between them hidden behind rows
@@ -58,9 +95,58 @@ export function FileDiff({
 }) {
   const [revealed, setRevealed] = useState<Record<string, Revealed>>({});
   const [whole, setWhole] = useState(false);
-  const [reformatted, setReformatted] = useState<ReadonlySet<string>>(new Set());
+  const [reformatted, setReformatted] = useState<ReadonlySet<string>>(() => new Set());
+  // Moved code the reviewer opened, or folded where it starts open.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  const { model } = useReview();
+  const codeComments = useCodeComments();
+  const codeWarnings = useCodeWarnings();
   const lang = languageFor(file.path, file.language);
   const revealable = canReveal(file);
+
+  /** Whether a comment, a conversation or a warning is on lines of this file. */
+  const noted = (side: "old" | "new", start: number, end: number) => {
+    const on = (at: { side: "old" | "new"; startLine: number; endLine: number }) =>
+      at.side === side && at.startLine <= end && at.endLine >= start;
+    return (
+      (codeComments?.comments.some((c) => c.path === file.path && on(c)) ?? false) ||
+      (codeComments?.threads.some((t) => t.path === file.path && t.at && t.at !== "file" && on(t.at)) ?? false) ||
+      (codeWarnings?.warnings.some((w) => w.anchor.path === file.path && on(w.anchor)) ?? false)
+    );
+  };
+
+  /** A hunk's lines; code it moves folds into a row, with only what changed on the way. */
+  const hunkItems = (hunk: Hunk): DiffItem[] =>
+    withMoves(model, hunk.id, parsePatch(hunk)).flatMap((part): DiffItem[] => {
+      if (part.kind === "lines") return asItems(part.lines);
+      const { move, side } = part;
+      const here = side === "to" ? move.to : move.from;
+      const there = side === "to" ? move.from : move.to;
+      const key = `moved:${side}:${hunk.id}:${here.start}`;
+      // Comments and warnings on its lines keep it open, unless the reviewer folds it.
+      const open = noted(side === "to" ? "new" : "old", here.start, here.end) !== toggled.has(key);
+      const toggle = () =>
+        setToggled((all) => {
+          const next = new Set(all);
+          if (!next.delete(key)) next.add(key);
+          return next;
+        });
+      const sameFile = there.path === file.path || there.path === file.previousPath;
+      const place = `${sameFile ? "line " : `${there.path}:`}${there.start === there.end ? there.start : `${there.start}–${there.end}`}`;
+      const what =
+        side === "from"
+          ? `Moved to ${place}`
+          : `Moved from ${place}${move.changed === 0 ? ", unchanged" : ` · ${plural(move.changed, "line")} changed on the way`}`;
+      const row: DiffItem = {
+        kind: "row",
+        key,
+        content: what,
+        icon: <MoveRight className="rv:size-3.5" aria-hidden />,
+        onClick: toggle,
+      };
+      if (open) return [row, ...asItems(part.lines)];
+      return part.changes ? [row, ...changedOnTheWay(part.changes, key, toggle)] : [row];
+    });
 
   const items: DiffItem[] = [];
   if (hunks.length > 0) {
@@ -76,7 +162,7 @@ export function FileDiff({
             icon: <WrapText className="rv:size-3.5" aria-hidden />,
             onClick: () => setReformatted((open) => new Set(open).add(hunk.id)),
           });
-        } else if (segment.shown) items.push(...asItems(parsePatch(hunk)));
+        } else if (segment.shown) items.push(...hunkItems(hunk));
         else {
           items.push({
             kind: "row",
@@ -115,7 +201,6 @@ export function FileDiff({
   }
 
   // Warnings whose lines aren't on show here (outside the shown hunks) are listed above the code.
-  const codeWarnings = useCodeWarnings();
   const shownLines = new Set(
     items.flatMap((item) =>
       item.kind === "line"
