@@ -60,6 +60,17 @@ describe("moved code", () => {
       file("billing/total.py", "h2", [" class Totals:", ...py.map((l) => `+    ${l}`)]),
     ]);
     expect(deeper?.changed).toBe(0);
+    // Removed after other code: its `def` line is part of the move all the same.
+    const [afterOther] = movedBlocks([
+      file("billing/cart.py", "h1", [
+        " import x",
+        "-def other_helper(value):",
+        "-        return value * 2",
+        ...py.map((l) => `-${l}`),
+      ]),
+      file("billing/total.py", "h2", [" # totals", ...py.map((l) => `+${l}`)]),
+    ]);
+    expect(afterOther).toMatchObject({ from: { start: 13, end: 17 }, to: { start: 11, end: 15 }, changed: 0 });
     // The discount applied always, out of its `if` (line 14): not part of what moved unchanged.
     const [outOfIf] = movedBlocks([
       file("billing/cart.py", "h1", [" import x", ...py.map((l) => `-${l}`)]),

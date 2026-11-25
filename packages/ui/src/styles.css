@@ -302,7 +302,8 @@
  * CSS container: 100cqi is that area's width). Code sits between two hairlines from edge to edge;
  * where the area is wide, it is a box with a margin to both edges, so it sits in the middle as the
  * text does. Code that heads off from the text gets room above and below it. Inside full-width code,
- * more of it (an excerpt opened in a file list) stays where it is: no second break-out, box or room.
+ * more of it (an excerpt opened in a file list) stays where it is: no second break-out, box or room;
+ * code blocks one after another there are set apart by a gap (flex), as their margins are taken.
  */
 .rv-root {
   --rv-bleed-gutter: 0px;

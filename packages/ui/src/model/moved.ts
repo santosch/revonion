@@ -1,4 +1,4 @@
-import { moveKeys, type MovedBlock } from "@revonion/schema";
+import { isWhitespaceSensitive, moveKeys, type MovedBlock } from "@revonion/schema";
 import { parsePatch, type CodeLine } from "./diff";
 import type { ReviewModel } from "./review-model";
 
@@ -39,13 +39,14 @@ function originLines(model: ReviewModel, move: MovedBlock): CodeLine[] {
  */
 export function movedChanges(before: CodeLine[], after: CodeLine[], from: string, to: string): CodeLine[] | null {
   if (before.length * after.length > MAX_PAIRS) return null;
+  const indented = isWhitespaceSensitive(from) || isWhitespaceSensitive(to);
   const a = moveKeys(
     before.map((l) => l.text),
-    from
+    indented
   );
   const b = moveKeys(
     after.map((l) => l.text),
-    to
+    indented
   );
   // lengths[i][j]: the longest common lines of a[i..] and b[j..].
   const lengths = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));

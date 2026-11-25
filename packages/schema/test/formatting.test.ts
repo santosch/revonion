@@ -44,6 +44,13 @@ describe("hunks that only reformat", () => {
     expect(rs("-let t = (", "-  x,", "-);", "+let t = (x);")).toBe(false);
     expect(rs("-let t = (x, y);", "+let t = (", "+  x,", "+  y,", "+);")).toBe(true);
     expect(rs("-let v = vec![", "-  x,", "-];", "+let v = vec![x];")).toBe(true);
+    // Elsewhere, a call with one argument wrapped onto its own line is only formatting.
+    expect(ts("-foo(someLongArgument);", "+foo(", "+  someLongArgument,", "+);")).toBe(true);
+  });
+
+  it("are, outside JavaScript, not kept from folding by a `${` in a string", () => {
+    const kts = (...lines: string[]) => isFormattingOnly(hunk(...lines), "build.gradle.kts");
+    expect(kts(' val msg = "${name}"', "-    println(msg)", "+  println(msg)")).toBe(true);
   });
 
   it("aren't line breaks that might mean something", () => {

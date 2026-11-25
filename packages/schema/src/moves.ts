@@ -29,21 +29,26 @@ interface Run {
   /** The change (removed and added lines between unchanged ones) it is part of. */
   change: number;
   numbers: number[];
+  /** The lines as moves first compare them: whitespace evened out, indentation aside. */
   keys: string[];
+  /** The lines as they are. */
+  texts: string[];
 }
 
+/** A line with the amount of whitespace evened out and trimmed: indentation aside. */
+const evened = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /**
- * Lines in a row as moves compare them: the amount of whitespace doesn't count, nor indentation,
- * except where it means something (Python, YAML…). There, each line's indentation against the line
- * before it counts: a block moved to another depth as a whole still matches, a line moved into or
+ * The lines of a moved block as moves compare them: the amount of whitespace doesn't count, nor indentation,
+ * except where it means something (`indented`: Python, YAML…). There, each line's indentation against the line
+ * before it in the block counts: a block moved to another depth as a whole still matches, a line moved into or
  * out of a block doesn't.
  */
-export function moveKeys(texts: string[], path: string): string[] {
-  const sensitive = isWhitespaceSensitive(path);
+export function moveKeys(texts: string[], indented: boolean): string[] {
   let last: number | null = null;
   return texts.map((text) => {
-    const key = text.replace(/\s+/g, " ").trim();
-    if (!sensitive || key === "") return key;
+    const key = evened(text);
+    if (!indented || key === "") return key;
     const indent = /^\s*/.exec(text)![0].length;
     const step = last === null ? 0 : indent - last;
     last = indent;
@@ -87,19 +92,21 @@ function runsOf(files: FileChange[]): { removed: Run[]; added: Run[] } {
         if (sign === "-") {
           if (!del) {
             if (!add) change++;
-            del = { path: file.previousPath ?? file.path, hunkId: hunk.id, change, numbers: [], keys: [] };
+            del = { path: file.previousPath ?? file.path, hunkId: hunk.id, change, numbers: [], keys: [], texts: [] };
             removed.push(del);
           }
           del.numbers.push(oldNo++);
-          del.keys.push(text);
+          del.keys.push(evened(text));
+          del.texts.push(text);
         } else if (sign === "+") {
           if (!add) {
             if (!del) change++;
-            add = { path: file.path, hunkId: hunk.id, change, numbers: [], keys: [] };
+            add = { path: file.path, hunkId: hunk.id, change, numbers: [], keys: [], texts: [] };
             added.push(add);
           }
           add.numbers.push(newNo++);
-          add.keys.push(text);
+          add.keys.push(evened(text));
+          add.texts.push(text);
         } else {
           oldNo++;
           newNo++;
@@ -109,8 +116,6 @@ function runsOf(files: FileChange[]): { removed: Run[]; added: Run[] } {
       }
     }
   }
-  // The lines were collected as they are; each run compares them as moveKeys has them.
-  for (const run of [...removed, ...added]) run.keys = moveKeys(run.keys, run.path);
   return { removed, added };
 }
 
@@ -241,10 +246,19 @@ export function movedBlocks(files: FileChange[]): MovedBlock[] {
     const addKeys = c.add.numbers.slice(c.addFrom, c.addTo + 1).map((no) => `new:${c.add.hunkId}:${no}`);
     if ([...delKeys, ...addKeys].some((key) => used.has(key))) continue;
     for (const key of [...delKeys, ...addKeys]) used.add(key);
+    // Where indentation means something, the block's lines are compared again with it, from the
+    // block's own first line: a line that changed depth on the way changed.
+    const sensitive = isWhitespaceSensitive(c.del.path) || isWhitespaceSensitive(c.add.path);
+    const matched = sensitive
+      ? matchingStretches(
+          moveKeys(c.del.texts.slice(c.delFrom, c.delTo + 1), true),
+          moveKeys(c.add.texts.slice(c.addFrom, c.addTo + 1), true)
+        ).reduce((sum, [, , n]) => sum + n, 0)
+      : c.matched;
     moves.push({
       from: { path: c.del.path, hunkId: c.del.hunkId, start: c.del.numbers[c.delFrom]!, end: c.del.numbers[c.delTo]! },
       to: { path: c.add.path, hunkId: c.add.hunkId, start: c.add.numbers[c.addFrom]!, end: c.add.numbers[c.addTo]! },
-      changed: c.delTo - c.delFrom + 1 - c.matched + (c.addTo - c.addFrom + 1 - c.matched),
+      changed: c.delTo - c.delFrom + 1 - matched + (c.addTo - c.addFrom + 1 - matched),
     });
   }
   return moves;

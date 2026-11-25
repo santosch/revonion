@@ -74,8 +74,10 @@ async function installed(): Promise<Install> {
   })();
   if (own) {
     try {
-      const [commit = "", date = ""] = (await new Git(root).run(["log", "-1", "--format=%H %cI"])).trim().split(" ");
-      if (commit) return { kind: "checkout", root, commit, date };
+      const git = new Git(root);
+      const [commit = "", date = ""] = (await git.run(["log", "-1", "--format=%H %cI"])).trim().split(" ");
+      const branch = (await git.run(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+      if (commit) return { kind: "checkout", root, branch, commit, date };
     } catch {
       // Not a repository git can read after all: as the package.
     }

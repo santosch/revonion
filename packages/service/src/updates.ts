@@ -8,8 +8,8 @@ import type { RevonionCommit, UpdateStatus } from "@revonion/schema";
 
 /** How Revonion runs here. */
 export type Install =
-  /** A checkout of the repository: where it is, and its commit when the server started. */
-  | { kind: "checkout"; root: string; commit: string; date: string }
+  /** A checkout of the repository: where it is, its branch, and its commit when the server started. */
+  | { kind: "checkout"; root: string; branch: string; commit: string; date: string }
   /** The npm package, at its version. */
   | { kind: "package"; version: string };
 
@@ -45,9 +45,15 @@ const commitOf = (c: GitHubCommit): RevonionCommit => ({
 
 /** Whether version `a` is newer than `b` (x.y.z; a pre-release is older than its release). */
 export function newer(a: string, b: string): boolean {
+  // x.y.z, then the pre-release after the first "-" (build metadata after "+" doesn't count).
   const parse = (v: string) => {
-    const [core = "", pre] = v.replace(/^v/, "").split("-", 2);
-    return { parts: core.split(".").map((n) => Number.parseInt(n, 10) || 0), pre: pre ?? null };
+    const plain = v.replace(/^v/, "").split("+")[0] ?? "";
+    const dash = plain.indexOf("-");
+    const core = dash < 0 ? plain : plain.slice(0, dash);
+    return {
+      parts: core.split(".").map((n) => Number.parseInt(n, 10) || 0),
+      pre: dash < 0 ? null : plain.slice(dash + 1).split("."),
+    };
   };
   const x = parse(a);
   const y = parse(b);
@@ -55,10 +61,21 @@ export function newer(a: string, b: string): boolean {
     const d = (x.parts[i] ?? 0) - (y.parts[i] ?? 0);
     if (d !== 0) return d > 0;
   }
-  if (x.pre === y.pre) return false;
-  if (x.pre === null) return true;
-  if (y.pre === null) return false;
-  return x.pre > y.pre;
+  if (x.pre === null || y.pre === null) return x.pre === null && y.pre !== null;
+  // Pre-releases part by part: numbers as numbers and before words, words by their characters, and
+  // more parts after the same ones are newer.
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined || q === undefined) return q === undefined;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return Number(p) > Number(q);
+    if (pn !== qn) return qn;
+    return p > q;
+  }
+  return false;
 }
 
 /** What runs, and how to update it: the answer before anything is asked. */
@@ -70,7 +87,14 @@ function baseOf(install: Install, checkedAt: string): UpdateStatus {
         latest: null,
         available: null,
         where: install.root,
-        steps: ["git pull", "pnpm install", "pnpm build", "pnpm revonion stop"],
+        // On another branch, pulling would update that one, not bring main in.
+        steps: [
+          ...(install.branch === REPOSITORY.branch ? [] : [`git switch ${REPOSITORY.branch}`]),
+          "git pull",
+          "pnpm install",
+          "pnpm build",
+          "pnpm revonion stop",
+        ],
         checkedAt,
       }
     : {
@@ -95,18 +119,33 @@ async function checkCheckout(
     "user-agent": "revonion",
     ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
   };
-  const compare = await get(`${GITHUB}/compare/${install.commit}...${REPOSITORY.branch}`, { headers });
+  // How many commits main has that the checkout hasn't (one commit of the list is enough: the count
+  // is the answer; the list is oldest first and ends after 250).
+  const compare = await get(`${GITHUB}/compare/${install.commit}...${REPOSITORY.branch}?per_page=1`, { headers });
   if (compare.ok) {
-    const body = (await compare.json()) as { ahead_by: number; commits: GitHubCommit[] };
-    const newest = body.commits.at(-1);
+    const { ahead_by: behind } = (await compare.json()) as { ahead_by: number };
+    if (behind === 0) {
+      return {
+        ...base,
+        latest: { commit: install.commit, date: install.date, url: `${REPOSITORY_URL}/commit/${install.commit}` },
+        available: false,
+        behind,
+        changes: [],
+      };
+    }
+    // The newest commits on main, newest first: what's new.
+    const list = await get(`${GITHUB}/commits?sha=${REPOSITORY.branch}&per_page=${Math.min(behind, CHANGES)}`, {
+      headers,
+    });
+    if (!list.ok) return { ...base, available: true, behind, error: `GitHub answered ${list.status}.` };
+    const newest = (await list.json()) as GitHubCommit[];
+    const head = newest[0];
     return {
       ...base,
-      latest: newest
-        ? { commit: newest.sha, date: newest.commit.committer?.date ?? "", url: newest.html_url }
-        : { commit: install.commit, date: install.date, url: `${REPOSITORY_URL}/commit/${install.commit}` },
-      available: body.ahead_by > 0,
-      behind: body.ahead_by,
-      changes: body.commits.slice(-CHANGES).toReversed().map(commitOf),
+      latest: head ? { commit: head.sha, date: head.commit.committer?.date ?? "", url: head.html_url } : null,
+      available: true,
+      behind,
+      changes: newest.map(commitOf),
     };
   }
   if (compare.status !== 404) return { ...base, error: `GitHub answered ${compare.status}.` };

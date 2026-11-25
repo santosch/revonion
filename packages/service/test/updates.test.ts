@@ -23,30 +23,47 @@ const commit = (sha: string, title: string, date: string) => ({
   commit: { message: `${title}\n\nmore`, committer: { date } },
 });
 
-const checkout = { kind: "checkout", root: "/src/revonion", commit: "aaa", date: "2026-11-01T10:00:00Z" } as const;
+const checkout = {
+  kind: "checkout",
+  root: "/src/revonion",
+  branch: "main",
+  commit: "aaa",
+  date: "2026-11-01T10:00:00Z",
+} as const;
 
 describe("whether a newer Revonion is out", () => {
-  it("is, for a checkout, the commits GitHub's main has that it hasn't, newest first", async () => {
-    const { fetch } = fakeFetch([
+  it("is, for a checkout, how many commits GitHub's main has that it hasn't, and the newest of them", async () => {
+    const { fetch, calls } = fakeFetch([
+      ["/compare/aaa...main", () => json(200, { ahead_by: 400, commits: [commit("bbb", "Oldest", "2026-11-02")] })],
       [
-        "/compare/aaa...main",
-        () =>
-          json(200, {
-            ahead_by: 2,
-            commits: [commit("bbb", "Older", "2026-11-02T10:00:00Z"), commit("ccc", "Newer", "2026-11-03T10:00:00Z")],
-          }),
+        "/commits?sha=main",
+        () => json(200, [commit("zzz", "Newest", "2026-11-25T10:00:00Z"), commit("yyy", "Before", "2026-11-24")]),
       ],
     ]);
     const status = await new Updates({ install: checkout, token: "t", fetch }).status();
     expect(status).toMatchObject({
       install: "checkout",
       available: true,
-      behind: 2,
-      latest: { commit: "ccc", date: "2026-11-03T10:00:00Z" },
+      behind: 400,
+      latest: { commit: "zzz", date: "2026-11-25T10:00:00Z" },
       where: "/src/revonion",
     });
-    expect(status.changes?.map((c) => c.title)).toEqual(["Newer", "Older"]);
-    expect(status.steps).toContain("git pull");
+    expect(status.changes?.map((c) => c.title)).toEqual(["Newest", "Before"]);
+    expect(calls[1]).toContain("per_page=5");
+    expect(status.steps).toEqual(["git pull", "pnpm install", "pnpm build", "pnpm revonion stop"]);
+  });
+
+  it("is up to date for a checkout main has nothing more than", async () => {
+    const { fetch, calls } = fakeFetch([["/compare/aaa...main", () => json(200, { ahead_by: 0, commits: [] })]]);
+    const status = await new Updates({ install: checkout, token: "t", fetch }).status();
+    expect(status).toMatchObject({ available: false, behind: 0, latest: { commit: "aaa" } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("switches a checkout on another branch to main before pulling", async () => {
+    const { fetch } = fakeFetch([["/compare/", () => json(200, { ahead_by: 0, commits: [] })]]);
+    const status = await new Updates({ install: { ...checkout, branch: "my-fix" }, fetch }).status();
+    expect(status.steps.slice(0, 2)).toEqual(["git switch main", "git pull"]);
   });
 
   it("can't be told for a checkout with commits GitHub doesn't have, but says what's newest", async () => {
@@ -98,5 +115,10 @@ describe("whether a newer Revonion is out", () => {
     expect(newer("1.0.0", "1.0.0-beta.2")).toBe(true);
     expect(newer("1.0.0-beta.2", "1.0.0")).toBe(false);
     expect(newer("0.9.0", "1.0.0")).toBe(false);
+    expect(newer("1.0.0-beta.10", "1.0.0-beta.9")).toBe(true);
+    expect(newer("1.0.0-rc-2", "1.0.0-rc-1")).toBe(true);
+    expect(newer("1.0.0-beta", "1.0.0-alpha.3")).toBe(true);
+    expect(newer("1.0.0-alpha.1", "1.0.0-alpha")).toBe(true);
+    expect(newer("1.0.0-alpha", "1.0.0-alpha.1")).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import type { Question } from "@revonion/schema";
 import { History } from "lucide-react";
 import { GitHubReplies, OnGitHub } from "../code/GitHubThread";
 import { SnippetBlock } from "../code/SnippetBlock";
+import { CodeSection } from "../primitives/CodeSection";
 import { findAnswer } from "../model/answers";
 import { threadOf } from "../model/github-sync";
 import { needsComment } from "../model/output";
@@ -25,16 +26,22 @@ function Background({ question }: { question: Question }) {
       const snippets = question.kind === "pattern" ? question.existing : question.typical;
       if (snippets.length === 0) return null;
       return (
-        <div className="rv:space-y-1.5">
-          <p className="rv:text-xs rv:text-muted">
-            {question.kind === "pattern"
-              ? "How it's done elsewhere in the repository"
-              : "What's typical in this repository"}
-          </p>
-          {snippets.map((snippet) => (
-            <SnippetBlock key={`${snippet.path}:${snippet.startLine}`} snippet={snippet} />
-          ))}
-        </div>
+        <CodeSection
+          label={
+            <p className="rv:text-xs rv:text-muted">
+              {question.kind === "pattern"
+                ? "How it's done elsewhere in the repository"
+                : "What's typical in this repository"}
+            </p>
+          }
+        >
+          {/* A gap, not margins: code inside code keeps none of its own (see styles.css). */}
+          <div className="rv:flex rv:flex-col rv:gap-4">
+            {snippets.map((snippet) => (
+              <SnippetBlock key={`${snippet.path}:${snippet.startLine}`} snippet={snippet} />
+            ))}
+          </div>
+        </CodeSection>
       );
     }
     case "evidence": {

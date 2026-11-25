@@ -77,7 +77,7 @@ export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
       </div>
       {check.anchors.length > 0 && (
         <CodeSection label={<p className="rv:text-xs rv:text-muted">The code now</p>}>
-          <div className="rv:space-y-4">
+          <div className="rv:flex rv:flex-col rv:gap-4">
             {check.anchors.map((anchor) => (
               <AnchorExcerpt key={`${anchor.path}:${anchor.startLine}`} anchor={anchor} />
             ))}
