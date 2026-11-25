@@ -18,8 +18,61 @@ export function isWhitespaceSensitive(path: string): boolean {
 // Where a trailing comma before a closing bracket isn't allowed or is dropped silently.
 const NO_TRAILING_COMMA = /\.(json|css|scss|less)$/i;
 
-/** A line with the amount of whitespace evened out, as `git diff -b` sees it, and trimmed. */
-const even = (line: string) => line.replace(/\s+/g, " ").trim();
+/**
+ * A line with the amount of whitespace evened out, as `git diff -b` sees it, and trimmed. Inside a
+ * string on the line, whitespace is the string's content and stays as it is; a quote that isn't
+ * closed (an apostrophe in a comment) keeps the rest of the line as it is, which only errs towards
+ * a real change.
+ */
+function even(line: string): string {
+  let out = "";
+  let quote: string | null = null;
+  let space = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (quote !== null) {
+      out += c;
+      if (c === "\\" && i + 1 < line.length) out += line[++i];
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      space = true;
+      continue;
+    }
+    if (space && out !== "") out += " ";
+    space = false;
+    out += c;
+    if (c === '"' || c === "'" || c === "`") quote = c;
+  }
+  return out;
+}
+
+/**
+ * Whether the bracketed list a `)` closes at the end of the text holds one item: then a trailing
+ * comma may be what makes it a tuple (`(x,)` in Rust and Python), not a formatter's.
+ */
+function oneItem(text: string): boolean {
+  let depth = 0;
+  // From before the trailing comma back to the bracket the `)` closes.
+  for (let i = text.length - 2; i >= 0; i--) {
+    const c = text[i]!;
+    if (c === ")" || c === "]" || c === "}") depth++;
+    else if (c === "(" || c === "[" || c === "{") {
+      if (depth === 0) return c === "(";
+      depth--;
+    } else if (c === "," && depth === 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether a line is part of a string over several lines, or opens or closes one: whitespace and
+ * breaks there are the string's content. An odd number of backticks or a triple quote opens or
+ * closes one; `${` without a backtick is inside a template string.
+ */
+const inLongString = (text: string) =>
+  (text.match(/`/g)?.length ?? 0) % 2 === 1 || /"""|'''/.test(text) || (text.includes("${") && !text.includes("`"));
 
 // A comment could swallow what a joined line brings along: lines with one keep their break.
 const COMMENT = /\/\/|#|(^|\s)--\s/;
@@ -47,8 +100,16 @@ function canonical(lines: string[], trailingCommas: boolean): string {
     if (previous === undefined) text = line;
     else {
       const glue = join(previous, line);
-      // A comma a formatter adds before a closing bracket on its own line means nothing.
-      if (glue !== null && trailingCommas && text.endsWith(",") && /^[)\]}]/.test(line)) text = text.slice(0, -1);
+      // A comma a formatter adds before a closing bracket on its own line means nothing, except
+      // the one of a tuple with one item.
+      if (
+        glue !== null &&
+        trailingCommas &&
+        text.endsWith(",") &&
+        /^[)\]}]/.test(line) &&
+        !(line.startsWith(")") && oneItem(text))
+      )
+        text = text.slice(0, -1);
       text += (glue ?? "\n") + line;
     }
     previous = line;
@@ -71,11 +132,10 @@ export function isFormattingOnly(hunk: Pick<Hunk, "patch">, path: string): boole
     if (raw.startsWith("\\")) continue; // "\ No newline at end of file"
     const sign = raw[0];
     const text = raw.slice(1);
-    if (sign === "+" || sign === "-") {
-      changes++;
-      // A line inside a multi-line string carries its whitespace and breaks into the string.
-      if ((text.match(/`/g)?.length ?? 0) % 2 === 1 || /"""|'''/.test(text)) return false;
-    }
+    if (sign === "+" || sign === "-") changes++;
+    // Lines inside a string over several lines carry their whitespace and breaks into the string:
+    // where the hunk shows one (in a changed line or its context), nothing in it is only formatting.
+    if ((sign === "+" || sign === "-" || sign === " ") && inLongString(text)) return false;
     if (sign !== "+") before.push(sign === "-" || sign === " " ? text : raw);
     if (sign !== "-") after.push(sign === "+" || sign === " " ? text : raw);
   }

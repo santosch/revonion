@@ -24,6 +24,9 @@ describe("where what a PR declares is used", () => {
         "export const formatTotal = (value: number) => `${value} €`;",
         "export class CartView {}",
         "function unusedHelper() {}",
+        "export const functionsToRun = [total];",
+        // Starts with "function", but declares nothing.
+        "functionsToRun.push(total);",
         "",
       ].join("\n"),
       "src/app.ts": [
@@ -34,6 +37,8 @@ describe("where what a PR declares is used", () => {
       ].join("\n"),
       "src/view.ts": "import { CartView } from './cart';\nnew CartView();\n",
       "test/cart.test.ts": "function testOnly() {}\n",
+      // A path with a colon.
+      "src/a:b.ts": "functionsToRun.forEach((f) => f([]));\n",
     });
     head = repo.commit("head");
   });
@@ -50,10 +55,22 @@ describe("where what a PR declares is used", () => {
       { name: "formatTotal", kind: "function", path: "src/cart.ts", line: 4, count: 2, files: 1 },
       { name: "CartView", kind: "class", path: "src/cart.ts", line: 5, count: 2, files: 1 },
       { name: "unusedHelper", kind: "function", path: "src/cart.ts", line: 6, count: 0, files: 0 },
+      // Named "function…", but a constant.
+      { name: "functionsToRun", kind: "constant", path: "src/cart.ts", line: 7, count: 2, files: 2 },
     ]);
     expect(usages[1]?.places).toEqual([
       { path: "src/view.ts", line: 1 },
       { path: "src/view.ts", line: 2 },
     ]);
+    expect(usages[3]?.places).toEqual([
+      { path: "src/a:b.ts", line: 1 },
+      { path: "src/cart.ts", line: 8 },
+    ]);
+  });
+
+  it("fail when git can't search, rather than finding nothing", async () => {
+    const git = new Git(repo.dir);
+    const { files: changed } = await collectDiff(git, base, head);
+    await expect(findUsages(git, "0".repeat(40), changed)).rejects.toThrow(/git grep/);
   });
 });

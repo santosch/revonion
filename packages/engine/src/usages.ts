@@ -1,5 +1,5 @@
 import { USAGE_PLACES, type FileChange, type Usage } from "@revonion/schema";
-import type { Git } from "./git.ts";
+import { GitError, type Git } from "./git.ts";
 
 // Where what a PR declares is used: functions, classes and exported constants it adds, and the
 // lines across the repository (at the PR's head) that name them. By name, like a search: a
@@ -12,7 +12,7 @@ const DECLARATIONS: { files: RegExp; patterns: [RegExp, Kind][] }[] = [
   {
     files: /\.([cm]?[jt]sx?|vue|svelte)$/i,
     patterns: [
-      [/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/, "function"],
+      [/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function(?:\s*\*\s*|\s+)([A-Za-z_$][\w$]*)/, "function"],
       [/^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/, "class"],
       // An arrow function at the top level, exported or not.
       [
@@ -97,9 +97,21 @@ export async function findUsages(repo: Git, headSha: string, files: FileChange[]
   const names = [...new Set(declarations.map((d) => d.name))];
   let output: string;
   try {
-    output = await repo.run(["grep", "-n", "-I", "-F", "-w", ...names.flatMap((name) => ["-e", name]), headSha, "--"]);
-  } catch {
-    // Nothing found ends git grep with an error too.
+    // -z: the path and the line number end with a NUL, so a path may hold any character.
+    output = await repo.run([
+      "grep",
+      "-z",
+      "-n",
+      "-I",
+      "-F",
+      "-w",
+      ...names.flatMap((name) => ["-e", name]),
+      headSha,
+      "--",
+    ]);
+  } catch (error) {
+    // Git grep ends with 1 when it finds nothing; anything else is a failure.
+    if (!(error instanceof GitError) || error.exitCode !== 1) throw error;
     output = "";
   }
   const words = new Map(names.map((name) => [name, new RegExp(`(?<![\\w$])${escape(name)}(?![\\w$])`)]));
@@ -107,11 +119,17 @@ export async function findUsages(repo: Git, headSha: string, files: FileChange[]
   const prefix = `${headSha}:`;
   for (const row of output.split("\n")) {
     if (!row.startsWith(prefix)) continue;
-    const match = /^([^:]+):(\d+):(.*)$/.exec(row.slice(prefix.length));
-    if (!match) continue;
-    const [, path, line, text] = match;
+    const pathEnd = row.indexOf("\0", prefix.length);
+    const lineEnd = row.indexOf("\0", pathEnd + 1);
+    if (pathEnd < 0 || lineEnd < 0) continue;
+    const path = row.slice(prefix.length, pathEnd);
+    const line = Number(row.slice(pathEnd + 1, lineEnd));
+    const text = row.slice(lineEnd + 1);
     for (const [name, word] of words) {
-      if (word.test(text!)) found.set(name, [...(found.get(name) ?? []), { path: path!, line: Number(line) }]);
+      if (!word.test(text)) continue;
+      const places = found.get(name);
+      if (places) places.push({ path, line });
+      else found.set(name, [{ path, line }]);
     }
   }
   return declarations.map((d) => {

@@ -153,7 +153,11 @@ export function FileDiff({
     for (const segment of fileSegments(file, new Set(hunks.map((h) => h.id)))) {
       if (segment.kind === "hunk") {
         const { hunk } = segment;
-        if (segment.shown && !reformatted.has(hunk.id) && isFormattingOnly(hunk, file.path)) {
+        // A hunk that only reformats folds into a row, unless a comment, conversation or warning is on its lines.
+        const onIt =
+          noted("old", hunk.oldStart, hunk.oldStart + hunk.oldLines - 1) ||
+          noted("new", hunk.newStart, hunk.newStart + hunk.newLines - 1);
+        if (segment.shown && !onIt && !reformatted.has(hunk.id) && isFormattingOnly(hunk, file.path)) {
           const changed = hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
           items.push({
             kind: "row",

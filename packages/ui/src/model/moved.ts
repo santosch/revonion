@@ -1,4 +1,4 @@
-import type { MovedBlock } from "@revonion/schema";
+import { moveKeys, type MovedBlock } from "@revonion/schema";
 import { parsePatch, type CodeLine } from "./diff";
 import type { ReviewModel } from "./review-model";
 
@@ -21,8 +21,6 @@ export type MovedPart =
       changes: CodeLine[] | null;
     };
 
-const keyOf = (text: string) => text.replace(/\s+/g, " ").trim();
-
 /** Above this many line pairs, a moved block's own diff isn't worked out. */
 const MAX_PAIRS = 250_000;
 
@@ -35,11 +33,20 @@ function originLines(model: ReviewModel, move: MovedBlock): CodeLine[] {
   );
 }
 
-/** What changed between the removed lines and the added ones, by the longest run of lines they share. */
-export function movedChanges(before: CodeLine[], after: CodeLine[], from: string): CodeLine[] | null {
+/**
+ * What changed between the removed lines (from the file at `from`) and the added ones (in the file at
+ * `to`), by the longest run of lines they share, compared as moves compare them.
+ */
+export function movedChanges(before: CodeLine[], after: CodeLine[], from: string, to: string): CodeLine[] | null {
   if (before.length * after.length > MAX_PAIRS) return null;
-  const a = before.map((l) => keyOf(l.text));
-  const b = after.map((l) => keyOf(l.text));
+  const a = moveKeys(
+    before.map((l) => l.text),
+    from
+  );
+  const b = moveKeys(
+    after.map((l) => l.text),
+    to
+  );
   // lengths[i][j]: the longest common lines of a[i..] and b[j..].
   const lengths = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
@@ -91,7 +98,7 @@ export function withMoves(model: ReviewModel, hunkId: string, lines: CodeLine[])
   }
   for (const part of parts) {
     if (part.kind === "moved" && part.side === "to" && part.move.changed > 0) {
-      part.changes = movedChanges(originLines(model, part.move), part.lines, part.move.from.path);
+      part.changes = movedChanges(originLines(model, part.move), part.lines, part.move.from.path, part.move.to.path);
     }
   }
   return parts;

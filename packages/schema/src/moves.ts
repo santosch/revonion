@@ -1,4 +1,5 @@
 import type { FileChange } from "./bundle.ts";
+import { isWhitespaceSensitive } from "./formatting.ts";
 
 // Code a PR moves: removed in one place and added in another, as it was or nearly. Found from the
 // diff alone, so the UI shows it as moved (and existing reviews get it too).
@@ -31,8 +32,25 @@ interface Run {
   keys: string[];
 }
 
-/** A line as moves compare it: indentation and the amount of whitespace don't count. */
-const keyOf = (text: string) => text.replace(/\s+/g, " ").trim();
+/**
+ * Lines in a row as moves compare them: the amount of whitespace doesn't count, nor indentation,
+ * except where it means something (Python, YAML…). There, each line's indentation against the line
+ * before it counts: a block moved to another depth as a whole still matches, a line moved into or
+ * out of a block doesn't.
+ */
+export function moveKeys(texts: string[], path: string): string[] {
+  const sensitive = isWhitespaceSensitive(path);
+  let last: number | null = null;
+  return texts.map((text) => {
+    const key = text.replace(/\s+/g, " ").trim();
+    if (!sensitive || key === "") return key;
+    const indent = /^\s*/.exec(text)![0].length;
+    const step = last === null ? 0 : indent - last;
+    last = indent;
+    // The step as signs, which don't count as words (see wordChars).
+    return `${step < 0 ? "<".repeat(-step) : ">".repeat(step)}|${key}`;
+  });
+}
 
 const wordChars = (key: string) => key.match(/\w/g)?.length ?? 0;
 
@@ -73,7 +91,7 @@ function runsOf(files: FileChange[]): { removed: Run[]; added: Run[] } {
             removed.push(del);
           }
           del.numbers.push(oldNo++);
-          del.keys.push(keyOf(text));
+          del.keys.push(text);
         } else if (sign === "+") {
           if (!add) {
             if (!del) change++;
@@ -81,7 +99,7 @@ function runsOf(files: FileChange[]): { removed: Run[]; added: Run[] } {
             added.push(add);
           }
           add.numbers.push(newNo++);
-          add.keys.push(keyOf(text));
+          add.keys.push(text);
         } else {
           oldNo++;
           newNo++;
@@ -91,6 +109,8 @@ function runsOf(files: FileChange[]): { removed: Run[]; added: Run[] } {
       }
     }
   }
+  // The lines were collected as they are; each run compares them as moveKeys has them.
+  for (const run of [...removed, ...added]) run.keys = moveKeys(run.keys, run.path);
   return { removed, added };
 }
 

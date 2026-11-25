@@ -10,7 +10,8 @@ describe("moved code's own diff", () => {
     const changes = movedChanges(
       removed(["const a = 1;", "  const b = user.clientId;", "return a + b;"]),
       added(["  const a = 1;", "const b = clientId;", "return a + b;"]),
-      "src/old.ts"
+      "src/old.ts",
+      "src/new.ts"
     );
     expect(changes?.map((l) => `${l.kind} ${l.newNo ?? ""} ${l.text.trim()}`)).toEqual([
       "ctx 5 const a = 1;",

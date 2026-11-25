@@ -33,6 +33,19 @@ describe("hunks that only reformat", () => {
     expect(ts(" context only")).toBe(false);
   });
 
+  it("aren't whitespace inside a string on the line", () => {
+    expect(ts('-log("a  b");', '+log("a b");')).toBe(false);
+    expect(ts("-x = 'a b';", "+x = 'ab';")).toBe(false);
+    expect(ts('-  log("a  b");', '+log("a  b");')).toBe(true);
+  });
+
+  it("aren't the trailing comma of a tuple with one item", () => {
+    const rs = (...lines: string[]) => isFormattingOnly(hunk(...lines), "src/main.rs");
+    expect(rs("-let t = (", "-  x,", "-);", "+let t = (x);")).toBe(false);
+    expect(rs("-let t = (x, y);", "+let t = (", "+  x,", "+  y,", "+);")).toBe(true);
+    expect(rs("-let v = vec![", "-  x,", "-];", "+let v = vec![x];")).toBe(true);
+  });
+
   it("aren't line breaks that might mean something", () => {
     // A return on its own line returns nothing (automatic semicolons).
     expect(ts("-return value;", "+return", "+value;")).toBe(false);
@@ -44,6 +57,9 @@ describe("hunks that only reformat", () => {
     expect(isFormattingOnly(hunk("-  a: 1", "+    a: 1"), "config.yaml")).toBe(false);
     expect(isFormattingOnly(hunk("-    x = 1", "+  x = 1"), "app.py")).toBe(false);
     expect(ts("-const q = `select", "+const q = `select  ")).toBe(false);
+    // Inside a template string that started above the changed lines.
+    expect(ts(" const q = `", "-    select a", "+  select a", " `;")).toBe(false);
+    expect(ts("-  where id = ${id}", "+    where id = ${id}")).toBe(false);
     // A trailing comma isn't allowed in JSON.
     expect(isFormattingOnly(hunk("-[1, 2]", "+[", "+  1,", "+  2,", "+]"), "data.json")).toBe(false);
     expect(isFormattingOnly(hunk("-[1, 2]", "+[", "+  1,", "+  2", "+]"), "data.json")).toBe(true);

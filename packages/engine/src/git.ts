@@ -5,10 +5,13 @@ const run = promisify(execFile);
 
 export class GitError extends Error {
   readonly args: string[];
+  /** Git's exit code, when it ran and ended with one. */
+  readonly exitCode: number | undefined;
 
-  constructor(message: string, args: string[]) {
+  constructor(message: string, args: string[], exitCode?: number) {
     super(message);
     this.args = args;
+    this.exitCode = exitCode;
   }
 }
 
@@ -36,8 +39,13 @@ export class Git {
       return stdout;
     } catch (error) {
       this.#signal?.throwIfAborted();
-      const stderr = (error as { stderr?: string }).stderr?.trim();
-      throw new GitError(`git ${args.join(" ")} failed${stderr ? `: ${stderr}` : ""}`, args);
+      const { stderr, code } = error as { stderr?: string; code?: unknown };
+      const said = stderr?.trim();
+      throw new GitError(
+        `git ${args.join(" ")} failed${said ? `: ${said}` : ""}`,
+        args,
+        typeof code === "number" ? code : undefined
+      );
     }
   }
 

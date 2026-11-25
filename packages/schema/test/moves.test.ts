@@ -46,6 +46,30 @@ describe("moved code", () => {
     ]);
   });
 
+  it("counts a line that moved into or out of a block where indentation means something", () => {
+    const py = [
+      "def total(items, discount):",
+      "    prices = [item.price * item.count for item in items]",
+      "    if discount:",
+      "        prices = [price * (1 - discount) for price in prices]",
+      "    return round(sum(prices), 2)",
+    ];
+    // The whole function one level deeper (into a class): as it was.
+    const [deeper] = movedBlocks([
+      file("billing/cart.py", "h1", [" import x", ...py.map((l) => `-${l}`)]),
+      file("billing/total.py", "h2", [" class Totals:", ...py.map((l) => `+    ${l}`)]),
+    ]);
+    expect(deeper?.changed).toBe(0);
+    // The discount applied always, out of its `if` (line 14): not part of what moved unchanged.
+    const [outOfIf] = movedBlocks([
+      file("billing/cart.py", "h1", [" import x", ...py.map((l) => `-${l}`)]),
+      file("billing/total.py", "h2", [" # totals", ...py.map((l, i) => (i === 3 ? `+${l.slice(4)}` : `+${l}`))]),
+    ]);
+    expect(outOfIf).toBeDefined();
+    const covers = outOfIf!.to.start <= 14 && outOfIf!.to.end >= 14;
+    expect(covers ? outOfIf!.changed : 1).toBeGreaterThan(0);
+  });
+
   it("counts the lines changed on the way", () => {
     const edited = body.map((l, i) => (i === 2 ? "+  return prices.reduce((a, b) => a + b, 0);" : `+${l}`));
     const [move] = movedBlocks([

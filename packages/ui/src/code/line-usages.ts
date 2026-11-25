@@ -18,7 +18,8 @@ export function useLineUsages(path: string | undefined): LineUsages | null {
     const repository = bundle.pr.url.replace(/\/pull\/\d+.*$/, "");
     return {
       byLine: new Map(usages.map((u) => [u.line, u])),
-      link: (place) => `${repository}/blob/${bundle.pr.headSha}/${place.path}#L${place.line}`,
+      link: (place) =>
+        `${repository}/blob/${bundle.pr.headSha}/${place.path.split("/").map(encodeURIComponent).join("/")}#L${place.line}`,
     };
   }, [bundle, path]);
 }
