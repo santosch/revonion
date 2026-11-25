@@ -16,7 +16,7 @@ AI writes code faster than anyone can review it. A pull request with thousands o
   <img alt="A pull request goes through the engine, which proves the harmless files, and a map agent that groups the rest. A team of agents works on it in parallel: investigators, a pattern scout, an evidence auditor and a feedback checker. An editor agent turns their findings into the decisions you make." src="docs/images/flow-light.svg">
 </picture>
 
-- **The engine (no AI)** reads the diff and the CI checks and proves what's harmless with deterministic checks: lockfiles, generated code, pure formatting. Those files never reach a model.
+- **The engine (no AI)** reads the diff and the CI checks and proves what's harmless with deterministic checks: lockfiles, generated code, pure formatting (whitespace and the line breaks a formatter moves). Those files never reach a model, nor does the code of a formatting-only hunk in a file with real changes.
 - **The map agent** sorts the rest into groups that tell the PR's story, notes where the code and the description disagree, and asks whether the change should exist at all.
 - **The agent team works in parallel**, each agent on one question:
   - investigators, one per group: what could go wrong?
@@ -71,6 +71,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 
 - **Your comments live on GitHub.** Every comment, whether on a line, from a warning or as a decision's answer, goes into your pending review at once. You submit it at the end as Comment, Approve or Request changes. Edits go both ways, so you can switch to github.com at any time.
 - **The whole conversation is in the review.** What people and bots said on the PR (comments, reviews with their verdict, a review bot's summary) is on the big picture page, where you can answer. Comments on code are at their lines, where you can reply and resolve them; those whose lines aren't shown are on the page of the group with their file.
+- **Less to read.** Tests, translations, generated files and lockfiles start folded on a group's code page, and so do changes that only reformat: a hunk that only moves whitespace or line breaks is one row, "Formatting only", that opens with a click.
 - **Your progress is everywhere.** Marking a group reviewed ticks its files as viewed on GitHub, and files ticked on GitHub count as seen in Revonion.
 - **Where everyone stands.** The submit page shows your verdict and the commit you gave it on, and the PR's history: who approved or asked for changes when, how many comments each review has (a click goes to them), the commits in between, and who was asked to review.
 - **New round.** When the PR gets new commits, **Re-check** on the submit page (or **New round** on the dashboard) reviews only what changed, and the review opens on the new round when it's done. Earlier comments are checked against the new code: fixed, partly fixed, or not.

@@ -29,5 +29,8 @@ describe("files there is little to read in", () => {
     expect(asideOf(file("src/a.ts"), [hunk("code")])).toBeNull();
     expect(asideOf(file("src/a.ts"), [hunk("test"), hunk("code")])).toBeNull();
     expect(asideOf(file("package.json"), [hunk("config")])).toBeNull();
+    const rewrap = { ...hunk("code"), patch: "-foo(a, b);\n+foo(\n+  a,\n+  b,\n+);" };
+    expect(asideOf(file("src/a.ts"), [rewrap])).toBe("formatting only");
+    expect(asideOf(file("src/a.ts"), [rewrap, hunk("code")])).toBeNull();
   });
 });

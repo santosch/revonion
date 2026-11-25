@@ -125,7 +125,8 @@ const PROOF_TITLES: Record<HarmlessProof, string> = {
 const PROOF_REASONS: Record<HarmlessProof, string> = {
   "rename-only":
     "Moved with 100% similarity: the content is unchanged. Check that the new location doesn't change what a file does (routes or imports by convention).",
-  "formatting-only": "Only the amount of whitespace changed, in languages where it carries no meaning.",
+  "formatting-only":
+    "Only whitespace and line breaks changed, the way a formatter changes them, in languages where they carry no meaning.",
   "lockfile-only": "Only lockfiles. The dependency changes behind them are listed on the structure page.",
   "generated-only": "Only generated files, by their path.",
   "docs-only": "Only documentation files, by their path.",

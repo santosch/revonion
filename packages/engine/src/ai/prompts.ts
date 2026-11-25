@@ -1,4 +1,4 @@
-import type { Evidence, FileChange, Hunk, WritingStyle } from "@revonion/schema";
+import { isFormattingOnly, type Evidence, type FileChange, type Hunk, type WritingStyle } from "@revonion/schema";
 import type { AnalysisInput } from "../analyzer.ts";
 import { budgetNote, STYLES, type Budgets } from "./style.ts";
 
@@ -152,8 +152,15 @@ function hunkHeader(hunk: Hunk): string {
   return `#### hunk ${hunk.id} (old ${range(hunk.oldStart, hunk.oldLines)}, new ${range(hunk.newStart, hunk.newLines)}, ${hunk.role})`;
 }
 
-/** A hunk with every line numbered: old number, new number, sign, text. */
-export function renderHunk(hunk: Hunk): string {
+/**
+ * A hunk with every line numbered: old number, new number, sign, text. A hunk that only reformats
+ * (proven from the diff) is named without its lines.
+ */
+export function renderHunk(hunk: Hunk, path: string): string {
+  if (isFormattingOnly(hunk, path)) {
+    const lines = hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
+    return `${hunkHeader(hunk)}\nFormatting only, proven from the diff (whitespace and line breaks): ${lines} changed lines left out.`;
+  }
   return [hunkHeader(hunk), ...numberedLines(hunk)].join("\n");
 }
 
@@ -253,7 +260,9 @@ export function mapPrompt(
     "## The diff to group",
     "Each line: old line number, new line number, sign, text.",
     "",
-    ...toGroup.filter((f) => f.hunks.length > 0).flatMap((f) => [fileHeading(f), ...f.hunks.map(renderHunk), ""]),
+    ...toGroup
+      .filter((f) => f.hunks.length > 0)
+      .flatMap((f) => [fileHeading(f), ...f.hunks.map((h) => renderHunk(h, f.path)), ""]),
   ].join("\n");
 }
 
@@ -343,7 +352,7 @@ export function acrossPrompt(
       `### Group key "${brief.key}": ${brief.title}`,
       brief.summary,
       "",
-      ...files.flatMap(({ file, hunks }) => [fileHeading(file), ...hunks.map(renderHunk), ""]),
+      ...files.flatMap(({ file, hunks }) => [fileHeading(file), ...hunks.map((h) => renderHunk(h, file.path)), ""]),
     ]),
   ].join("\n");
 }
@@ -373,7 +382,7 @@ function groupPrompt(
     "## Its diff",
     "Each line: old line number, new line number, sign, text.",
     "",
-    ...files.flatMap(({ file, hunks }) => [fileHeading(file), ...hunks.map(renderHunk), ""]),
+    ...files.flatMap(({ file, hunks }) => [fileHeading(file), ...hunks.map((h) => renderHunk(h, file.path)), ""]),
   ].join("\n");
 }
 

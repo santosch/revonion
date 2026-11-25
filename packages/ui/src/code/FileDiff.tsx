@@ -1,5 +1,5 @@
-import type { FileChange, Hunk } from "@revonion/schema";
-import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2 } from "lucide-react";
+import { isFormattingOnly, type FileChange, type Hunk } from "@revonion/schema";
+import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, WrapText } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch } from "../model/diff";
 import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
@@ -36,7 +36,8 @@ const GAP_ICON = { start: ChevronUp, between: ChevronsUpDown, end: ChevronDown }
 /**
  * One file of a change: the shown hunks, with the unchanged lines between them hidden behind rows
  * that reveal them when clicked, and the whole file in a full-size dialog. Hunks of the file that belong to
- * something else (`describeOther`) stay collapsed in their place.
+ * something else (`describeOther`) stay collapsed in their place, and so do hunks that only
+ * reformat, until clicked.
  */
 export function FileDiff({
   file,
@@ -57,6 +58,7 @@ export function FileDiff({
 }) {
   const [revealed, setRevealed] = useState<Record<string, Revealed>>({});
   const [whole, setWhole] = useState(false);
+  const [reformatted, setReformatted] = useState<ReadonlySet<string>>(new Set());
   const lang = languageFor(file.path, file.language);
   const revealable = canReveal(file);
 
@@ -64,7 +66,17 @@ export function FileDiff({
   if (hunks.length > 0) {
     for (const segment of fileSegments(file, new Set(hunks.map((h) => h.id)))) {
       if (segment.kind === "hunk") {
-        if (segment.shown) items.push(...asItems(parsePatch(segment.hunk)));
+        const { hunk } = segment;
+        if (segment.shown && !reformatted.has(hunk.id) && isFormattingOnly(hunk, file.path)) {
+          const changed = hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
+          items.push({
+            kind: "row",
+            key: hunk.id,
+            content: `Formatting only · ${plural(changed, "changed line")}`,
+            icon: <WrapText className="rv:size-3.5" aria-hidden />,
+            onClick: () => setReformatted((open) => new Set(open).add(hunk.id)),
+          });
+        } else if (segment.shown) items.push(...asItems(parsePatch(hunk)));
         else {
           items.push({
             kind: "row",

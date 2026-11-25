@@ -6,6 +6,7 @@ export * from "./common.ts";
 export * from "./bundle.ts";
 export * from "./answers.ts";
 export * from "./api.ts";
+export * from "./formatting.ts";
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 

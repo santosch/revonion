@@ -1,4 +1,11 @@
-import { isTranslationPath, type FileChange, type HarmlessProof, type HunkRole } from "@revonion/schema";
+import {
+  isFormattingOnly,
+  isTranslationPath,
+  isWhitespaceSensitive,
+  type FileChange,
+  type HarmlessProof,
+  type HunkRole,
+} from "@revonion/schema";
 
 // Deterministic facts about changed files. Nothing here guesses: a proof is only given when the
 // file's path or git itself establishes it.
@@ -42,17 +49,6 @@ const GENERATED = [
   /\.g\.dart$/,
 ];
 
-// Where whitespace carries meaning, a whitespace-only change is not a formatting change.
-const WHITESPACE_SENSITIVE = [
-  /\.(py|pyi|ya?ml|haml|pug|jade|slim|sass|styl|coffee|nim|fs|fsx|elm|mk)$/i,
-  /(^|\/)(Makefile|GNUmakefile|Procfile)$/,
-  /\.(md|mdx|rst)$/i,
-];
-
-export function isWhitespaceSensitive(path: string): boolean {
-  return WHITESPACE_SENSITIVE.some((re) => re.test(path));
-}
-
 const CONFIG = [
   /(^|\/)package\.json$/,
   /(^|\/)tsconfig[^/]*\.json$/,
@@ -80,7 +76,8 @@ export function roleFor(path: string): HunkRole {
 /**
  * Why a file's change is harmless, if that can be proven:
  * - `rename-only`: git found the file moved with 100% similarity: the content is unchanged.
- * - `formatting-only`: only the amount of whitespace changed (`git diff -b`), in a language where
+ * - `formatting-only`: only whitespace changed (`git diff -b`), or every hunk only reformats
+ *   (`isFormattingOnly`: whitespace, blank lines, a formatter's line breaks), in a language where
  *   that carries no meaning.
  * - `lockfile-only` / `generated-only` / `docs-only`: by what the file is. The dependency change
  *   behind a lockfile shows up in the manifest, which is reviewed on its own.
@@ -90,6 +87,7 @@ export function proofFor(file: FileChange, whitespaceOnly: ReadonlySet<string>):
     return "rename-only";
   }
   if (whitespaceOnly.has(file.path) && !isWhitespaceSensitive(file.path)) return "formatting-only";
+  if (file.hunks.length > 0 && file.hunks.every((hunk) => isFormattingOnly(hunk, file.path))) return "formatting-only";
   const role = roleFor(file.path);
   if (role === "lockfile") return "lockfile-only";
   if (role === "generated") return "generated-only";
