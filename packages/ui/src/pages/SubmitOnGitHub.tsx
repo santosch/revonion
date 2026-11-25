@@ -1,13 +1,14 @@
 import type { ReviewEvent, ReviewVerdict } from "@revonion/schema";
-import { Check, ExternalLink, Send } from "lucide-react";
+import { Check, ExternalLink, MessageSquare, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
 import { otherThreads, reviewText, threadsNotAtCode } from "../model/github-sync";
 import { commitsAfter, standing } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
+import { Fold } from "../primitives/Fold";
 import { SectionTitle } from "../primitives/Typography";
-import { Recheck, Reviewers, YourVerdict } from "../review/Reviewers";
+import { Recheck, Reviewers } from "../review/Reviewers";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
 
@@ -52,6 +53,7 @@ export function SubmitOnGitHub() {
   // Conversations that don't show at lines of the code walked through: on a file, on code that
   // changed or no hunk shows, or in files only proven-harmless groups have.
   const elsewhere = threadsNotAtCode(model, otherThreads(answers, review)).filter((t) => !t.resolved);
+  const outdated = elsewhere.filter((t) => t.outdated).length;
   const ready = review !== null && !github.sending && !state.submitting;
   // The same verdict again, with nothing to add, would only repeat it on GitHub.
   const repeat = event === given && pending === 0 && text.trim() === "";
@@ -69,9 +71,7 @@ export function SubmitOnGitHub() {
     <>
       <section className="rv:space-y-4">
         <SectionTitle>Submit on GitHub</SectionTitle>
-        {review && <YourVerdict review={review} reviewed={reviewed} />}
-        {/* Commits that came in since, where the verdict doesn't say so already. */}
-        {after > 0 && !(mine?.onReviewed && mine.commitsSince > 0) && (
+        {after > 0 && (
           <p className="rv:flex rv:flex-wrap rv:items-center rv:gap-x-3 rv:gap-y-2 rv:text-[13px] rv:text-muted">
             <span>{plural(after, "commit")} came in after the commit reviewed here.</span>
             <Recheck />
@@ -157,21 +157,15 @@ export function SubmitOnGitHub() {
       {review && <Reviewers review={review} author={model.bundle.pr.author} />}
 
       {elsewhere.length > 0 && (
-        <section className="rv:space-y-3">
-          <SectionTitle>Other conversations on GitHub</SectionTitle>
-          <p className="rv:text-[13px] rv:text-muted">
-            Open conversations that aren't on lines of the reviewed code: on a file as a whole, or on code that changed
-            since.
-          </p>
+        <Fold
+          icon={<MessageSquare className="rv:size-4 rv:shrink-0" aria-hidden />}
+          summary={`${plural(elsewhere.length, "open conversation")} on GitHub not at the code shown${outdated > 0 ? `, ${outdated} of them outdated` : ""}`}
+        >
           <ul className="rv:divide-y rv:divide-line rv:border-y rv:border-line">
             {elsewhere.map((thread) => {
               const first = thread.comments[0]!;
               return (
-                <li
-                  key={thread.id}
-                  data-rv-id={first.id}
-                  className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:py-2.5 rv:text-[13px]"
-                >
+                <li key={thread.id} className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:py-2.5 rv:text-[13px]">
                   <Avatar who={first.author} size={18} />
                   <span className="rv:shrink-0 rv:font-mono rv:text-xs rv:text-muted">{thread.path}</span>
                   {thread.outdated && <GitHubTag>Outdated</GitHubTag>}
@@ -189,7 +183,7 @@ export function SubmitOnGitHub() {
               );
             })}
           </ul>
-        </section>
+        </Fold>
       )}
     </>
   );

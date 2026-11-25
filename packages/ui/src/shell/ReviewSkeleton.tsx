@@ -27,9 +27,7 @@ export function ReviewSkeleton({ theme = "system" }: { theme?: "light" | "dark" 
           <div className={cx("rv:flex rv:h-10 rv:items-center rv:border-b rv:border-line", PAGE_INSET)}>
             <div className={bar("rv:w-40")} />
           </div>
-          <div
-            className={cx("rv:w-full rv:max-w-[calc(48rem+2*var(--rv-page-inset))] rv:space-y-4 rv:pt-10", PAGE_INSET)}
-          >
+          <div className={cx("rv:mx-auto rv:w-full rv:max-w-(--rv-page-width) rv:space-y-4 rv:pt-10", PAGE_INSET)}>
             <div className={bar("rv:w-2/3", "rv:h-7")} />
             <div className={bar("rv:w-full")} />
             <div className={bar("rv:w-5/6")} />

@@ -10,7 +10,6 @@ import { PathNav } from "./PathNav";
 import { SidebarHandle } from "./SidebarHandle";
 import { ScrollMarks } from "./ScrollMarks";
 import { Toasts } from "../primitives/Toasts";
-import { useReveal } from "../state/useReveal";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StepFooter } from "./StepFooter";
 import { TopBar } from "./TopBar";
@@ -20,7 +19,6 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
   const { position, step } = useReview();
   const main = useRef<HTMLElement>(null);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
-  useReveal(main);
 
   // A new page starts at its top and has the focus, so the arrow keys scroll it (the browser's own
   // scrolling), whatever led here: a key, the sidebar, the breadcrumbs or the bottom bar. Only a

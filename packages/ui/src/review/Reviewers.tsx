@@ -1,49 +1,38 @@
 import type { GitHubReview, ReviewVerdict } from "@revonion/schema";
 import {
   Check,
-  ChevronRight,
+  ChevronDown,
   CircleSlash,
   Clock,
-  Eye,
   FileDiff,
   LoaderCircle,
   MessageSquare,
   RefreshCw,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { motion } from "motion/react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
-import { excerpt, reviewerTiles, standing, type ReviewerTile } from "../model/history";
+import { reviewerTiles, type ReviewerTile } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
+import { EASE } from "../primitives/motion";
 import { SectionTitle } from "../primitives/Typography";
 import { useReview } from "../state/context";
 import { ago, when } from "../time";
 import { cx, plural } from "../util";
 
-// Where the reviewer stands on the PR, and where everyone asked to review it stands: their
-// verdict, when, on which commit, and what they wrote with it. Their comments on code are a
-// click away, where they show in the review.
+// Where everyone asked to review the PR stands, the signed-in user first: their verdict, when, on
+// which commit, and what they wrote with it.
 
-const VERDICT: Record<ReviewVerdict, { label: string; icon: LucideIcon; tone: string; soft: string }> = {
-  APPROVED: { label: "Approved", icon: Check, tone: "rv:text-approve-text", soft: "rv:bg-approve-soft" },
-  CHANGES_REQUESTED: {
-    label: "Changes requested",
-    icon: FileDiff,
-    tone: "rv:text-needs-text",
-    soft: "rv:bg-needs-soft",
-  },
-  COMMENTED: { label: "Commented", icon: Eye, tone: "rv:text-muted", soft: "rv:bg-sunken" },
-  DISMISSED: { label: "Dismissed", icon: CircleSlash, tone: "rv:text-muted", soft: "rv:bg-sunken" },
+const VERDICT: Record<ReviewVerdict, { label: string; icon: LucideIcon; tone: string }> = {
+  APPROVED: { label: "Approved", icon: Check, tone: "rv:bg-approve-soft rv:text-approve-text" },
+  CHANGES_REQUESTED: { label: "Changes requested", icon: FileDiff, tone: "rv:bg-needs-soft rv:text-needs-text" },
+  COMMENTED: { label: "Commented", icon: MessageSquare, tone: "rv:bg-sunken rv:text-muted" },
+  DISMISSED: { label: "Dismissed", icon: CircleSlash, tone: "rv:bg-sunken rv:text-muted" },
 };
-
-const YOUR_VERDICT: Record<ReviewVerdict, string> = {
-  APPROVED: "You approved this PR",
-  CHANGES_REQUESTED: "You requested changes",
-  COMMENTED: "You reviewed it, without a verdict",
-  DISMISSED: "Your review was dismissed",
-};
+const WAITING = { label: "Waiting for a review", icon: Clock, tone: "rv:bg-sunken rv:text-subtle" };
 
 /**
  * Making a new round for the commits that came in since this one, where the host can: the button,
@@ -68,100 +57,49 @@ export function Recheck() {
   );
 }
 
-/** The signed-in user's verdict on the PR, as GitHub counts it; nothing before they gave one. */
-export function YourVerdict({ review, reviewed }: { review: GitHubReview; reviewed: string }) {
-  const mine = standing(review.history ?? [], reviewed);
-  if (!mine) return null;
-  const verdict = VERDICT[mine.verdict];
-  const Icon = verdict.icon;
-  // On which commit, and whether the PR moved on since.
-  const on = mine.onReviewed ? "on the commit reviewed here" : "on another commit than the one reviewed here";
-  const since =
-    mine.commitsSince === 0 ? "No commits came in since." : `${plural(mine.commitsSince, "commit")} came in since.`;
-  return (
-    <div
-      className={cx(
-        "rv:flex rv:flex-wrap rv:items-center rv:gap-x-3 rv:gap-y-2 rv:rounded-lg rv:px-4 rv:py-3",
-        verdict.soft
-      )}
-      role="status"
-    >
-      <span
-        className={cx(
-          "rv:flex rv:size-8 rv:shrink-0 rv:items-center rv:justify-center rv:rounded-full rv:bg-surface",
-          verdict.tone
-        )}
-      >
-        <Icon className="rv:size-4.5" aria-hidden />
-      </span>
-      <span className="rv:min-w-0 rv:flex-1">
-        <span className={cx("rv:block rv:text-base rv:font-semibold", verdict.tone)}>{YOUR_VERDICT[mine.verdict]}</span>
-        <span className="rv:block rv:text-[13px] rv:text-muted">
-          <a href={mine.url} target="_blank" rel="noreferrer" title={when(mine.at)} className="rv:hover:underline">
-            {ago(mine.at)}
-          </a>
-          , {on}. {since}
-        </span>
-      </span>
-      {mine.onReviewed && mine.commitsSince > 0 && <Recheck />}
-    </div>
-  );
-}
+/** How tall a review's text starts at most, in pixels. */
+const CUT = 144;
 
-/** A review's comments on code, each a way to where it shows in the review. */
-function ReviewComments({ reviewId }: { reviewId: string }) {
-  const { github, reveal } = useReview();
-  const said = (github.review?.threads ?? []).flatMap((thread) =>
-    thread.comments.filter((c) => c.reviewId === reviewId).map((comment) => ({ thread, comment }))
-  );
-  if (said.length === 0) {
-    return <p className="rv:pt-2 rv:text-xs rv:text-muted">Its comments are only on GitHub.</p>;
-  }
-  return (
-    <ul className="rv:space-y-0.5 rv:pt-2">
-      {said.map(({ thread, comment }) => {
-        const at = thread.at && thread.at !== "file" ? `:${thread.at.endLine}` : "";
-        return (
-          <li key={comment.id}>
-            <button
-              type="button"
-              onClick={() => reveal({ thread: thread.id })}
-              className="rv:group rv:flex rv:w-full rv:min-w-0 rv:items-baseline rv:gap-2 rv:text-left rv:text-xs"
-            >
-              <span className="rv:shrink-0 rv:font-mono rv:text-subtle rv:group-hover:text-accent">
-                {thread.path.split("/").at(-1)}
-                {at}
-              </span>
-              <span className="rv:min-w-0 rv:truncate rv:text-fg rv:group-hover:underline">
-                {excerpt(comment.body)}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** A review's own text: long ones start cut short. */
+/** A review's own text: a long one starts cut short and slides open. */
 function ReviewText({ body }: { body: string }) {
-  const long = body.length > 500 || body.split("\n").length > 8;
+  const inner = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
   const [all, setAll] = useState(false);
+  // Long is what wouldn't fit, with some room to spare: cutting off a line or two hides nothing.
+  useLayoutEffect(() => {
+    setLong((inner.current?.scrollHeight ?? 0) > CUT + 48);
+  }, [body]);
   const cut = long && !all;
   return (
     <div className="rv:pt-2">
-      <div className={cx(cut && "rv:max-h-36 rv:overflow-hidden rv:mask-b-from-60% rv:mask-b-to-100%")}>
-        <Markdown from="others" className="rv:text-[13px]">
-          {body}
-        </Markdown>
-      </div>
+      <motion.div
+        initial={false}
+        animate={{ height: cut ? CUT : "auto" }}
+        transition={EASE}
+        className="rv:relative rv:overflow-hidden"
+      >
+        <div ref={inner}>
+          <Markdown from="others" className="rv:text-[13px]">
+            {body}
+          </Markdown>
+        </div>
+        <div
+          className={cx(
+            "rv:pointer-events-none rv:absolute rv:inset-x-0 rv:bottom-0 rv:h-14 rv:bg-linear-to-t rv:from-surface rv:transition-opacity rv:duration-200",
+            cut ? "rv:opacity-100" : "rv:opacity-0"
+          )}
+          aria-hidden
+        />
+      </motion.div>
       {long && (
         <button
           type="button"
+          aria-expanded={all}
           onClick={() => setAll((a) => !a)}
-          className="rv:pt-1 rv:text-xs rv:text-accent rv:transition-colors rv:hover:underline"
+          className="rv:mt-1 rv:inline-flex rv:items-center rv:gap-1 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
         >
           {all ? "Show less" : "Show all"}
+          <ChevronDown className={cx("rv:size-3.5 rv:transition-transform", all && "rv:rotate-180")} aria-hidden />
         </button>
       )}
     </div>
@@ -172,89 +110,96 @@ function ReviewText({ body }: { body: string }) {
 const commitsAgo = (since: number) => (since === 0 ? "on the newest commit" : `${plural(since, "commit")} ago`);
 
 function Tile({ tile }: { tile: ReviewerTile }) {
-  const [open, setOpen] = useState(false);
   const { review, who } = tile;
   const name = "login" in who ? who.login : who.team;
-  const verdict = review && VERDICT[review.verdict];
-  const Icon = verdict?.icon ?? Clock;
+  const verdict = tile.verdict ? VERDICT[tile.verdict] : WAITING;
+  const Icon = verdict.icon;
   return (
-    <li className="rv:flex rv:gap-3 rv:rounded-lg rv:border rv:border-line rv:bg-surface rv:px-4 rv:py-3">
-      <Avatar who={who} size={32} />
-      <div className="rv:min-w-0 rv:flex-1">
-        <div className="rv:flex rv:min-w-0 rv:flex-wrap rv:items-center rv:gap-x-2 rv:gap-y-1">
+    <li className="rv:grid rv:grid-cols-[auto_minmax(0,1fr)] rv:gap-x-3 rv:rounded-lg rv:border rv:border-line rv:bg-surface rv:px-4 rv:py-3">
+      {/* The verdict, carried by its colour, and who gave it. */}
+      <span className="rv:flex rv:items-center rv:self-center">
+        <span
+          className={cx(
+            "rv:relative rv:z-1 rv:flex rv:size-8 rv:items-center rv:justify-center rv:rounded-full rv:ring-2 rv:ring-surface",
+            verdict.tone
+          )}
+        >
+          <Icon className="rv:size-4" aria-hidden />
+        </span>
+        <span className="rv:-ml-1.5 rv:flex">
+          <Avatar who={who} size={32} />
+        </span>
+      </span>
+      <div className="rv:min-w-0 rv:self-center">
+        <div className="rv:flex rv:min-w-0 rv:flex-wrap rv:items-center rv:gap-x-2">
           <span className="rv:truncate rv:text-sm rv:font-medium rv:text-fg">{name}</span>
-          {tile.mine && <GitHubTag>You</GitHubTag>}
-          <span
-            className={cx(
-              "rv:inline-flex rv:items-center rv:gap-1 rv:rounded-md rv:px-1.5 rv:py-0.5 rv:text-xs rv:font-medium",
-              verdict ? cx(verdict.soft, verdict.tone) : "rv:bg-sunken rv:text-muted"
-            )}
-          >
-            <Icon className="rv:size-3.5" aria-hidden />
-            {verdict?.label ?? "Waiting for a review"}
-          </span>
-          {review && tile.asked !== null && <GitHubTag tone="needs">Asked again</GitHubTag>}
-          <span className="rv:ml-auto rv:shrink-0 rv:text-xs rv:text-subtle">
-            {review ? (
+          <span className="rv:text-sm rv:text-muted">{verdict.label}</span>
+          {tile.verdict && tile.asked !== null && <GitHubTag tone="needs">Asked again</GitHubTag>}
+        </div>
+        <p className="rv:text-xs rv:text-muted">
+          {review ? (
+            <>
               <a
                 href={review.url}
                 target="_blank"
                 rel="noreferrer"
                 title={when(review.at)}
-                className="rv:hover:underline"
+                className="rv:hover:text-fg rv:hover:underline"
               >
                 {ago(review.at)}
               </a>
-            ) : tile.asked ? (
-              <span title={when(tile.asked)}>asked {ago(tile.asked)}</span>
-            ) : null}
-          </span>
-        </div>
-        {review && (
-          <div className="rv:flex rv:flex-wrap rv:items-center rv:gap-x-2 rv:pt-0.5 rv:text-xs rv:text-muted">
-            <span>{commitsAgo(review.commitsSince)}</span>
-            {review.comments > 0 && (
-              <>
-                <span className="rv:text-subtle">·</span>
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => setOpen((o) => !o)}
-                  className="rv:inline-flex rv:items-center rv:gap-1 rv:transition-colors rv:hover:text-fg"
-                >
-                  <MessageSquare className="rv:size-3" aria-hidden />
-                  {plural(review.comments, "comment")} on code
-                  <ChevronRight
-                    className={cx("rv:size-3 rv:transition-transform", open && "rv:rotate-90")}
-                    aria-hidden
-                  />
-                </button>
-              </>
-            )}
-          </div>
-        )}
-        {review?.body && <ReviewText body={review.body} />}
-        {review && open && <ReviewComments reviewId={review.id} />}
+              {" · "}
+              {commitsAgo(review.commitsSince)}
+            </>
+          ) : tile.verdict ? (
+            "Earlier than the history here, see GitHub"
+          ) : tile.asked ? (
+            <span title={when(tile.asked)}>asked {ago(tile.asked)}</span>
+          ) : null}
+        </p>
       </div>
+      {review?.body && (
+        <div className="rv:col-start-2">
+          <ReviewText body={review.body} />
+        </div>
+      )}
     </li>
   );
 }
 
-/** Everyone who reviewed the PR or was asked to: newest review first, then those still waited for. */
+/** Everyone who reviewed the PR or was asked to: the signed-in user first, then the others, newest review first. */
 export function Reviewers({ review, author }: { review: GitHubReview; author: string }) {
-  const tiles = reviewerTiles(review.history ?? [], review.pr?.reviewers, author);
-  if (tiles.length === 0) return null;
+  const tiles = reviewerTiles(review.history ?? [], {
+    ...(review.pr ? { reviewers: review.pr.reviewers } : {}),
+    ...(review.pr?.reviewRequestedAt ? { requestedAt: review.pr.reviewRequestedAt } : {}),
+    author,
+    viewer: review.viewer,
+  });
+  const mine = tiles.find((t) => t.mine);
+  const others = tiles.filter((t) => !t.mine);
   return (
-    <section className="rv:space-y-3">
-      <SectionTitle>Reviewers</SectionTitle>
-      {(review.historyOmitted ?? 0) > 0 && (
-        <p className="rv:text-[13px] rv:text-muted">Older reviews are only on GitHub.</p>
+    <>
+      {mine && (
+        <section className="rv:space-y-3">
+          <SectionTitle>Your review on GitHub</SectionTitle>
+          <ul>
+            <Tile tile={mine} />
+          </ul>
+        </section>
       )}
-      <ul className="rv:space-y-2">
-        {tiles.map((tile) => (
-          <Tile key={tile.key} tile={tile} />
-        ))}
-      </ul>
-    </section>
+      {others.length > 0 && (
+        <section className="rv:space-y-3">
+          <SectionTitle>{mine ? "Other reviews" : "Reviews"}</SectionTitle>
+          <ul className="rv:space-y-2">
+            {others.map((tile) => (
+              <Tile key={tile.key} tile={tile} />
+            ))}
+          </ul>
+          {(review.historyOmitted ?? 0) > 0 && (
+            <p className="rv:text-[13px] rv:text-muted">Older reviews are only on GitHub.</p>
+          )}
+        </section>
+      )}
+    </>
   );
 }

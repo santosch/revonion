@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Copy, ExternalLink, OctagonX } from "lucide-react";
+import { Check, ChevronRight, Copy, ExternalLink, OctagonX, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { findAnswer, isAnswered, progress } from "../model/answers";
 import { threadOf } from "../model/github-sync";
@@ -7,6 +7,7 @@ import { OnGitHub } from "../code/GitHubThread";
 import { CommentBody } from "../code/LineComments";
 import { SubmitOnGitHub } from "./SubmitOnGitHub";
 import { Button } from "../primitives/Button";
+import { Fold } from "../primitives/Fold";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
 import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
@@ -116,8 +117,16 @@ export function SummaryPage() {
       </section>
 
       {(open.length > 0 || unseen.length > 0) && (
-        <section className="rv:space-y-3">
-          <SectionTitle>Still open</SectionTitle>
+        <Fold
+          className="rv:text-fg"
+          icon={<TriangleAlert className="rv:size-4 rv:shrink-0 rv:text-routine-text" aria-hidden />}
+          summary={[
+            open.length > 0 && `${plural(open.length, "decision")} still open`,
+            unseen.length > 0 && `${plural(unseen.length, "group")} not seen yet`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        >
           <RowList>
             {open.map((q) => (
               <RowButton key={q.id} onClick={() => goToQuestion(q.id)}>
@@ -131,7 +140,7 @@ export function SummaryPage() {
               </RowButton>
             ))}
           </RowList>
-        </section>
+        </Fold>
       )}
 
       {github.available ? <SubmitOnGitHub /> : <CopyAsComment markdown={markdown} />}

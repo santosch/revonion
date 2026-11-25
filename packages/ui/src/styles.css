@@ -90,10 +90,12 @@
   --rv-trivial-text: color-mix(in oklab, var(--rv-routine-text) 65%, var(--rv-muted));
   --rv-needs-text: light-dark(#be123c, #fda4af);
 }
-/* The page's side padding, shared by pages and by code that runs to the page's edges. */
+/* The page's side padding and its text column's width (padding included), shared by pages and by
+   code that runs to the page's edges. */
 .rv-root {
   --rv-page-inset: 1.5rem;
   --rv-code-inset: var(--rv-page-inset);
+  --rv-page-width: calc(48rem + 2 * var(--rv-page-inset));
 }
 @media (width >= 64rem) {
   .rv-root {
@@ -292,19 +294,5 @@
     border-bottom: 1px solid var(--rv-line);
     padding: 0.3em 0.75em 0.3em 0;
     text-align: left;
-  }
-}
-
-/* What the review points out (a comment it went to): a ring that fades. */
-@keyframes rv-flash {
-  from {
-    outline: 2px solid var(--rv-accent);
-    outline-offset: 6px;
-    background-color: var(--rv-accent-soft);
-    box-shadow: 0 0 0 6px var(--rv-accent-soft);
-  }
-  to {
-    outline: 2px solid transparent;
-    outline-offset: 6px;
   }
 }

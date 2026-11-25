@@ -26,7 +26,7 @@ import {
   waitsAsHarmless,
 } from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
-import { atShownLines, homeOf, isLive, otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
+import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
 import { newCommentId } from "../model/line-comments";
 import { ActionNeeded, dismissToast, showToast, toastError } from "../model/toasts";
 import { buildModel } from "../model/review-model";
@@ -42,14 +42,7 @@ import {
 } from "../model/stores";
 import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
 import { CodeCommentsContext, type CodeComments } from "../code/comments";
-import {
-  ReviewContext,
-  type NewRound,
-  type Position,
-  type Reveal,
-  type ReviewContextValue,
-  type SyncStatus,
-} from "./context";
+import { ReviewContext, type NewRound, type Position, type ReviewContextValue, type SyncStatus } from "./context";
 import { useGitHubReview } from "./useGitHubReview";
 import { useShortcuts } from "./useShortcuts";
 import { useWhileVisible } from "./useWhileVisible";
@@ -367,26 +360,6 @@ export function ReviewProvider({
     return { groupIds: [group.id], state: group.triage.level === "needs-you" ? "reviewed" : "skimmed" };
   };
 
-  const [revealing, setRevealing] = useState<Reveal | null>(null);
-  const reveal: ReviewContextValue["reveal"] = (target) => {
-    const thread = github.review?.threads.find((t) => t.id === target.thread);
-    const first = thread?.comments[0];
-    if (!thread || !first) return;
-    // A conversation this review started shows as the reviewer's own comment.
-    const own = answers.github.comments.find((r) => isLive(r) && r.threadId === thread.id && r.key.startsWith("line:"));
-    const home = homeOf(model, thread.path);
-    const details = home ? path.findIndex((s) => s.kind === "details" && s.groupId === home.id) : -1;
-    // At its lines on the group's code page (or its page), off them in the group page's list, or
-    // on the submit page when no group walked has its file.
-    const index = !home
-      ? stepForKind(path, "summary")
-      : atShownLines(model, thread) && details >= 0
-        ? details
-        : stepForGroup(path, home.id);
-    setRevealing({ id: own ? own.key.slice("line:".length) : first.id, path: thread.path, url: first.url });
-    go(index);
-  };
-
   /** The top-level rows of the sidebar, as places in the path. */
   const topLevel = path.flatMap((_, index) => (parentOf(path, index) === undefined ? [index] : []));
 
@@ -437,9 +410,6 @@ export function ReviewProvider({
       }),
     respondToWarning: (warningId, response) => update((a) => respondToWarning(a, warningId, response, new Date())),
 
-    reveal,
-    revealing,
-    revealed: () => setRevealing(null),
     newRound,
 
     diffMode,

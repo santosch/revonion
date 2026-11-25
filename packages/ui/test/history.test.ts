@@ -1,6 +1,6 @@
 import type { HistoryEntry } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
-import { commitsAfter, excerpt, reviewerTiles, standing } from "../src/model/history";
+import { commitsAfter, reviewerTiles, standing } from "../src/model/history";
 
 const person = (login: string) => ({ login, avatarUrl: "" });
 const commit = (oid: string, at: string, login = "dev"): HistoryEntry => ({
@@ -62,10 +62,11 @@ describe("where the reviewer stands", () => {
 });
 
 describe("the reviewers", () => {
-  const tiles = (entries: HistoryEntry[], reviewers?: Parameters<typeof reviewerTiles>[1]) =>
-    reviewerTiles(entries, reviewers, "dev").map((t) => ({
+  const now = { author: "dev", viewer: person("me") };
+  const tiles = (entries: HistoryEntry[], more: Partial<Parameters<typeof reviewerTiles>[1]> = {}) =>
+    reviewerTiles(entries, { ...now, ...more }).map((t) => ({
       key: t.key,
-      verdict: t.review?.verdict ?? null,
+      verdict: t.verdict,
       since: t.review?.commitsSince ?? null,
       asked: t.asked !== null,
     }));
@@ -76,7 +77,7 @@ describe("the reviewers", () => {
       { key: "other", verdict: "CHANGES_REQUESTED", since: 3, asked: false },
       { key: "team:core", verdict: null, since: null, asked: true },
     ]);
-    expect(reviewerTiles(history, undefined, "dev")[1]?.review?.body).toBe("Please split the migration.");
+    expect(reviewerTiles(history, now)[1]?.review?.body).toBe("Please split the migration.");
   });
 
   it("are asked again when a request came after their review, or as GitHub lists the PR now", () => {
@@ -91,10 +92,35 @@ describe("the reviewers", () => {
       asked: true,
     });
     // GitHub's list wins: the team's request was taken back, someone else's is new.
-    expect(tiles(history, [{ who: person("new"), state: "requested" }]).map((t) => t.key)).toEqual([
+    expect(tiles(history, { reviewers: [{ who: person("new"), state: "requested" }] }).map((t) => t.key)).toEqual([
       "me",
       "other",
       "new",
+    ]);
+  });
+
+  it("show the signed-in user asked, though GitHub's list leaves them out", () => {
+    const reviewers = [{ who: person("other"), state: "changes-requested" as const }];
+    // Asked, not reviewed yet.
+    const before = history.slice(0, 5);
+    expect(tiles(before, { reviewers }).find((t) => t.key === "me")).toMatchObject({ verdict: null, asked: true });
+    // Asked again after reviewing.
+    expect(tiles(history, { reviewers, requestedAt: "2026-11-22T11:00:00Z" })[0]).toMatchObject({
+      key: "me",
+      asked: true,
+    });
+    expect(tiles(history, { reviewers })[0]).toMatchObject({ key: "me", asked: false });
+  });
+
+  it("keep those whose review is older than the history, as GitHub lists them", () => {
+    const reviewers = [
+      { who: person("other"), state: "changes-requested" as const },
+      { who: person("early"), state: "approved" as const },
+    ];
+    expect(tiles(history, { reviewers }).map((t) => [t.key, t.verdict, t.since])).toEqual([
+      ["me", "APPROVED", 2],
+      ["other", "CHANGES_REQUESTED", 3],
+      ["early", "APPROVED", null],
     ]);
   });
 
@@ -109,13 +135,5 @@ describe("commits after the one reviewed here", () => {
     expect(commitsAfter(history, "c3")).toBe(2);
     expect(commitsAfter(history, "c5")).toBe(0);
     expect(commitsAfter(history, "gone")).toBe(0);
-  });
-});
-
-describe("a comment's excerpt", () => {
-  it("is its text on one line, without Markdown and HTML", () => {
-    expect(
-      excerpt("**Date-only columns** > Should [`@db.Date`](https://x) be used?\n<details><summary>Why</summary>")
-    ).toBe("Date-only columns Should @db.Date be used? Why");
   });
 });
