@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { Fragment, useMemo, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { tokenize, tokenizeDiff, type FileSources, type Token, type Tokens } from "../highlight/highlighter";
 import { useOnScreen, useTokens, type HighlightRequest } from "../highlight/useTokens";
 import { codeWidth, lineKey, toSplitRows, type CodeLine } from "../model/diff";
@@ -21,6 +21,8 @@ import {
   type LineCommenting,
 } from "./useLineCommenting";
 import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
+import { useLineUsages, type LineUsages } from "./line-usages";
+import { UsageChip, UsageList } from "./Usages";
 
 // Code is laid out as one grid: every row shares the same columns, so the two halves of a
 // side-by-side diff stay aligned across the whole file (in blocks of rows, see RowBlock.tsx). Lines
@@ -116,9 +118,20 @@ function SignCell({ line, picked = false }: { line: CodeLine; picked?: boolean }
   );
 }
 
-function CodeCell({ line, tokens, picked = false }: { line: CodeLine; tokens: Token[] | undefined; picked?: boolean }) {
+function CodeCell({
+  line,
+  tokens,
+  picked = false,
+  aside,
+}: {
+  line: CodeLine;
+  tokens: Token[] | undefined;
+  picked?: boolean;
+  /** At the right edge, over the code: how often a declaration is used. */
+  aside?: ReactNode;
+}) {
   return (
-    <span className={cx("rv:overflow-hidden", lineBackground(line, picked))}>
+    <span className={cx("rv:relative rv:overflow-hidden", lineBackground(line, picked))}>
       <code className="rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]" style={SHIFTED}>
         {tokens
           ? tokens.map((token) => (
@@ -128,6 +141,7 @@ function CodeCell({ line, tokens, picked = false }: { line: CodeLine; tokens: To
             ))
           : line.text || " "}
       </code>
+      {aside && <span className="rv:absolute rv:top-0.5 rv:right-3 rv:flex">{aside}</span>}
     </span>
   );
 }
@@ -258,9 +272,13 @@ interface RowsProps {
   commenting: LineCommenting | null;
   /** The side of the file plain code comes from. */
   plainSide: Side;
+  /** Where the declarations on these lines are used, if the file has any. */
+  usages: LineUsages | null;
 }
 
-function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: RowsProps) {
+function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usages }: RowsProps) {
+  // Declarations whose places are open under their line, by line.
+  const [openUsages, setOpenUsages] = useState<ReadonlySet<number>>(() => new Set());
   const layout = LAYOUT[mode];
   const lines = items.flatMap((item) => (item.kind === "line" ? [item.line] : []));
   const plain = mode === "plain" ? plainSide : undefined;
@@ -276,6 +294,31 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
   const head = lines[0];
   const headPlace = head && linePlaces(mode === "split" ? (head.kind === "add" ? "right" : "left") : slot, head)[0];
   const entry = head && headPlace ? `${lineKey(head)}:${headPlace.side}` : undefined;
+
+  /** A declaration's usage on its new line (not on the old half of a side-by-side row). */
+  const usageAt = (line: CodeLine, half?: "left" | "right") =>
+    half === "left" || line.kind === "del" || line.newNo === undefined ? undefined : usages?.byLine.get(line.newNo);
+  const usageChip = (line: CodeLine, half?: "left" | "right") => {
+    const usage = usageAt(line, half);
+    if (!usage) return undefined;
+    const toggle = () =>
+      setOpenUsages((open) => {
+        const next = new Set(open);
+        if (!next.delete(usage.line)) next.add(usage.line);
+        return next;
+      });
+    return <UsageChip usage={usage} open={openUsages.has(usage.line)} onToggle={toggle} />;
+  };
+  /** The places a declaration is used, under its line while its chip is pressed. */
+  const usageRow = (line: CodeLine | undefined, half?: "left" | "right") => {
+    const usage = line && usageAt(line, half);
+    if (!usage || !usages || !openUsages.has(usage.line)) return null;
+    return (
+      <CommentRow key={`usage-${usage.line}`} column={codeColumn("new")}>
+        <UsageList usage={usage} link={usages.link} />
+      </CommentRow>
+    );
+  };
 
   /** The comments (and the form being written) under a line, on the sides it stands for. */
   const commentRows = (places: LinePlace[]) => {
@@ -406,7 +449,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
         ) : (
           <NumberCell line={line} value={line.newNo} first picked={picked} gutter={gutter} />
         )}
-        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} />
+        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} aside={usageChip(line, half)} />
       </div>
     );
   };
@@ -425,6 +468,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
             {right ? lineCells(right.line, right.index, rightPlaces, "right") : <EmptyHalf divider />}
             {commentRows(leftPlaces)}
             {commentRows(rightPlaces)}
+            {usageRow(right?.line, "right")}
           </Fragment>
         );
       });
@@ -434,6 +478,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide }: Row
       return (
         <Fragment key={lineKey(line)}>
           {lineCells(line, index, places)}
+          {usageRow(line)}
           {commentRows(places)}
         </Fragment>
       );
@@ -487,6 +532,7 @@ export function DiffView({
 }) {
   const scroll = useLinkedScroll();
   const commenting = useLineCommenting(commentPath);
+  const usages = useLineUsages(commentPath);
   const lines = useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items]);
   const width = useMemo(() => codeWidth(lines), [lines]);
   const shown: CodeViewMode = mode === "split" && isOneSided(lines) ? "unified" : mode;
@@ -507,6 +553,7 @@ export function DiffView({
         scroll={scroll}
         commenting={commenting}
         plainSide={plainSide}
+        usages={usages}
       />
     </div>
   );

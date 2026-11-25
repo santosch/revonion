@@ -414,6 +414,29 @@ export const ModelRun = z.object({
 });
 export type ModelRun = z.infer<typeof ModelRun>;
 
+/** How many places of a usage are listed; the count covers all of them. */
+export const USAGE_PLACES = 20;
+
+/**
+ * Something the PR declares (a function, a class, an exported constant), and where its name is
+ * found across the repository at the PR's head, its declaration aside. By name: a mention in a
+ * comment or a string counts too.
+ */
+export const Usage = z.object({
+  name: z.string().min(1),
+  kind: z.enum(["function", "class", "constant"]),
+  /** The declaration, on the new side. */
+  path: z.string().min(1),
+  line: z.number().int().positive(),
+  /** Lines the name is found on, besides the declaration. */
+  count: z.number().int().nonnegative(),
+  /** The files they are in. */
+  files: z.number().int().nonnegative(),
+  /** The first of them. */
+  places: z.array(z.object({ path: z.string().min(1), line: z.number().int().positive() })).max(USAGE_PLACES),
+});
+export type Usage = z.infer<typeof Usage>;
+
 export const ReviewBundle = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   generatedAt: z.iso.datetime(),
@@ -444,6 +467,8 @@ export const ReviewBundle = z.object({
   warnings: z.array(Warning).default([]),
   evidence: z.array(Evidence).default([]),
   feedbackChecks: z.array(FeedbackCheck).default([]),
+  /** What the PR declares and where it is used; empty when it wasn't looked up. */
+  usages: z.array(Usage).default([]),
 });
 export type ReviewBundle = z.infer<typeof ReviewBundle>;
 export type ReviewBundleInput = z.input<typeof ReviewBundle>;

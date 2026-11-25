@@ -3,6 +3,7 @@ import { basicAnalyzer, decisionsOf, type Analyzer } from "./analyzer.ts";
 import { proofFor } from "./classify.ts";
 import { collectDependencyChanges } from "./dependencies.ts";
 import { collectDiff, whitespaceOnlyFiles } from "./diff.ts";
+import { findUsages } from "./usages.ts";
 import { Git } from "./git.ts";
 import {
   embedScreenshots,
@@ -108,6 +109,11 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     })
   );
   const dependencyChanges = await collectDependencyChanges(repo, root, base, pr.headSha, files);
+  progress("Looking up where the new functions are used…");
+  const usages = await findUsages(repo, pr.headSha, files).catch((error: unknown) => {
+    warnings.push(`Where the new functions are used couldn't be looked up: ${(error as Error).message}`);
+    return [];
+  });
 
   progress("Reading CI checks…");
   const evidence = await github.checks(pr.owner, pr.repo, pr.headSha);
@@ -177,6 +183,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     warnings: analysis.codeWarnings ?? [],
     evidence,
     feedbackChecks: analysis.feedbackChecks,
+    usages,
   };
   const parsed = parseBundle(input);
   if (!parsed.ok) throw new Error(`The generated bundle is invalid (a bug in revonion):\n${parsed.error}`);
