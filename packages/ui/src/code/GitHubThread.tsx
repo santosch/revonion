@@ -2,10 +2,12 @@ import type { GitHubComment, GitHubThread } from "@revonion/schema";
 import { Check, ChevronRight, ExternalLink, Trash2 } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { Avatar } from "../primitives/Avatar";
+import { FileName } from "./CodeBlock";
+import { CardBody, CardHeader, CardItem, CardList } from "../primitives/Card";
+import { Comment } from "../primitives/Comment";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
 import type { GitHubStatus } from "../state/useGitHubReview";
-import { ago, when } from "../time";
 import { cx, plural } from "../util";
 
 // A conversation on GitHub shows under its lines like the review's own comments: who said what,
@@ -31,36 +33,30 @@ export function GitHubTag({ children, tone = "muted" }: { children: string; tone
 
 function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?: (() => void) | undefined }) {
   return (
-    <article className="rv:space-y-1.5">
-      <header className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
-        <Avatar who={comment.author} size={18} />
-        <span className="rv:font-medium rv:text-fg">{comment.mine ? "You" : comment.author.login}</span>
-        <a
-          href={comment.url}
-          target="_blank"
-          rel="noreferrer"
-          title={when(comment.createdAt)}
-          className="rv:hover:underline"
-        >
-          {ago(comment.createdAt)}
-        </a>
-        {comment.pending && <GitHubTag>Pending</GitHubTag>}
-        {onDelete && (
+    <Comment
+      author={comment.author}
+      name={comment.mine ? "You" : comment.author.login}
+      at={comment.createdAt}
+      url={comment.url}
+      tags={comment.pending && <GitHubTag>Pending</GitHubTag>}
+      actions={
+        onDelete && (
           <button
             type="button"
             onClick={onDelete}
             aria-label="Delete reply"
             title="Delete"
-            className="rv:ml-auto rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
+            className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
           >
             <Trash2 className="rv:size-3.5" aria-hidden />
           </button>
-        )}
-      </header>
-      <Markdown from="others" className="rv:pl-[26px] rv:text-[13.5px] rv:leading-relaxed">
+        )
+      }
+    >
+      <Markdown from="others" className="rv:text-[13.5px] rv:leading-relaxed">
         {comment.body}
       </Markdown>
-    </article>
+    </Comment>
   );
 }
 
@@ -251,7 +247,7 @@ export function GitHubThreadView({ thread, github }: { thread: GitHubThread; git
 export function GitHubReplies({ thread, github }: { thread: GitHubThread; github: GitHubStatus }) {
   const replies = thread.comments.slice(1);
   return (
-    <div className="rv:space-y-3 rv:border-l-2 rv:border-line rv:pl-3">
+    <div className="rv:space-y-3 rv:border-t rv:border-line rv:pt-3.5">
       <Comments thread={thread} comments={replies} github={github} />
       <ThreadActions thread={thread} github={github} />
     </div>
@@ -284,5 +280,27 @@ export function OnGitHub({
       {placement === "file" && " (on the file)"}
       <ExternalLink className="rv:size-3" aria-hidden />
     </a>
+  );
+}
+
+/**
+ * Conversations that no code on show carries, as the entries of a card (a fold): each with its file
+ * as the header, then the conversation.
+ */
+export function ThreadCards({ threads, github }: { threads: GitHubThread[]; github: GitHubStatus }) {
+  return (
+    <CardList>
+      {threads.map((thread) => (
+        <CardItem key={thread.id}>
+          <CardHeader>
+            <FileName path={thread.path} />
+            {thread.at === "file" && <GitHubTag>On the file</GitHubTag>}
+          </CardHeader>
+          <CardBody>
+            <GitHubThreadView thread={thread} github={github} />
+          </CardBody>
+        </CardItem>
+      ))}
+    </CardList>
   );
 }

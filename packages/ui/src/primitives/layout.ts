@@ -21,3 +21,6 @@ export const CODE_FRAME = "rv-bleed rv-frame rv-spaced";
 
 /** Horizontal padding inside full-width code: where its line numbers and file names start. */
 export const CODE_INSET = "rv:px-(--rv-code-inset)";
+
+/** A card's frame (see Card), for cards with a layout of their own: a fold, a reviewer's tile. */
+export const CARD = "rv:overflow-hidden rv:rounded-lg rv:border rv:border-line rv:bg-surface";

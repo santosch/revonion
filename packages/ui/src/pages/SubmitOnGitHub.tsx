@@ -1,10 +1,9 @@
 import type { ReviewEvent, ReviewVerdict } from "@revonion/schema";
-import { Check, ExternalLink, FileDiff, MessageSquare, Send, type LucideIcon } from "lucide-react";
+import { Check, FileDiff, MessageSquare, Send, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { GitHubTag } from "../code/GitHubThread";
+import { ThreadCards } from "../code/GitHubThread";
 import { otherThreads, reviewText, threadsNotAtCode } from "../model/github-sync";
 import { commitsAfter, standing } from "../model/history";
-import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { Fold } from "../primitives/Fold";
 import { SectionTitle } from "../primitives/Typography";
@@ -181,31 +180,7 @@ export function SubmitOnGitHub() {
           icon={<MessageSquare className="rv:size-4 rv:shrink-0" aria-hidden />}
           summary={`${plural(elsewhere.length, "open conversation")} on GitHub not at the code shown${outdated > 0 ? `, ${outdated} of them outdated` : ""}`}
         >
-          <ul className="rv:divide-y rv:divide-line">
-            {elsewhere.map((thread) => {
-              const first = thread.comments[0]!;
-              return (
-                <li
-                  key={thread.id}
-                  className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:px-4 rv:py-2.5 rv:text-[13px]"
-                >
-                  <Avatar who={first.author} size={18} />
-                  <span className="rv:shrink-0 rv:font-mono rv:text-xs rv:text-muted">{thread.path}</span>
-                  {thread.outdated && <GitHubTag>Outdated</GitHubTag>}
-                  <span className="rv:min-w-0 rv:flex-1 rv:truncate">{first.body.replace(/\s+/g, " ")}</span>
-                  <a
-                    href={first.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label="Open on GitHub"
-                    className="rv:shrink-0 rv:text-muted rv:transition-colors rv:hover:text-accent"
-                  >
-                    <ExternalLink className="rv:size-3.5" aria-hidden />
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+          <ThreadCards threads={elsewhere} github={github} />
         </Fold>
       )}
     </>

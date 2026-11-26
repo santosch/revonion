@@ -1,7 +1,6 @@
 import type { GitHubReview, ReviewVerdict } from "@revonion/schema";
 import {
   Check,
-  ChevronDown,
   CircleSlash,
   Clock,
   FileDiff,
@@ -10,14 +9,13 @@ import {
   RefreshCw,
   type LucideIcon,
 } from "lucide-react";
-import { motion } from "motion/react";
-import { useLayoutEffect, useRef, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
 import { reviewerTiles, type ReviewerTile } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
+import { CARD } from "../primitives/layout";
+import { LongText } from "../primitives/LongText";
 import { Markdown } from "../primitives/Markdown";
-import { EASE } from "../primitives/motion";
 import { SectionTitle } from "../primitives/Typography";
 import { useReview } from "../state/context";
 import { ago, when } from "../time";
@@ -57,55 +55,6 @@ export function Recheck() {
   );
 }
 
-/** How tall a review's text starts at most, in pixels. */
-const CUT = 144;
-
-/** A review's own text: a long one starts cut short and slides open. */
-function ReviewText({ body }: { body: string }) {
-  const inner = useRef<HTMLDivElement>(null);
-  const [long, setLong] = useState(false);
-  const [all, setAll] = useState(false);
-  // Long is what wouldn't fit, with some room to spare: cutting off a line or two hides nothing.
-  useLayoutEffect(() => {
-    setLong((inner.current?.scrollHeight ?? 0) > CUT + 48);
-  }, [body]);
-  const cut = long && !all;
-  return (
-    <div className="rv:pt-2">
-      <motion.div
-        initial={false}
-        animate={{ height: cut ? CUT : "auto" }}
-        transition={EASE}
-        className="rv:relative rv:overflow-hidden"
-      >
-        <div ref={inner}>
-          <Markdown from="others" className="rv:text-[13px]">
-            {body}
-          </Markdown>
-        </div>
-        <div
-          className={cx(
-            "rv:pointer-events-none rv:absolute rv:inset-x-0 rv:bottom-0 rv:h-14 rv:bg-linear-to-t rv:from-surface rv:transition-opacity rv:duration-200",
-            cut ? "rv:opacity-100" : "rv:opacity-0"
-          )}
-          aria-hidden
-        />
-      </motion.div>
-      {long && (
-        <button
-          type="button"
-          aria-expanded={all}
-          onClick={() => setAll((a) => !a)}
-          className="rv:mt-1 rv:inline-flex rv:items-center rv:gap-1 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
-        >
-          {all ? "Show less" : "Show all"}
-          <ChevronDown className={cx("rv:size-3.5 rv:transition-transform", all && "rv:rotate-180")} aria-hidden />
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** On which commit a review was given, counted from the PR's newest. */
 const commitsAgo = (since: number) => (since === 0 ? "on the newest commit" : `${plural(since, "commit")} ago`);
 
@@ -115,7 +64,7 @@ function Tile({ tile }: { tile: ReviewerTile }) {
   const verdict = tile.verdict ? VERDICT[tile.verdict] : WAITING;
   const Icon = verdict.icon;
   return (
-    <li className="rv:grid rv:grid-cols-[auto_minmax(0,1fr)] rv:gap-x-3 rv:rounded-lg rv:border rv:border-line rv:bg-surface rv:px-4 rv:py-3">
+    <li className={cx(CARD, "rv:grid rv:grid-cols-[auto_minmax(0,1fr)] rv:gap-x-3 rv:px-4 rv:py-3")}>
       {/* The verdict, carried by its colour, and who gave it. */}
       <span className="rv:flex rv:items-center rv:self-center">
         <span
@@ -160,7 +109,13 @@ function Tile({ tile }: { tile: ReviewerTile }) {
       </div>
       {review?.body && (
         <div className="rv:col-start-2">
-          <ReviewText body={review.body} />
+          <div className="rv:pt-2">
+            <LongText>
+              <Markdown from="others" className="rv:text-[13px]">
+                {review.body}
+              </Markdown>
+            </LongText>
+          </div>
         </div>
       )}
     </li>

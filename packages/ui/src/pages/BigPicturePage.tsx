@@ -1,7 +1,10 @@
 import type { Evidence, Mismatch } from "@revonion/schema";
 import { descriptionMarkdown } from "../model/description";
-import { ChevronRight, CircleCheck, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleDot, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { GitHubTag } from "../code/GitHubThread";
+import { Card, CardBody, CardItem } from "../primitives/Card";
+import { Comment } from "../primitives/Comment";
 import { Markdown } from "../primitives/Markdown";
 import { Page } from "../primitives/Page";
 import { PageHeader, SectionTitle } from "../primitives/Typography";
@@ -56,6 +59,8 @@ export function BigPicturePage() {
   const { bigPicture } = bundle.layers;
   const { pr, evidence, feedbackChecks, omitted } = bundle;
   const description = descriptionMarkdown(bundle).trim();
+  // The author as GitHub shows them (with their avatar) once it's been asked.
+  const author = github.review?.pr?.author ?? { login: pr.author, avatarUrl: "" };
   const diagrams = bigPicture.visuals.filter((v) => v.kind !== "screenshot");
   const questionFor = (checkId: string) =>
     bundle.questions.find((q) => q.kind === "feedback" && q.feedbackCheckId === checkId);
@@ -102,31 +107,45 @@ export function BigPicturePage() {
         )}
       </section>
 
+      {/* The description as the author's first comment, with the issues it links. */}
       <section className="rv:space-y-3">
-        <SectionTitle>
-          The description <span className="rv:font-normal rv:text-muted">by {pr.author}</span>
-        </SectionTitle>
-        {description ? (
-          <Markdown className="rv:border-l-2 rv:border-line-strong rv:pl-4">{description}</Markdown>
-        ) : (
-          <p className="rv:text-muted">The PR has no description.</p>
-        )}
-        {pr.linkedIssues.length > 0 && (
-          <ul className="rv:space-y-1 rv:text-[13px]">
-            {pr.linkedIssues.map((issue) => (
-              <li key={issue.number}>
-                <a
-                  href={issue.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rv:text-accent rv:transition-colors rv:hover:underline"
-                >
-                  #{issue.number} {issue.title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SectionTitle>The description</SectionTitle>
+        <Card>
+          <CardItem as="div">
+            <CardBody>
+              <Comment author={author} name={author.login} url={pr.url} tags={<GitHubTag>Author</GitHubTag>}>
+                {description ? (
+                  <Markdown from="others" className="rv:text-[13.5px] rv:leading-relaxed">
+                    {description}
+                  </Markdown>
+                ) : (
+                  <p className="rv:text-[13.5px] rv:text-muted">The PR has no description.</p>
+                )}
+              </Comment>
+            </CardBody>
+          </CardItem>
+          {pr.linkedIssues.length > 0 && (
+            <CardItem as="div">
+              <CardBody className="rv:py-3">
+                <ul className="rv:space-y-1 rv:text-[13px]">
+                  {pr.linkedIssues.map((issue) => (
+                    <li key={issue.number} className="rv:flex rv:items-center rv:gap-2">
+                      <CircleDot className="rv:size-3.5 rv:shrink-0 rv:text-muted" aria-hidden />
+                      <a
+                        href={issue.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rv:min-w-0 rv:truncate rv:text-accent rv:transition-colors rv:hover:underline"
+                      >
+                        #{issue.number} {issue.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </CardBody>
+            </CardItem>
+          )}
+        </Card>
       </section>
 
       <PrConversation github={github} />

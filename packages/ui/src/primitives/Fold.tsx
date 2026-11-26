@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { cx } from "../util";
+import { CARD } from "./layout";
 import { EASE } from "./motion";
 
 /**
@@ -23,7 +24,7 @@ export function Fold({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rv:overflow-hidden rv:rounded-lg rv:border rv:border-line rv:bg-surface">
+    <div className={CARD}>
       <button
         type="button"
         aria-expanded={open}

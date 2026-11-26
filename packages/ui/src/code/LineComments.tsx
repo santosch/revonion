@@ -3,7 +3,9 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { bodyParts, lineLabel, suggestionBlock, type Side } from "../model/line-comments";
 import { Button } from "../primitives/Button";
+import { Comment } from "../primitives/Comment";
 import { Markdown } from "../primitives/Markdown";
+import { useReview } from "../state/context";
 import { cx } from "../util";
 
 // A comment on lines of code shows right under its last line, across the code column: what it
@@ -64,18 +66,18 @@ export function LineCommentView({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { github } = useReview();
   return (
-    <article
-      className="rv:space-y-2"
+    <Comment
       data-rv-mark="mine"
       data-rv-id={comment.id}
       data-rv-label={`Your comment: ${comment.body.slice(0, 120)}`}
-    >
-      <header className="rv:flex rv:items-center rv:gap-3 rv:text-xs rv:text-muted">
-        <span className="rv:font-medium rv:text-fg">Your comment</span>
-        <span>{lineLabel(comment.side, comment.startLine, comment.endLine)}</span>
-        {status}
-        <span className="rv:ml-auto rv:flex rv:gap-1">
+      author={github.review?.viewer}
+      name="You"
+      tags={status}
+      context={<span>{lineLabel(comment.side, comment.startLine, comment.endLine)}</span>}
+      actions={
+        <>
           <button
             type="button"
             onClick={onEdit}
@@ -94,10 +96,11 @@ export function LineCommentView({
           >
             <Trash2 className="rv:size-3.5" aria-hidden />
           </button>
-        </span>
-      </header>
+        </>
+      }
+    >
       <CommentBody body={comment.body} original={original} />
-    </article>
+    </Comment>
   );
 }
 

@@ -1,7 +1,9 @@
 import type { Evidence, FeedbackCheck } from "@revonion/schema";
 import { CircleCheck, CircleDashed, CircleDot, CircleX, ExternalLink } from "lucide-react";
 import { SnippetBlock } from "../code/SnippetBlock";
+import { Card, CardBody, CardItem } from "../primitives/Card";
 import { CodeSection } from "../primitives/CodeSection";
+import { Comment } from "../primitives/Comment";
 import { Markdown } from "../primitives/Markdown";
 import { cx } from "../util";
 import { AnchorExcerpt } from "./AnchorExcerpt";
@@ -51,21 +53,22 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
 export function FeedbackCheckView({ check }: { check: FeedbackCheck }) {
   return (
     <div className="rv:space-y-4">
-      <blockquote className="rv:space-y-1 rv:border-l-2 rv:border-line-strong rv:pl-4">
-        <p className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
-          <span className="rv:font-medium rv:text-fg">{check.thread.author}</span>
-          <span>{new Date(check.thread.createdAt).toLocaleDateString()}</span>
-          <a
-            href={check.thread.url}
-            target="_blank"
-            rel="noreferrer"
-            className="rv:inline-flex rv:items-center rv:gap-0.5 rv:text-accent rv:transition-colors rv:hover:underline"
-          >
-            thread <ExternalLink className="rv:size-3" aria-hidden />
-          </a>
-        </p>
-        <Markdown>{check.thread.body}</Markdown>
-      </blockquote>
+      <Card>
+        <CardItem as="div">
+          <CardBody>
+            <Comment
+              author={{ login: check.thread.author, avatarUrl: "" }}
+              name={check.thread.author}
+              at={check.thread.createdAt}
+              url={check.thread.url}
+            >
+              <Markdown from="others" className="rv:text-[13.5px] rv:leading-relaxed">
+                {check.thread.body}
+              </Markdown>
+            </Comment>
+          </CardBody>
+        </CardItem>
+      </Card>
       {check.thread.before && (
         <CodeSection label={<p className="rv:text-xs rv:text-muted">The code back then</p>}>
           <SnippetBlock snippet={check.thread.before} commentable={false} />
