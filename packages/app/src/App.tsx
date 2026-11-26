@@ -7,8 +7,9 @@ import {
   saveDiffMode,
   type DiffMode,
 } from "@revonion/ui";
-import { FolderOpen, LayoutList, Settings } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Settings } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { browserLocation, pushQuery, replaceQuery } from "./history";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
 import type { ReviewSummary } from "@revonion/schema";
 import {
@@ -43,8 +44,21 @@ function initialRequest() {
   return pr ? () => loadReview(pr) : null;
 }
 
-function setQuery(query: string) {
-  window.history.replaceState(null, "", `${window.location.pathname}${query}`);
+/** The query that names a loaded review in the address. */
+function queryOf(loaded: LoadResult): string {
+  if (!loaded.ok) return "";
+  if (loaded.kind === "service") return `?review=${prParam(loaded.bundle.pr)}`;
+  if (loaded.kind === "demo") return "?demo";
+  return `?bundle=${encodeURIComponent(loaded.source)}`;
+}
+
+/** Whether the address names the review that's shown (then only its page can differ). */
+function named(loaded: LoadResult | null): boolean {
+  if (!loaded?.ok) return false;
+  const params = new URLSearchParams(window.location.search);
+  if (loaded.kind === "service") return params.get("review") === prParam(loaded.bundle.pr);
+  if (loaded.kind === "demo") return params.has("demo");
+  return params.get("bundle") === loaded.source;
 }
 
 export function App() {
@@ -75,6 +89,33 @@ export function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Back and forward in the browser: to the list of PRs, or to another review. Moving between the
+  // pages of the review shown is the review's own (see browserLocation).
+  const shown = useRef(result);
+  useEffect(() => {
+    shown.current = result;
+  }, [result]);
+  useEffect(() => {
+    let latest = 0;
+    const moved = () => {
+      const request = initialRequest();
+      const ask = ++latest;
+      if (!request) {
+        setResult(null);
+        return;
+      }
+      if (named(shown.current)) return;
+      setLoading(true);
+      void request().then((loaded) => {
+        if (ask !== latest) return;
+        setResult(loaded);
+        setLoading(false);
+      });
+    };
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
   }, []);
 
   const bundle = result?.ok ? result.bundle : null;
@@ -120,12 +161,20 @@ export function App() {
     [bundle, fromServer]
   );
 
+  // Opening a review is an entry in the browser's history: back leads to where it was opened from.
   const open = (loaded: LoadResult) => {
     setResult(loaded);
-    if (loaded.ok && loaded.kind === "service") setQuery(`?review=${prParam(loaded.bundle.pr)}`);
-    else if (loaded.ok && loaded.kind === "demo") setQuery("?demo");
-    else if (loaded.ok && loaded.kind === "url") setQuery(`?bundle=${encodeURIComponent(loaded.source)}`);
-    else setQuery("");
+    if (loaded.ok) pushQuery(queryOf(loaded));
+    else replaceQuery("");
+  };
+
+  // The logo in a review: the list of PRs, or (on a static host) the start to open another review.
+  const home = {
+    label: fromServer ? "Your PRs" : "Open another review",
+    onClick: () => {
+      setResult(null);
+      pushQuery("");
+    },
   };
 
   const changeTheme = (next: Theme) => {
@@ -177,24 +226,10 @@ export function App() {
               ) : (
                 <ThemeToggle theme={theme} onChange={changeTheme} />
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setResult(null);
-                  setQuery("");
-                }}
-                title={fromServer ? "Your PRs" : "Open another review"}
-                aria-label={fromServer ? "Your PRs" : "Open another review"}
-                className={iconButton}
-              >
-                {fromServer ? (
-                  <LayoutList className="size-4" aria-hidden />
-                ) : (
-                  <FolderOpen className="size-4" aria-hidden />
-                )}
-              </button>
             </>
           }
+          location={browserLocation}
+          home={home}
         />
         {fromServer && settingsDialog}
       </>

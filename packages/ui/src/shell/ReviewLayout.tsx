@@ -12,11 +12,11 @@ import { ScrollMarks } from "./ScrollMarks";
 import { Toasts } from "../primitives/Toasts";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { StepFooter } from "./StepFooter";
-import { TopBar } from "./TopBar";
+import { TopBar, type Home } from "./TopBar";
 
 /** Top bar, the layer's pages on the left, breadcrumbs over the current page, and back/next at the bottom. */
-export function ReviewLayout({ actions }: { actions?: ReactNode }) {
-  const { position, step } = useReview();
+export function ReviewLayout({ actions, home }: { actions?: ReactNode; home?: Home | undefined }) {
+  const { position, step, target, clearTarget } = useReview();
   const main = useRef<HTMLElement>(null);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
 
@@ -39,9 +39,25 @@ export function ReviewLayout({ actions }: { actions?: ReactNode }) {
     if (!stay) page.focus({ preventScroll: true });
   }, [position.index]);
 
+  // A page reached to show something (a comment, from the submit page) scrolls it into view once
+  // it's there: its code renders a moment after the page.
+  useEffect(() => {
+    if (!target) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const element = target.id ? main.current?.querySelector(`[data-rv-id="${CSS.escape(target.id)}"]`) : null;
+      if (element || !target.id || ++tries > 30) {
+        clearInterval(timer);
+        element?.scrollIntoView({ block: "center" });
+        clearTarget();
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [target, clearTarget]);
+
   return (
     <div className="rv:flex rv:h-full rv:min-h-0 rv:flex-col">
-      <TopBar actions={actions} />
+      <TopBar actions={actions} home={home} />
       <div className="rv:flex rv:min-h-0 rv:flex-1">
         <PathNav width={sidebarWidth} />
         <SidebarHandle width={sidebarWidth} onResize={setSidebarWidth} onDone={saveSidebarWidth} />

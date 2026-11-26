@@ -138,6 +138,26 @@ export function stepForGroup(path: Step[], groupId: string): number {
   return index >= 0 ? index : path.findIndex((step) => step.kind === "harmless");
 }
 
+/**
+ * The page that shows lines of a file of the PR: the code page of the group whose change holds
+ * them, or its page where it has no code page; -1 for lines no change of the PR holds.
+ */
+export function stepForLines(
+  model: ReviewModel,
+  path: Step[],
+  at: { path: string; side: "old" | "new"; startLine: number }
+): number {
+  const file = model.bundle.files.find((f) => f.path === at.path || (at.side === "old" && f.previousPath === at.path));
+  const hunk = file?.hunks.find((h) => {
+    const [start, count] = at.side === "old" ? [h.oldStart, h.oldLines] : [h.newStart, h.newLines];
+    return at.startLine >= start && at.startLine < start + Math.max(count, 1);
+  });
+  const group = hunk && model.groupByHunk.get(hunk.id);
+  if (!group) return -1;
+  const details = path.findIndex((step) => step.kind === "details" && step.groupId === group.id);
+  return details >= 0 ? details : stepForGroup(path, group.id);
+}
+
 export function stepForKind(path: Step[], kind: "big-picture" | "structure" | "harmless" | "summary"): number {
   return path.findIndex((step) => step.kind === kind);
 }

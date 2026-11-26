@@ -1,14 +1,24 @@
-import { Check, ChevronRight, Copy, ExternalLink, OctagonX, TriangleAlert } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  MessageSquare,
+  OctagonX,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { findAnswer, isAnswered, progress } from "../model/answers";
 import { threadOf } from "../model/github-sync";
 import { buildReviewDraft, draftToMarkdown, type ReviewComment } from "../model/output";
+import { FileName } from "../code/CodeBlock";
 import { OnGitHub } from "../code/GitHubThread";
 import { CommentBody } from "../code/LineComments";
 import { SubmitOnGitHub } from "./SubmitOnGitHub";
 import { Button } from "../primitives/Button";
 import { Fold } from "../primitives/Fold";
-import { Markdown } from "../primitives/Markdown";
+import { Avatar } from "../primitives/Avatar";
 import { Page } from "../primitives/Page";
 import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { TriageDot } from "../review/tags";
@@ -30,7 +40,8 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 
 /** The end of the review: what goes to the author, what's still open, and how to send it. */
 export function SummaryPage() {
-  const { model, answers, goToQuestion, goToGroup, seen, github, resume } = useReview();
+  const { model, answers, goToQuestion, goToGroup, goToLines, seen, github, resume } = useReview();
+  const viewer = github.review?.viewer;
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   const draft = buildReviewDraft(model, answers);
   const markdown = draftToMarkdown(model, draft);
@@ -73,43 +84,78 @@ export function SummaryPage() {
         {draft.comments.length === 0 ? (
           <p className="rv:text-muted">Nothing to change so far.</p>
         ) : (
-          <ol className="rv:divide-y rv:divide-line rv:border-y rv:border-line">
+          // One card, a comment per section, as they'll be on GitHub: where it goes as the header
+          // (the lines, or the PR as a whole), who writes it, what it says.
+          <ol className="rv:divide-y rv:divide-line rv:overflow-hidden rv:rounded-lg rv:border rv:border-line rv:bg-surface">
             {draft.comments.map((comment) => (
-              <li key={comment.id} className="rv:space-y-1.5 rv:py-4">
-                <div className="rv:flex rv:flex-wrap rv:items-baseline rv:gap-x-3">
-                  {comment.questionId && comment.title ? (
-                    <button
-                      type="button"
-                      onClick={() => goToQuestion(comment.questionId!)}
-                      className="rv:font-medium rv:transition-colors rv:hover:text-accent"
-                    >
-                      {comment.title}
-                    </button>
+              <li key={comment.id}>
+                <header className="rv:flex rv:min-w-0 rv:items-center rv:gap-2.5 rv:border-b rv:border-line rv:bg-sunken/60 rv:px-4 rv:py-2.5 rv:text-[13px]">
+                  {comment.quote ? (
+                    <>
+                      <FileName path={comment.quote.path} />
+                      <span className="rv:shrink-0 rv:font-mono rv:text-xs rv:text-muted">
+                        {comment.quote.startLine === comment.quote.endLine
+                          ? `line ${comment.quote.startLine}`
+                          : `lines ${comment.quote.startLine}–${comment.quote.endLine}`}
+                      </span>
+                    </>
                   ) : (
-                    <span className="rv:font-medium">Comment on the code</span>
+                    <>
+                      <MessageSquare className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
+                      <span className="rv:text-muted">On the PR as a whole</span>
+                    </>
                   )}
-                  {github.available && <CommentOnGitHub comment={comment} />}
-                  {comment.quote && (
-                    <a
-                      href={comment.quote.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rv:inline-flex rv:items-center rv:gap-1 rv:font-mono rv:text-xs rv:text-accent rv:transition-colors rv:hover:underline"
-                    >
-                      {comment.quote.path}:{comment.quote.startLine}
-                      {comment.quote.endLine !== comment.quote.startLine && `–${comment.quote.endLine}`}
-                      <ExternalLink className="rv:size-3" aria-hidden />
-                    </a>
-                  )}
-                </div>
-                {comment.questionId ? (
-                  <Markdown className="rv:text-[14px] rv:text-muted">{comment.body}</Markdown>
-                ) : (
-                  <CommentBody
-                    body={comment.body}
-                    original={comment.quote?.code ? comment.quote.code.split("\n") : undefined}
-                  />
-                )}
+                  <span className="rv:ml-auto rv:flex rv:shrink-0 rv:items-center rv:gap-3">
+                    {github.available && <CommentOnGitHub comment={comment} />}
+                    {/* Without GitHub there, the lines on GitHub; with it, the comment links there. */}
+                    {comment.quote && !github.available && (
+                      <a
+                        href={comment.quote.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="The lines on GitHub"
+                        title="The lines on GitHub"
+                        className="rv:text-muted rv:transition-colors rv:hover:text-accent"
+                      >
+                        <ExternalLink className="rv:size-3.5" aria-hidden />
+                      </a>
+                    )}
+                  </span>
+                </header>
+                <article className="rv:space-y-1.5 rv:px-4 rv:py-4">
+                  <p className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
+                    {viewer && <Avatar who={viewer} size={18} />}
+                    <span className="rv:font-medium rv:text-fg">You</span>
+                    {/* Where it was written: its decision, or its lines in the review's code. */}
+                    {comment.questionId && comment.title ? (
+                      <button
+                        type="button"
+                        onClick={() => goToQuestion(comment.questionId!)}
+                        className="rv:inline-flex rv:min-w-0 rv:items-center rv:gap-1 rv:transition-colors rv:hover:text-accent"
+                      >
+                        <span className="rv:truncate">on “{comment.title}”</span>
+                        <ArrowRight className="rv:size-3 rv:shrink-0" aria-hidden />
+                      </button>
+                    ) : (
+                      comment.quote && (
+                        <button
+                          type="button"
+                          onClick={() => goToLines(comment.quote!, comment.id)}
+                          className="rv:inline-flex rv:items-center rv:gap-1 rv:transition-colors rv:hover:text-accent"
+                        >
+                          in the code
+                          <ArrowRight className="rv:size-3" aria-hidden />
+                        </button>
+                      )
+                    )}
+                  </p>
+                  <div className="rv:pl-[26px]">
+                    <CommentBody
+                      body={comment.body}
+                      original={comment.quote?.code ? comment.quote.code.split("\n") : undefined}
+                    />
+                  </div>
+                </article>
               </li>
             ))}
           </ol>

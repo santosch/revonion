@@ -7,6 +7,8 @@ import type { ViewedSync } from "./model/viewed";
 import { ReviewLayout } from "./shell/ReviewLayout";
 import { ReviewProvider } from "./state/ReviewProvider";
 import type { NewRound } from "./state/context";
+import type { StepLocation } from "./model/location";
+import type { Home } from "./shell/TopBar";
 import type { DiffMode } from "./model/preferences";
 import { cx } from "./util";
 
@@ -45,7 +47,14 @@ export interface RevonionProps {
    * itself can hold the focus, so a click anywhere in it keeps its shortcuts working.
    */
   shortcuts?: "global" | "within";
-  /** The host's own controls, shown at the end of the top bar (e.g. theme, open another review). */
+  /**
+   * Where the host keeps the page shown (for a standalone app: the browser's address and history),
+   * so back and forward move between the review's pages. Without it, the review keeps its page alone.
+   */
+  location?: StepLocation;
+  /** Where the logo leads, e.g. the host's list of reviews, and what it says there. */
+  home?: Home;
+  /** The host's own controls, shown at the end of the top bar (e.g. theme, settings). */
   actions?: ReactNode;
   className?: string;
 }
@@ -64,6 +73,8 @@ export function Revonion({
   onDiffModeChange,
   theme = "system",
   shortcuts = "global",
+  location,
+  home,
   actions,
   className,
 }: RevonionProps) {
@@ -89,8 +100,9 @@ export function Revonion({
           onDiffModeChange={onDiffModeChange}
           shortcuts={shortcuts}
           root={root}
+          location={location}
         >
-          <ReviewLayout actions={actions} />
+          <ReviewLayout actions={actions} home={home} />
         </ReviewProvider>
       </MotionConfig>
     </div>

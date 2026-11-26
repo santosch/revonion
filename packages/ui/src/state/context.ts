@@ -47,6 +47,14 @@ export interface ReviewContextValue {
   goToGroup: (groupId: string) => void;
   goToQuestion: (questionId: string) => void;
   goToSummary: () => void;
+  /**
+   * Goes to the page with the code of these lines; their file opens there, and the element with
+   * `id` (a comment) scrolls into view.
+   */
+  goToLines: (at: { path: string; side: "old" | "new"; startLine: number }, id?: string) => void;
+  /** Where `goToLines` leads, until the page shows it. */
+  target: { path: string; id?: string } | null;
+  clearTarget: () => void;
   /** What the current page can mark as seen, and how; undefined where there's no group. */
   seenHere: { groupIds: string[]; state: "reviewed" | "skimmed" } | undefined;
   /** Marks `seenHere` and goes on. Seen is always the reviewer's own action, never just moving on. */

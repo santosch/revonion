@@ -10,12 +10,18 @@ import { LayerLogo } from "./LayerLogo";
 import { layerOf } from "../model/path";
 import { SyncNotice } from "./SyncNotice";
 
+/** Where the logo leads (the host's list of reviews, say), and what it says there. */
+export interface Home {
+  label: string;
+  onClick: () => void;
+}
+
 /**
  * The one bar on top: which PR (by whom, where it stands on GitHub), which layer, how far along,
  * and the view settings. What GitHub shows now comes with the review read from it; without
  * GitHub, what the review knows.
  */
-export function TopBar({ actions }: { actions?: ReactNode }) {
+export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | undefined }) {
   const { model, answers, diffMode, setDiffMode, diffModeHere, setHelpOpen, seen, step, github } = useReview();
   const { pr, round } = model.bundle;
   const listing = github.review?.pr;
@@ -24,7 +30,19 @@ export function TopBar({ actions }: { actions?: ReactNode }) {
   return (
     <header className="rv:flex rv:h-14 rv:shrink-0 rv:items-center rv:gap-4 rv:border-b rv:border-line rv:px-4">
       <div className="rv:flex rv:min-w-0 rv:flex-1 rv:items-center rv:gap-2 rv:text-[13px]">
-        <LayerLogo layer={layerOf(step)} className="rv:mr-1 rv:size-7 rv:shrink-0" />
+        {home ? (
+          <button
+            type="button"
+            onClick={home.onClick}
+            title={home.label}
+            aria-label={home.label}
+            className="rv:mr-1 rv:shrink-0 rv:rounded-md rv:transition-opacity rv:hover:opacity-75"
+          >
+            <LayerLogo layer={layerOf(step)} className="rv:size-7" />
+          </button>
+        ) : (
+          <LayerLogo layer={layerOf(step)} className="rv:mr-1 rv:size-7 rv:shrink-0" />
+        )}
         <span title={`By ${author.login}`} className="rv:shrink-0">
           <Avatar who={author} size={22} />
         </span>

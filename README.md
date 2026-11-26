@@ -119,7 +119,7 @@ import { parseBundle } from "revonion/schema";
 <Revonion bundle={review} answerStore={store} shortcuts="within" />
 ```
 
-The host passes stores for answers, viewed files and the GitHub review. `revonion start` starts the local server without opening anything and prints `{"port":…,"pid":…}`; its API (reviews, generating, answers, the GitHub review) is described in [ARCHITECTURE.md](./ARCHITECTURE.md#the-local-server).
+The host passes stores for answers, viewed files and the GitHub review; optionally a `location` (where it keeps the page shown, e.g. in its router, so back and forward move between the review's pages) and a `home` (where the logo leads). `revonion start` starts the local server without opening anything and prints `{"port":…,"pid":…}`; its API (reviews, generating, answers, the GitHub review) is described in [ARCHITECTURE.md](./ARCHITECTURE.md#the-local-server).
 
 ## Development
 

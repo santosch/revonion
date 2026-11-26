@@ -1,5 +1,5 @@
 import type { ReviewAnswers, ReviewBundle } from "@revonion/schema";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   answersMatchBundle,
   emptyAnswers,
@@ -20,12 +20,14 @@ import {
   parentOf,
   stepForGroup,
   stepForKind,
+  stepForLines,
   stepForQuestion,
   stepKey,
   trail,
   waitsAsHarmless,
 } from "../model/path";
 import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
+import type { StepLocation } from "../model/location";
 import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
 import { newCommentId } from "../model/line-comments";
 import { ActionNeeded, dismissToast, showToast, toastError } from "../model/toasts";
@@ -61,6 +63,8 @@ export interface ReviewProviderProps {
   onDiffModeChange?: ((mode: DiffMode) => void) | undefined;
   /** Shortcuts on the whole page, or only while focus is inside the review. */
   shortcuts: "global" | "within";
+  /** Where the host keeps the page shown, so back and forward move between pages; else the review keeps it alone. */
+  location?: StepLocation | undefined;
   /** The element shortcuts and focus actions are scoped to. */
   root: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -81,6 +85,7 @@ export function ReviewProvider({
   diffMode: hostDiffMode,
   onDiffModeChange,
   shortcuts,
+  location,
   root,
   children,
 }: ReviewProviderProps) {
@@ -90,14 +95,20 @@ export function ReviewProvider({
   const reviewKey = answersStorageKey(bundle);
 
   const [answers, setAnswers] = useState<ReviewAnswers>(() => emptyAnswers(bundle));
+  // Opens at the page the host's location names (a link, back or forward to this review), else
+  // where the reviewer last was.
   const [position, setPosition] = useState<Position>(() => {
-    const saved = loadPosition(reviewKey);
-    const index = saved ? path.findIndex((step) => stepKey(step) === saved) : -1;
+    const find = (key: string | null | undefined) => (key ? path.findIndex((step) => stepKey(step) === key) : -1);
+    const named = find(location?.current());
+    const index = named >= 0 ? named : find(loadPosition(reviewKey));
     return { index: Math.max(0, index), direction: 1 };
   });
   const [ownDiffMode, setOwnDiffMode] = useState<DiffMode>(loadDiffMode);
   const diffMode = hostDiffMode ?? ownDiffMode;
   const [helpOpen, setHelpOpen] = useState(false);
+  // Where goToLines leads, until the page shows it.
+  const [sentTo, setSentTo] = useState<{ path: string; id?: string } | null>(null);
+  const clearTarget = useCallback(() => setSentTo(null), []);
   // Saved answers load once. Changes made before they arrive are replayed on top of them; nothing
   // is saved until the load settled, and never over answers that failed to load.
   const load = useRef<"pending" | "done" | "failed">("pending");
@@ -327,6 +338,28 @@ export function ReviewProvider({
     savePosition(reviewKey, stepKey(step));
   }, [reviewKey, step]);
 
+  // The host's location follows the page: a move is a new entry in its history, the page the review
+  // opens at only takes the place of the entry it opened with.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!location) return;
+    const key = stepKey(step);
+    if (location.current() !== key) {
+      if (placed.current) location.navigate(key);
+      else location.name(key);
+    }
+    placed.current = true;
+  }, [location, step]);
+  // Back and forward in the host's history move to the page it names.
+  useEffect(
+    () =>
+      location?.listen((key) => {
+        const index = key ? path.findIndex((s) => stepKey(s) === key) : -1;
+        if (index >= 0) setPosition((p) => ({ index, direction: index >= p.index ? 1 : -1 }));
+      }),
+    [location, path]
+  );
+
   const update = (change: (current: ReviewAnswers) => ReviewAnswers) => {
     changed.current = true;
     if (load.current === "pending") early.current.push(change);
@@ -377,6 +410,14 @@ export function ReviewProvider({
     goToGroup: (groupId) => go(stepForGroup(path, groupId)),
     goToQuestion: (questionId) => go(stepForQuestion(path, questionId)),
     goToSummary: () => go(stepForKind(path, "summary")),
+    goToLines: (at, id) => {
+      const index = stepForLines(model, path, at);
+      if (index < 0) return;
+      setSentTo({ path: at.path, ...(id ? { id } : {}) });
+      go(index);
+    },
+    target: sentTo,
+    clearTarget,
     seenHere: seenHere(),
     markSeenAndNext: () => {
       const target = seenHere();

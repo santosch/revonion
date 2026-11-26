@@ -104,11 +104,14 @@ function FileRow({
   /** The warnings of the groups shown. */
   warnings: CodeWarnings["warnings"];
 }) {
-  const { model, diffMode } = useReview();
+  const { model, diffMode, target } = useReview();
   const { file, hunks } = groupFile;
   const aside = asideOf(file, hunks);
-  // Open where the code is to be read, unless there is little to read in it; a warning in it opens it.
-  const [open, setOpen] = useState(() => startOpen && (!aside || warnings.some((w) => w.anchor.path === file.path)));
+  // Open where the code is to be read, unless there is little to read in it; a warning in it opens
+  // it, and so does being where the reviewer was sent (a comment in it).
+  const [open, setOpen] = useState(
+    () => target?.path === file.path || (startOpen && (!aside || warnings.some((w) => w.anchor.path === file.path)))
+  );
   const stats = countLines(hunks);
   if (open) {
     return (
