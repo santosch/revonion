@@ -56,9 +56,12 @@ export function StepFooter() {
             {seenHere.state === "reviewed" ? "Reviewed, next" : "Skimmed, next"}
           </Button>
         ))}
-      <Button variant={stopFirst ? "secondary" : "primary"} onClick={next} disabled={isLast} shortcut="→">
-        Next
-      </Button>
+      {/* The submit page is the last: nothing comes after it, so there is no Next. */}
+      {!isLast && (
+        <Button variant={stopFirst ? "secondary" : "primary"} onClick={next} shortcut="→">
+          Next
+        </Button>
+      )}
       <Dialog open={stopping} onClose={() => setStopping(false)} title="Stop the review here">
         <StopForm
           onCancel={() => setStopping(false)}

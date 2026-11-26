@@ -1,5 +1,5 @@
 import type { ReviewEvent, ReviewVerdict } from "@revonion/schema";
-import { Check, ExternalLink, MessageSquare, Send } from "lucide-react";
+import { Check, ExternalLink, FileDiff, MessageSquare, Send, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GitHubTag } from "../code/GitHubThread";
 import { otherThreads, reviewText, threadsNotAtCode } from "../model/github-sync";
@@ -15,10 +15,29 @@ import { cx, plural } from "../util";
 // Submitting the review on GitHub. Its comments are there already, in the reviewer's pending
 // review; submitting adds the review's own text and the verdict, and makes it visible to others.
 
-const EVENTS: { value: ReviewEvent; label: string; hint: string }[] = [
-  { value: "COMMENT", label: "Comment", hint: "Feedback without a verdict." },
-  { value: "APPROVE", label: "Approve", hint: "It can be merged." },
-  { value: "REQUEST_CHANGES", label: "Request changes", hint: "It needs changes before it's merged." },
+/** The verdicts, each in its colour when picked: green, yellow, red. */
+const EVENTS: { value: ReviewEvent; label: string; hint: string; icon: LucideIcon; tone: string }[] = [
+  {
+    value: "APPROVE",
+    label: "Approve",
+    hint: "It can be merged.",
+    icon: Check,
+    tone: "rv:bg-approve-soft rv:text-approve-text",
+  },
+  {
+    value: "COMMENT",
+    label: "Comment",
+    hint: "Feedback without a verdict.",
+    icon: MessageSquare,
+    tone: "rv:bg-routine-soft rv:text-routine-text",
+  },
+  {
+    value: "REQUEST_CHANGES",
+    label: "Request changes",
+    hint: "It needs changes before it's merged.",
+    icon: FileDiff,
+    tone: "rv:bg-needs-soft rv:text-needs-text",
+  },
 ];
 
 /** The verdicts a review can be submitted with, as GitHub records them. */
@@ -89,68 +108,69 @@ export function SubmitOnGitHub() {
                 : "Nothing waits in your pending review on GitHub."}
         </p>
 
-        <label className="rv:block rv:space-y-1.5">
-          <span className="rv:text-xs rv:text-muted">The review's text</span>
+        {/* One box, like one big text field: the verdict on top, the review's text, then submitting. */}
+        <div className="rv:overflow-hidden rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:transition-colors rv:focus-within:border-accent">
+          <div
+            role="radiogroup"
+            aria-label="Verdict"
+            className="rv:grid rv:grid-cols-3 rv:gap-1.5 rv:border-b rv:border-line rv:p-1.5"
+          >
+            {EVENTS.map((option) => {
+              const disabled = own && option.value !== "COMMENT";
+              const selected = event === option.value;
+              const Icon = option.icon;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={disabled}
+                  title={disabled ? "Not on your own PR." : option.hint}
+                  onClick={() => setPicked(option.value)}
+                  className={cx(
+                    "rv:flex rv:min-w-0 rv:items-center rv:justify-center rv:gap-2 rv:rounded-md rv:px-3 rv:py-2 rv:text-[13.5px] rv:font-medium rv:transition-colors rv:disabled:opacity-40",
+                    selected ? option.tone : "rv:text-muted rv:enabled:hover:bg-sunken/70 rv:enabled:hover:text-fg"
+                  )}
+                >
+                  <Icon className="rv:size-4 rv:shrink-0" aria-hidden />
+                  <span className="rv:truncate">{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
           <textarea
-            rows={3}
+            rows={4}
             value={answers.summary ?? ""}
             onChange={(e) => setSummary(e.target.value)}
             placeholder="Your words on the PR as a whole. Optional."
-            className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:text-sm rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
+            aria-label="The review's text"
+            className="rv:block rv:w-full rv:resize-y rv:bg-transparent rv:px-4 rv:py-3 rv:text-sm rv:placeholder:text-subtle rv:focus:outline-none"
           />
-          {more && (
-            <span className="rv:block rv:text-xs rv:text-muted">
-              The text also says where you stopped, and the comments GitHub has no place for in the PR's files.
+          <div className="rv:flex rv:flex-wrap rv:items-center rv:justify-end rv:gap-x-4 rv:gap-y-2 rv:px-3 rv:pb-3">
+            {/* What to know before submitting: a failure, a verdict given already, what the text adds, or what the verdict means. */}
+            <span
+              className={cx(
+                "rv:min-w-0 rv:flex-1 rv:pl-1 rv:text-xs",
+                state.error ? "rv:text-needs-text" : "rv:text-muted"
+              )}
+            >
+              {state.error ??
+                (repeat
+                  ? `${ALREADY[event]} Comments, your words or another verdict can still go.`
+                  : more
+                    ? "The text also says where you stopped, and the comments GitHub has no place for in the PR's files."
+                    : EVENTS.find((o) => o.value === event)?.hint)}
             </span>
-          )}
-        </label>
-
-        <div role="radiogroup" aria-label="Verdict" className="rv:space-y-1.5">
-          {EVENTS.map((option) => {
-            const disabled = own && option.value !== "COMMENT";
-            const selected = event === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={disabled}
-                onClick={() => setPicked(option.value)}
-                className={cx(
-                  "rv:flex rv:w-full rv:items-start rv:gap-3 rv:rounded-lg rv:border rv:px-3.5 rv:py-2.5 rv:text-left rv:transition-colors rv:disabled:opacity-45",
-                  selected
-                    ? "rv:border-accent rv:bg-accent-soft"
-                    : "rv:border-line rv:enabled:hover:border-line-strong rv:enabled:hover:bg-sunken/60"
-                )}
-              >
-                <span className="rv:min-w-0 rv:flex-1">
-                  <span className="rv:block">{option.label}</span>
-                  <span className="rv:block rv:text-[13px] rv:text-muted">
-                    {disabled ? "Not on your own PR." : option.hint}
-                  </span>
-                </span>
-                {selected && <Check className="rv:mt-0.5 rv:size-4 rv:shrink-0 rv:text-accent" aria-hidden />}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="rv:flex rv:flex-wrap rv:items-center rv:gap-3">
-          <Button
-            variant="primary"
-            disabled={!ready || !something}
-            onClick={submit}
-            icon={<Send className="rv:size-4" aria-hidden />}
-          >
-            {state.submitting ? "Submitting…" : "Submit review"}
-          </Button>
-          {state.error && <span className="rv:text-[13px] rv:text-needs-text">{state.error}</span>}
-          {repeat && !state.error && (
-            <span className="rv:text-[13px] rv:text-muted">
-              {ALREADY[event]} Comments, your words or another verdict can still go.
-            </span>
-          )}
+            <Button
+              variant="primary"
+              disabled={!ready || !something}
+              onClick={submit}
+              icon={<Send className="rv:size-4" aria-hidden />}
+            >
+              {state.submitting ? "Submitting…" : "Submit review"}
+            </Button>
+          </div>
         </div>
       </section>
 

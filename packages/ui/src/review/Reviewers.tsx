@@ -29,7 +29,7 @@ import { cx, plural } from "../util";
 const VERDICT: Record<ReviewVerdict, { label: string; icon: LucideIcon; tone: string }> = {
   APPROVED: { label: "Approved", icon: Check, tone: "rv:bg-approve-soft rv:text-approve-text" },
   CHANGES_REQUESTED: { label: "Changes requested", icon: FileDiff, tone: "rv:bg-needs-soft rv:text-needs-text" },
-  COMMENTED: { label: "Commented", icon: MessageSquare, tone: "rv:bg-sunken rv:text-muted" },
+  COMMENTED: { label: "Commented", icon: MessageSquare, tone: "rv:bg-routine-soft rv:text-routine-text" },
   DISMISSED: { label: "Dismissed", icon: CircleSlash, tone: "rv:bg-sunken rv:text-muted" },
 };
 const WAITING = { label: "Waiting for a review", icon: Clock, tone: "rv:bg-sunken rv:text-subtle" };
