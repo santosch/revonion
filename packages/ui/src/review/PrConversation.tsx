@@ -11,7 +11,7 @@ import { SectionTitle } from "../primitives/Typography";
 import type { GitHubStatus } from "../state/useGitHubReview";
 
 // What was said on the PR as a whole, as on GitHub's conversation tab: people's and bots'
-// comments, and the reviews submitted with their verdict, one card of comments. Long texts (bots'
+// comments, and the reviews submitted with their verdict, each its own card. Long texts (bots'
 // reports, mostly) start cut short. A comment from here goes on the PR at once; it isn't part of
 // the pending review.
 
@@ -89,15 +89,20 @@ export function PrConversation({ github }: { github: GitHubStatus }) {
               {omitted} older {omitted === 1 ? "entry is" : "entries are"} only on GitHub.
             </p>
           )}
-          <Card as="ol" label="The PR's conversation on GitHub">
+          {/* Each comment its own card, as on GitHub: separate comments, not one conversation. */}
+          <ol aria-label="The PR's conversation on GitHub" className="rv:space-y-3">
             {posts.map((post) => (
-              <CardItem key={post.id}>
-                <CardBody>
-                  <Post post={post} />
-                </CardBody>
-              </CardItem>
+              <li key={post.id}>
+                <Card>
+                  <CardItem as="div">
+                    <CardBody>
+                      <Post post={post} />
+                    </CardBody>
+                  </CardItem>
+                </Card>
+              </li>
             ))}
-          </Card>
+          </ol>
         </>
       )}
       {github.canCommentOnPr && github.review !== null && <CommentOnPr github={github} />}
