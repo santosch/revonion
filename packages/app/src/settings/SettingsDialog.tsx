@@ -1,5 +1,5 @@
 import type { Agent, Profile, Runner, WritingStyle } from "@revonion/schema";
-import { ago, Avatar, SHORTCUT_HELP, when, type DiffMode } from "@revonion/ui";
+import { ago, Avatar, DiffOptionsList, SHORTCUT_HELP, when, type DiffMode, type DiffOptions } from "@revonion/ui";
 import {
   Check,
   CircleArrowUp,
@@ -500,33 +500,48 @@ function LayoutPreview({ mode }: { mode: DiffMode }) {
   );
 }
 
-function DiffSection({ mode, onMode }: { mode: DiffMode; onMode: (mode: DiffMode) => void }) {
+function DiffSection({
+  mode,
+  onMode,
+  options,
+  onOptions,
+}: {
+  mode: DiffMode;
+  onMode: (mode: DiffMode) => void;
+  options: DiffOptions;
+  onOptions: (options: DiffOptions) => void;
+}) {
   return (
-    <Setting
-      title="Layout"
-      text="Split needs a wide window; on a narrow one, unified reads better. In a review, d switches between them."
-    >
-      <div role="radiogroup" aria-label="Diff layout" className="grid grid-cols-2 gap-3">
-        {LAYOUTS.map(({ value, label, text }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={mode === value}
-            onClick={() => onMode(value)}
-            className={`space-y-2 rounded-lg p-1.5 text-left ring-1 transition ${
-              mode === value ? "ring-2 ring-(--rv-accent)" : "ring-(--rv-line-strong) hover:ring-(--rv-subtle)"
-            }`}
-          >
-            <LayoutPreview mode={value} />
-            <span className="block space-y-0.5 px-1 pb-0.5">
-              <span className="block text-[13px] font-medium">{label}</span>
-              <span className="block text-[12px] leading-snug text-(--rv-muted)">{text}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </Setting>
+    <>
+      <Setting
+        title="Layout"
+        text="Split needs a wide window; on a narrow one, unified reads better. In a review, d switches between them."
+      >
+        <div role="radiogroup" aria-label="Diff layout" className="grid grid-cols-2 gap-3">
+          {LAYOUTS.map(({ value, label, text }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              onClick={() => onMode(value)}
+              className={`space-y-2 rounded-lg p-1.5 text-left ring-1 transition ${
+                mode === value ? "ring-2 ring-(--rv-accent)" : "ring-(--rv-line-strong) hover:ring-(--rv-subtle)"
+              }`}
+            >
+              <LayoutPreview mode={value} />
+              <span className="block space-y-0.5 px-1 pb-0.5">
+                <span className="block text-[13px] font-medium">{label}</span>
+                <span className="block text-[12px] leading-snug text-(--rv-muted)">{text}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Setting>
+      <Setting title="Less to read" text="What the diff leaves out or folds, so the changes that matter stand out.">
+        <DiffOptionsList options={options} onChange={onOptions} />
+      </Setting>
+    </>
   );
 }
 
@@ -569,6 +584,8 @@ interface Props {
   onTheme: (theme: Theme) => void;
   diffMode: DiffMode;
   onDiffMode: (mode: DiffMode) => void;
+  diffOptions: DiffOptions;
+  onDiffOptions: (options: DiffOptions) => void;
   /** How reviews are made; without it (no server to make them), the section isn't there. */
   generation?: GenerationSettings;
   /** Whether a newer Revonion is out; without it (no server to ask), the section isn't there. */
@@ -583,6 +600,8 @@ export function SettingsDialog({
   onTheme,
   diffMode,
   onDiffMode,
+  diffOptions,
+  onDiffOptions,
   generation,
   updates,
 }: Props) {
@@ -664,7 +683,9 @@ export function SettingsDialog({
               {shown.id === "profile" && <ProfileSection />}
               {shown.id === "generation" && generation && <GenerationSection settings={generation} />}
               {shown.id === "appearance" && <AppearanceSection theme={theme} onTheme={onTheme} />}
-              {shown.id === "diff" && <DiffSection mode={diffMode} onMode={onDiffMode} />}
+              {shown.id === "diff" && (
+                <DiffSection mode={diffMode} onMode={onDiffMode} options={diffOptions} onOptions={onDiffOptions} />
+              )}
               {shown.id === "keyboard" && <KeyboardSection />}
               {shown.id === "updates" && updates && <UpdatesSection updates={updates} />}
             </div>

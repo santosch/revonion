@@ -9,6 +9,7 @@ import { useReview } from "../state/context";
 import { LayerLogo } from "./LayerLogo";
 import { layerOf } from "../model/path";
 import { SyncNotice } from "./SyncNotice";
+import { DiffMenu } from "./DiffMenu";
 
 /** Where the logo leads (the host's list of reviews, say), and what it says there. */
 export interface Home {
@@ -92,6 +93,7 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
             ]}
           />
         )}
+        <DiffMenu />
         <Button
           variant="quiet"
           size="sm"

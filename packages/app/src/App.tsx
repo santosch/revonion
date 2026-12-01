@@ -1,11 +1,14 @@
 import {
   answersStorageKey,
   loadDiffMode,
+  loadDiffOptions,
   localStorageAnswerStore,
   Revonion,
   ReviewSkeleton,
   saveDiffMode,
+  saveDiffOptions,
   type DiffMode,
+  type DiffOptions,
 } from "@revonion/ui";
 import { Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -71,6 +74,11 @@ export function App() {
   const changeDiffMode = (mode: DiffMode) => {
     setDiffMode(mode);
     saveDiffMode(mode);
+  };
+  const [diffOptions, setDiffOptions] = useState<DiffOptions>(loadDiffOptions);
+  const changeDiffOptions = (options: DiffOptions) => {
+    setDiffOptions(options);
+    saveDiffOptions(options);
   };
   const generation = useGenerationSettings();
   // The reviews on this machine when the app runs on `revonion serve`, null on a static host;
@@ -191,6 +199,8 @@ export function App() {
       onTheme={changeTheme}
       diffMode={diffMode}
       onDiffMode={changeDiffMode}
+      diffOptions={diffOptions}
+      onDiffOptions={changeDiffOptions}
       generation={generation}
       {...(onServer ? { updates } : {})}
     />
@@ -209,7 +219,9 @@ export function App() {
           {...(githubSync ? { githubSync } : {})}
           {...(newRound ? { newRound } : {})}
           theme={theme}
-          {...(fromServer ? { diffMode, onDiffModeChange: changeDiffMode } : {})}
+          {...(fromServer
+            ? { diffMode, onDiffModeChange: changeDiffMode, diffOptions, onDiffOptionsChange: changeDiffOptions }
+            : {})}
           actions={
             <>
               {fromServer && <UpdateButton updates={updates} onOpen={() => setSettings("updates")} />}

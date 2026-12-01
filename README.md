@@ -79,7 +79,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 
 ## Settings
 
-The icons at the top of the dashboard (and the gear in a review) open the settings: your GitHub profile (the account of `gh auth login`, or `GITHUB_TOKEN`), how reviews are made, the theme, the diff view (split or unified), the keyboard shortcuts, and updates. Revonion checks every few hours whether a newer version is out (a checkout of this repository against GitHub, the npm package against npm) and shows an arrow at the top while one is, with the commands that update it.
+The icons at the top of the dashboard (and the gear in a review) open the settings: your GitHub profile (the account of `gh auth login`, or `GITHUB_TOKEN`), how reviews are made, the theme, the diff view (split or unified, and switches for hiding whitespace changes, folding formatting, showing moved code as moved and counting usages), the keyboard shortcuts, and updates. Revonion checks every few hours whether a newer version is out (a checkout of this repository against GitHub, the npm package against npm) and shows an arrow at the top while one is, with the commands that update it.
 
 - **Agent:** Claude Code (the default) or Codex. Each bills what it's signed in with: your subscription or an API key. Claude Code only gets to read the PR's checkout; Codex's sandbox can read your other files too.
 - **Where reviews are made:** on your machine, or in GitHub Actions (see below).
@@ -119,7 +119,7 @@ import { parseBundle } from "revonion/schema";
 <Revonion bundle={review} answerStore={store} shortcuts="within" />
 ```
 
-The host passes stores for answers, viewed files and the GitHub review; optionally a `location` (where it keeps the page shown, e.g. in its router, so back and forward move between the review's pages) and a `home` (where the logo leads). `revonion start` starts the local server without opening anything and prints `{"port":…,"pid":…}`; its API (reviews, generating, answers, the GitHub review) is described in [ARCHITECTURE.md](./ARCHITECTURE.md#the-local-server).
+The host passes stores for answers, viewed files and the GitHub review; optionally a `location` (where it keeps the page shown, e.g. in its router, so back and forward move between the review's pages), a `home` (where the logo leads), and `diffMode` and `diffOptions` with their `on…Change` when it keeps the diff's settings itself (without them, the review keeps its own, in its top bar). `revonion start` starts the local server without opening anything and prints `{"port":…,"pid":…}`; its API (reviews, generating, answers, the GitHub review) is described in [ARCHITECTURE.md](./ARCHITECTURE.md#the-local-server).
 
 ## Development
 

@@ -98,7 +98,7 @@ export function FileDiff({
   const [reformatted, setReformatted] = useState<ReadonlySet<string>>(() => new Set());
   // Moved code the reviewer opened, or folded where it starts open.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
-  const { model } = useReview();
+  const { model, diffOptions } = useReview();
   const codeComments = useCodeComments();
   const codeWarnings = useCodeWarnings();
   const lang = languageFor(file.path, file.language);
@@ -117,7 +117,10 @@ export function FileDiff({
 
   /** A hunk's lines; code it moves folds into a row, with only what changed on the way. */
   const hunkItems = (hunk: Hunk): DiffItem[] =>
-    withMoves(model, hunk.id, parsePatch(hunk)).flatMap((part): DiffItem[] => {
+    (diffOptions.showMoves
+      ? withMoves(model, hunk.id, parsePatch(hunk))
+      : [{ kind: "lines" as const, lines: parsePatch(hunk) }]
+    ).flatMap((part): DiffItem[] => {
       if (part.kind === "lines") return asItems(part.lines);
       const { move, side } = part;
       const here = side === "to" ? move.to : move.from;
@@ -157,7 +160,13 @@ export function FileDiff({
         const onIt =
           noted("old", hunk.oldStart, hunk.oldStart + hunk.oldLines - 1) ||
           noted("new", hunk.newStart, hunk.newStart + hunk.newLines - 1);
-        if (segment.shown && !onIt && !reformatted.has(hunk.id) && isFormattingOnly(hunk, file.path)) {
+        if (
+          segment.shown &&
+          diffOptions.foldFormatting &&
+          !onIt &&
+          !reformatted.has(hunk.id) &&
+          isFormattingOnly(hunk, file.path)
+        ) {
           const changed = hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
           items.push({
             kind: "row",

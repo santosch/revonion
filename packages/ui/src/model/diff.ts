@@ -164,3 +164,74 @@ export function codeWidth(lines: CodeLine[]): number {
   }
   return widest;
 }
+
+/** A line as compared when whitespace doesn't count (as `git diff -w`): without any, its indentation kept where asked. */
+const wordsOf = (text: string, indentation: boolean) => {
+  const words = text.replace(/\s+/g, "");
+  return indentation ? `${/^\s*/.exec(text)?.[0] ?? ""}${words}` : words;
+};
+
+/**
+ * The lines with changes in whitespace alone left out: a removed and an added line of the same
+ * change that read the same apart from whitespace show as one unchanged line (the new one). With
+ * `indentation`, a line's indentation still counts (where it carries meaning: Python, YAML…).
+ */
+export function withoutWhitespaceChanges(lines: CodeLine[], indentation: boolean): CodeLine[] {
+  const out: CodeLine[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (line.kind === "ctx") {
+      out.push(line);
+      i++;
+      continue;
+    }
+    // One change: the removed lines and the added lines that follow them, in either order.
+    let end = i;
+    while (end < lines.length && lines[end]!.kind !== "ctx") end++;
+    const change = lines.slice(i, end);
+    const removed = change.filter((l) => l.kind === "del");
+    const added = change.filter((l) => l.kind === "add");
+    out.push(...(pairUp(removed, added, indentation) ?? change));
+    i = end;
+  }
+  return out;
+}
+
+/** Removed and added lines with those that match apart from whitespace as context; null when none do. */
+function pairUp(removed: CodeLine[], added: CodeLine[], indentation: boolean): CodeLine[] | null {
+  if (removed.length === 0 || added.length === 0) return null;
+  const a = removed.map((l) => wordsOf(l.text, indentation));
+  const b = added.map((l) => wordsOf(l.text, indentation));
+  // The longest run of matching lines in order (classic LCS); changes are short.
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let x = a.length - 1; x >= 0; x--) {
+    for (let y = b.length - 1; y >= 0; y--) {
+      lcs[x]![y] = a[x] === b[y] ? lcs[x + 1]![y + 1]! + 1 : Math.max(lcs[x + 1]![y]!, lcs[x]![y + 1]!);
+    }
+  }
+  if (lcs[0]![0] === 0) return null;
+  const out: CodeLine[] = [];
+  let pendingDel: CodeLine[] = [];
+  let pendingAdd: CodeLine[] = [];
+  const flush = () => {
+    out.push(...pendingDel, ...pendingAdd);
+    pendingDel = [];
+    pendingAdd = [];
+  };
+  let x = 0;
+  let y = 0;
+  while (x < a.length && y < b.length) {
+    if (a[x] === b[y]) {
+      flush();
+      out.push({ kind: "ctx", oldNo: removed[x]!.oldNo!, newNo: added[y]!.newNo!, text: added[y]!.text });
+      x++;
+      y++;
+    } else if (lcs[x + 1]![y]! >= lcs[x]![y + 1]!) pendingDel.push(removed[x++]!);
+    else pendingAdd.push(added[y++]!);
+  }
+  pendingDel.push(...removed.slice(x));
+  pendingAdd.push(...added.slice(y));
+  flush();
+  return out;
+}

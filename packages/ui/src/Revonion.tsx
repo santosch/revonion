@@ -9,7 +9,7 @@ import { ReviewProvider } from "./state/ReviewProvider";
 import type { NewRound } from "./state/context";
 import type { StepLocation } from "./model/location";
 import type { Home } from "./shell/TopBar";
-import type { DiffMode } from "./model/preferences";
+import type { DiffMode, DiffOptions } from "./model/preferences";
 import { cx } from "./util";
 
 export interface RevonionProps {
@@ -39,6 +39,13 @@ export interface RevonionProps {
    */
   diffMode?: DiffMode;
   onDiffModeChange?: (mode: DiffMode) => void;
+  /**
+   * What the diff does to make less to read (whitespace, formatting, moves, usage counts), when the
+   * host keeps it, e.g. in its settings, with changes through `onDiffOptionsChange`. Without it,
+   * the review sets them in its diff menu and remembers them in this browser.
+   */
+  diffOptions?: DiffOptions;
+  onDiffOptionsChange?: (options: DiffOptions) => void;
   /** "system" follows the OS. */
   theme?: "light" | "dark" | "system";
   /**
@@ -71,6 +78,8 @@ export function Revonion({
   newRound,
   diffMode,
   onDiffModeChange,
+  diffOptions,
+  onDiffOptionsChange,
   theme = "system",
   shortcuts = "global",
   location,
@@ -98,6 +107,8 @@ export function Revonion({
           newRound={newRound}
           diffMode={diffMode}
           onDiffModeChange={onDiffModeChange}
+          diffOptions={diffOptions}
+          onDiffOptionsChange={onDiffOptionsChange}
           shortcuts={shortcuts}
           root={root}
           location={location}

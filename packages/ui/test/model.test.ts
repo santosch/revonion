@@ -14,7 +14,8 @@ import {
   visitGroup,
   warningState,
 } from "../src/model/answers";
-import { anchorExcerpt, parsePatch, snippetWithChanges } from "../src/model/diff";
+import { anchorExcerpt, parsePatch, snippetWithChanges, withoutWhitespaceChanges } from "../src/model/diff";
+import { DEFAULT_DIFF_OPTIONS, loadDiffOptions, saveDiffOptions, writePreference } from "../src/model/preferences";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
 import {
   AnswersChanged,
@@ -334,5 +335,49 @@ describe("answers saved from two front ends", () => {
     } finally {
       globalThis.localStorage = before;
     }
+  });
+});
+
+describe("withoutWhitespaceChanges", () => {
+  const lines = parsePatch({
+    id: "h",
+    oldStart: 1,
+    oldLines: 4,
+    newStart: 1,
+    newLines: 4,
+    patch: " if (a) {\n-  run(x,y);\n-  stop();\n+    run(x, y);\n+    halt();\n }",
+    role: "code",
+  });
+
+  it("shows lines that differ only in whitespace as unchanged, the rest as changed", () => {
+    expect(withoutWhitespaceChanges(lines, false)).toEqual([
+      { kind: "ctx", oldNo: 1, newNo: 1, text: "if (a) {" },
+      { kind: "ctx", oldNo: 2, newNo: 2, text: "    run(x, y);" },
+      { kind: "del", oldNo: 3, text: "  stop();" },
+      { kind: "add", newNo: 3, text: "    halt();" },
+      { kind: "ctx", oldNo: 4, newNo: 4, text: "}" },
+    ]);
+  });
+
+  it("keeps a change in indentation where indentation counts", () => {
+    expect(withoutWhitespaceChanges(lines, true).map((l) => l.kind)).toEqual([
+      "ctx",
+      "del",
+      "del",
+      "add",
+      "add",
+      "ctx",
+    ]);
+  });
+});
+
+describe("diff options", () => {
+  it("are all on unless the viewer turned one off, and unknown values fall back", () => {
+    writePreference("revonion:diff-options", "not json");
+    expect(loadDiffOptions()).toEqual(DEFAULT_DIFF_OPTIONS);
+    saveDiffOptions({ ...DEFAULT_DIFF_OPTIONS, showMoves: false });
+    expect(loadDiffOptions()).toEqual({ ...DEFAULT_DIFF_OPTIONS, showMoves: false });
+    writePreference("revonion:diff-options", JSON.stringify({ usageCounts: "no", hideWhitespace: false }));
+    expect(loadDiffOptions()).toEqual({ ...DEFAULT_DIFF_OPTIONS, hideWhitespace: false });
   });
 });

@@ -40,6 +40,47 @@ export function saveDiffMode(mode: DiffMode) {
   writePreference(DIFF_MODE_KEY, mode);
 }
 
+/** What the diff does to make less to read. Each is on unless the viewer turns it off. */
+export interface DiffOptions {
+  /** Lines that differ only in whitespace show as unchanged (indentation stays where it carries meaning). */
+  hideWhitespace: boolean;
+  /** Changes that only reformat fold into one row. */
+  foldFormatting: boolean;
+  /** Moved code shows as moved, with only what changed on the way. */
+  showMoves: boolean;
+  /** New declarations carry how often they're used. */
+  usageCounts: boolean;
+}
+
+export const DEFAULT_DIFF_OPTIONS: DiffOptions = {
+  hideWhitespace: true,
+  foldFormatting: true,
+  showMoves: true,
+  usageCounts: true,
+};
+
+const DIFF_OPTIONS_KEY = "revonion:diff-options";
+
+export function loadDiffOptions(): DiffOptions {
+  try {
+    const stored: unknown = JSON.parse(readPreference(DIFF_OPTIONS_KEY) ?? "{}");
+    const options = { ...DEFAULT_DIFF_OPTIONS };
+    if (stored && typeof stored === "object") {
+      for (const key of Object.keys(DEFAULT_DIFF_OPTIONS) as (keyof DiffOptions)[]) {
+        const value = (stored as Record<string, unknown>)[key];
+        if (typeof value === "boolean") options[key] = value;
+      }
+    }
+    return options;
+  } catch {
+    return { ...DEFAULT_DIFF_OPTIONS };
+  }
+}
+
+export function saveDiffOptions(options: DiffOptions) {
+  writePreference(DIFF_OPTIONS_KEY, JSON.stringify(options));
+}
+
 /** Where a viewer was in a review (a step key), so a reload continues there. */
 export function loadPosition(reviewKey: string): string | null {
   return readPreference(`${reviewKey}:position`);

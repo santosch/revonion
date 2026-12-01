@@ -104,9 +104,11 @@ function FileRow({
   /** The warnings of the groups shown. */
   warnings: CodeWarnings["warnings"];
 }) {
-  const { model, diffMode, target } = useReview();
+  const { model, diffMode, diffOptions, target } = useReview();
   const { file, hunks } = groupFile;
-  const aside = asideOf(file, hunks);
+  const label = asideOf(file, hunks);
+  // Formatting only waits folded only while the reviewer folds formatting.
+  const aside = label === "formatting only" && !diffOptions.foldFormatting ? null : label;
   // Open where the code is to be read, unless there is little to read in it; a warning in it opens
   // it, and so does being where the reviewer was sent (a comment in it).
   const [open, setOpen] = useState(

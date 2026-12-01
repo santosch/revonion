@@ -1,13 +1,15 @@
 import { Plus } from "lucide-react";
-import { Fragment, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { isWhitespaceSensitive } from "@revonion/schema";
+import { Fragment, use, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { tokenize, tokenizeDiff, type FileSources, type Token, type Tokens } from "../highlight/highlighter";
 import { useOnScreen, useTokens, type HighlightRequest } from "../highlight/useTokens";
-import { codeWidth, lineKey, toSplitRows, type CodeLine } from "../model/diff";
+import { codeWidth, lineKey, toSplitRows, withoutWhitespaceChanges, type CodeLine } from "../model/diff";
 import type { Language } from "../model/language";
 import { linePlaces, rangeLines, type LinePlace, type LineSlot, type Side } from "../model/line-comments";
 import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
-import type { DiffItem } from "./items";
+import { ReviewContext } from "../state/context";
+import { mapLineRuns, type DiffItem } from "./items";
 import { GitHubReplies, GitHubThreadView, OnGitHub } from "./GitHubThread";
 import { LineCommentForm, LineCommentView } from "./LineComments";
 import { RowBlocks } from "./RowBlock";
@@ -514,7 +516,7 @@ const isOneSided = (lines: CodeLine[]) => lines.every((l) => l.kind === "add") |
  * whole file. Plain text shows until highlighting is ready; views on screen are highlighted first.
  */
 export function DiffView({
-  items,
+  items: given,
   lang,
   mode,
   file,
@@ -533,6 +535,15 @@ export function DiffView({
   const scroll = useLinkedScroll();
   const commenting = useLineCommenting(commentPath);
   const usages = useLineUsages(commentPath);
+  // Changes in whitespace alone show as unchanged lines, unless the reviewer wants to see them.
+  const hideWhitespace = (use(ReviewContext)?.diffOptions.hideWhitespace ?? true) && mode !== "plain";
+  const items = useMemo(
+    () =>
+      hideWhitespace
+        ? mapLineRuns(given, (run) => withoutWhitespaceChanges(run, isWhitespaceSensitive(commentPath ?? "")))
+        : given,
+    [given, hideWhitespace, commentPath]
+  );
   const lines = useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items]);
   const width = useMemo(() => codeWidth(lines), [lines]);
   const shown: CodeViewMode = mode === "split" && isOneSided(lines) ? "unified" : mode;

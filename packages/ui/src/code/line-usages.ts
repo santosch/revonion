@@ -11,9 +11,10 @@ export interface LineUsages {
 export function useLineUsages(path: string | undefined): LineUsages | null {
   const review = use(ReviewContext);
   const bundle = review?.model.bundle;
+  const shown = review?.diffOptions.usageCounts ?? true;
   return useMemo(() => {
     const usages = bundle?.usages.filter((u) => u.path === path) ?? [];
-    if (!bundle || usages.length === 0) return null;
+    if (!bundle || !shown || usages.length === 0) return null;
     // The repository's page, from the PR's.
     const repository = bundle.pr.url.replace(/\/pull\/\d+.*$/, "");
     return {
@@ -21,5 +22,5 @@ export function useLineUsages(path: string | undefined): LineUsages | null {
       link: (place) =>
         `${repository}/blob/${bundle.pr.headSha}/${place.path.split("/").map(encodeURIComponent).join("/")}#L${place.line}`,
     };
-  }, [bundle, path]);
+  }, [bundle, path, shown]);
 }

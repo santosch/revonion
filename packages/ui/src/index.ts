@@ -13,11 +13,22 @@ export type { ViewedSync } from "./model/viewed";
 export type { StepLocation } from "./model/location";
 export type { Home } from "./shell/TopBar";
 export type { GitHubReviewSync } from "./model/github-sync";
-export { loadDiffMode, readChoice, saveDiffMode, writePreference, type DiffMode } from "./model/preferences";
+export {
+  DEFAULT_DIFF_OPTIONS,
+  loadDiffMode,
+  loadDiffOptions,
+  readChoice,
+  saveDiffMode,
+  saveDiffOptions,
+  writePreference,
+  type DiffMode,
+  type DiffOptions,
+} from "./model/preferences";
 export { buildReviewDraft, draftToMarkdown, type ReviewDraft, type ReviewComment } from "./model/output";
 export { buildModel, type ReviewModel } from "./model/review-model";
 export { emptyAnswers, mergeAnswers, progress, type Progress } from "./model/answers";
 export { Avatar } from "./primitives/Avatar";
+export { DiffOptionsList } from "./review/DiffOptionsList";
 export { PrSignals, PrStateTag, Reviewers } from "./primitives/PrSignals";
 export { ago, when } from "./time";
 export { Toasts } from "./primitives/Toasts";

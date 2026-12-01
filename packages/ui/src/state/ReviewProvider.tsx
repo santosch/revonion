@@ -26,7 +26,16 @@ import {
   trail,
   waitsAsHarmless,
 } from "../model/path";
-import { loadDiffMode, loadPosition, saveDiffMode, savePosition, type DiffMode } from "../model/preferences";
+import {
+  loadDiffMode,
+  loadDiffOptions,
+  loadPosition,
+  saveDiffMode,
+  saveDiffOptions,
+  savePosition,
+  type DiffMode,
+  type DiffOptions,
+} from "../model/preferences";
 import type { StepLocation } from "../model/location";
 import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
 import { newCommentId } from "../model/line-comments";
@@ -52,6 +61,9 @@ import { useWhileVisible } from "./useWhileVisible";
 export interface ReviewProviderProps {
   bundle: ReviewBundle;
   answerStore?: AnswerStore | undefined;
+  /** What the diff does to make less to read, when the host keeps it; else the review keeps its own. */
+  diffOptions?: DiffOptions | undefined;
+  onDiffOptionsChange?: ((options: DiffOptions) => void) | undefined;
   /** Viewed files on GitHub, if the host can reach them. */
   viewedSync?: ViewedSync | undefined;
   /** The PR's review on GitHub, if the host can reach it. */
@@ -84,6 +96,8 @@ export function ReviewProvider({
   newRound,
   diffMode: hostDiffMode,
   onDiffModeChange,
+  diffOptions: hostDiffOptions,
+  onDiffOptionsChange,
   shortcuts,
   location,
   root,
@@ -105,6 +119,8 @@ export function ReviewProvider({
   });
   const [ownDiffMode, setOwnDiffMode] = useState<DiffMode>(loadDiffMode);
   const diffMode = hostDiffMode ?? ownDiffMode;
+  const [ownDiffOptions, setOwnDiffOptions] = useState<DiffOptions>(loadDiffOptions);
+  const diffOptions = hostDiffOptions ?? ownDiffOptions;
   const [helpOpen, setHelpOpen] = useState(false);
   // Where goToLines leads, until the page shows it.
   const [sentTo, setSentTo] = useState<{ path: string; id?: string } | null>(null);
@@ -383,6 +399,16 @@ export function ReviewProvider({
     saveDiffMode(mode);
   };
 
+  /** Changes what the diff does: the host's options, if it keeps them, else the review's own. */
+  const changeDiffOptions = (options: DiffOptions) => {
+    if (hostDiffOptions) {
+      onDiffOptionsChange?.(options);
+      return;
+    }
+    setOwnDiffOptions(options);
+    saveDiffOptions(options);
+  };
+
   /** The groups the current page lets you mark as seen: its group, or all on the harmless page. */
   const seenHere = (): { groupIds: string[]; state: "reviewed" | "skimmed" } | undefined => {
     if (step.kind === "harmless") {
@@ -456,6 +482,9 @@ export function ReviewProvider({
     diffMode,
     setDiffMode: changeDiffMode,
     diffModeHere: hostDiffMode === undefined,
+    diffOptions,
+    setDiffOptions: changeDiffOptions,
+    diffOptionsHere: hostDiffOptions === undefined,
     helpOpen,
     setHelpOpen,
   };

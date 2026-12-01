@@ -1,7 +1,7 @@
 import type { Question, ReviewAnswers } from "@revonion/schema";
 import { createContext, use } from "react";
 import type { Step } from "../model/path";
-import type { DiffMode } from "../model/preferences";
+import type { DiffMode, DiffOptions } from "../model/preferences";
 import type { ReviewModel } from "../model/review-model";
 import type { SeenState } from "../model/viewed";
 import type { GitHubStatus } from "./useGitHubReview";
@@ -90,6 +90,10 @@ export interface ReviewContextValue {
   setDiffMode: (mode: DiffMode) => void;
   /** Whether the review switches the diff view itself (in its top bar); not when the host keeps it. */
   diffModeHere: boolean;
+  diffOptions: DiffOptions;
+  setDiffOptions: (options: DiffOptions) => void;
+  /** Whether the review sets the diff's options itself; not when the host keeps them. */
+  diffOptionsHere: boolean;
   helpOpen: boolean;
   setHelpOpen: (open: boolean) => void;
 }
