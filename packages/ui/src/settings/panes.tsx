@@ -124,7 +124,7 @@ function LayoutPreview({ mode }: { mode: DiffMode }) {
   );
 }
 
-/** The diff's settings: its layout, and what it leaves out or folds. */
+/** The diff's settings: its layout, then the switches for what it leaves out or folds. */
 export function DiffSettings({
   mode,
   onMode,
@@ -137,37 +137,30 @@ export function DiffSettings({
   onOptions: (options: DiffOptions) => void;
 }) {
   return (
-    <>
-      <Setting
-        title="Layout"
-        text="Split needs a wide window; on a narrow one, unified reads better. In a review, d switches between them."
-      >
-        <div role="radiogroup" aria-label="Diff layout" className="rv:grid rv:grid-cols-2 rv:gap-3">
-          {LAYOUTS.map(({ value, label, text }) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              onClick={() => onMode(value)}
-              className={cx(
-                "rv:space-y-2 rv:rounded-lg rv:p-1.5 rv:text-left rv:transition",
-                mode === value ? "rv:ring-2 rv:ring-accent" : "rv:ring-1 rv:ring-line-strong rv:hover:ring-subtle"
-              )}
-            >
-              <LayoutPreview mode={value} />
-              <span className="rv:block rv:space-y-0.5 rv:px-1 rv:pb-0.5">
-                <span className="rv:block rv:text-[13px] rv:font-medium">{label}</span>
-                <span className="rv:block rv:text-[12px] rv:leading-snug rv:text-muted">{text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting title="Less to read" text="What the diff leaves out or folds, so the changes that matter stand out.">
-        <DiffOptionsList options={options} onChange={onOptions} />
-      </Setting>
-    </>
+    <div className="rv:space-y-8">
+      <div role="radiogroup" aria-label="Diff layout" className="rv:grid rv:grid-cols-2 rv:gap-3">
+        {LAYOUTS.map(({ value, label, text }) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            onClick={() => onMode(value)}
+            className={cx(
+              "rv:space-y-2 rv:rounded-lg rv:p-1.5 rv:text-left rv:transition",
+              mode === value ? "rv:ring-2 rv:ring-accent" : "rv:ring-1 rv:ring-line-strong rv:hover:ring-subtle"
+            )}
+          >
+            <LayoutPreview mode={value} />
+            <span className="rv:block rv:space-y-0.5 rv:px-1 rv:pb-0.5">
+              <span className="rv:block rv:text-[13px] rv:font-medium">{label}</span>
+              <span className="rv:block rv:text-[12px] rv:leading-snug rv:text-muted">{text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <DiffOptionsList options={options} onChange={onOptions} />
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import { X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "../util";
 
 /** One section of the settings: its entry in the list on the left, and what it shows. */
@@ -45,6 +45,32 @@ export function SettingsWindow<Id extends string>({
   }, [shown]);
 
   const pane = panes.find((p) => p.id === shown) ?? panes[0];
+
+  // The tallest section's height, kept up to date as sections change (a profile that loads).
+  const [tallest, setTallest] = useState(0);
+  const bodies = useRef(new Set<HTMLElement>());
+  const observer = useMemo(
+    () =>
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            setTallest(Math.max(0, ...[...bodies.current].map((body) => body.offsetHeight)));
+          }),
+    []
+  );
+  const measure = useCallback(
+    (body: HTMLDivElement | null) => {
+      if (!body) return;
+      bodies.current.add(body);
+      observer?.observe(body);
+      return () => {
+        bodies.current.delete(body);
+        observer?.unobserve(body);
+      };
+    },
+    [observer]
+  );
+  useEffect(() => () => observer?.disconnect(), [observer]);
   return (
     <dialog
       ref={dialog}
@@ -55,11 +81,13 @@ export function SettingsWindow<Id extends string>({
       onClick={(event) => event.target === dialog.current && onShow(null)}
       className={cx(
         theme && "rv-root",
-        "rv:m-auto rv:h-[min(640px,calc(100vh-4rem))] rv:max-h-none rv:w-[min(880px,calc(100vw-2rem))] rv:max-w-none rv:overflow-hidden rv:rounded-xl rv:border-0 rv:bg-surface rv:p-0 rv:text-fg rv:shadow-2xl rv:ring-1 rv:ring-line-strong rv:backdrop:bg-black/40 rv:backdrop:backdrop-blur-[2px]"
+        "rv:m-auto rv:max-h-none rv:w-[min(880px,calc(100vw-2rem))] rv:max-w-none rv:overflow-hidden rv:rounded-xl rv:border-0 rv:bg-surface rv:p-0 rv:text-fg rv:shadow-2xl rv:ring-1 rv:ring-line-strong rv:backdrop:bg-black/40 rv:backdrop:backdrop-blur-[2px]"
       )}
     >
       {shown && pane && (
-        <div className="rv:flex rv:h-full">
+        // As tall as the tallest section, so none of them scrolls and switching keeps the window still;
+        // only a screen too low for it scrolls the section.
+        <div className="rv:flex rv:max-h-[calc(100vh-4rem)]" style={tallest ? { height: tallest } : undefined}>
           <nav className="rv:flex rv:w-56 rv:shrink-0 rv:flex-col rv:gap-0.5 rv:bg-sidebar rv:p-3 rv:max-sm:w-14">
             <p className="rv:px-2.5 rv:pt-1 rv:pb-3 rv:text-[12px] rv:font-semibold rv:tracking-wide rv:text-subtle rv:max-sm:hidden">
               Settings
@@ -92,29 +120,39 @@ export function SettingsWindow<Id extends string>({
               </button>
             ))}
           </nav>
-          <div className="rv:flex rv:min-w-0 rv:flex-1 rv:flex-col">
-            <header className="rv:flex rv:items-start rv:gap-4 rv:border-b rv:border-line rv:px-8 rv:pt-6 rv:pb-5">
-              <div className="rv:min-w-0 rv:flex-1 rv:space-y-1">
-                <h2 className="rv:text-[18px] rv:font-semibold rv:tracking-tight">{pane.label}</h2>
-                <p className="rv:text-[13px] rv:text-muted">{pane.text}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onShow(null)}
-                aria-label="Close settings"
-                className="rv:-mr-2 rv:flex rv:size-8 rv:items-center rv:justify-center rv:rounded-md rv:text-muted rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
+          {/* Has the focus when the window opens, so the arrow keys scroll it and no button looks chosen. */}
+          <div
+            ref={content}
+            tabIndex={-1}
+            className="rv:relative rv:min-w-0 rv:flex-1 rv:overflow-y-auto rv:outline-none"
+          >
+            {/* Every section is there, so its height is known; only the one shown takes room. */}
+            {panes.map((each) => (
+              <section
+                key={each.id}
+                aria-label={each.label}
+                {...(each.id === pane.id ? {} : { "inert": true, "aria-hidden": true })}
+                className={cx(each.id !== pane.id && "rv:invisible rv:h-0 rv:overflow-hidden")}
               >
-                <X className="rv:size-4" aria-hidden />
-              </button>
-            </header>
-            {/* Has the focus when the window opens, so the arrow keys scroll it and no button looks chosen. */}
-            <div
-              ref={content}
-              tabIndex={-1}
-              className="rv:min-h-0 rv:flex-1 rv:overflow-y-auto rv:px-8 rv:py-6 rv:outline-none"
+                <div ref={measure}>
+                  <header className="rv:border-b rv:border-line rv:py-6 rv:pr-16 rv:pl-8">
+                    <div className="rv:space-y-1">
+                      <h2 className="rv:text-[18px] rv:font-semibold rv:tracking-tight">{each.label}</h2>
+                      <p className="rv:text-[13px] rv:text-muted">{each.text}</p>
+                    </div>
+                  </header>
+                  <div className="rv:px-8 rv:py-6">{each.content}</div>
+                </div>
+              </section>
+            ))}
+            <button
+              type="button"
+              onClick={() => onShow(null)}
+              aria-label="Close settings"
+              className="rv:absolute rv:top-5 rv:right-6 rv:flex rv:size-8 rv:items-center rv:justify-center rv:rounded-md rv:text-muted rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
             >
-              {pane.content}
-            </div>
+              <X className="rv:size-4" aria-hidden />
+            </button>
           </div>
         </div>
       )}
