@@ -1,11 +1,11 @@
 import type { Anchor, Hunk } from "@revonion/schema";
 import { ArrowRight, ChevronsUpDown } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CodeBlock } from "../code/CodeBlock";
 import { DiffView } from "../code/DiffView";
 import { FileDiff } from "../code/FileDiff";
 import { asItems, type DiffItem } from "../code/items";
-import { anchorExcerpt, parsePatch, snippetLines } from "../model/diff";
+import { anchorExcerpt, parsePatch, snippetLines, snippetWithChanges, type CodeLine } from "../model/diff";
 import { canReveal } from "../model/file-view";
 import { languageFor } from "../model/language";
 import { groupOf } from "../model/path";
@@ -16,10 +16,14 @@ const range = (anchor: Anchor) =>
   anchor.startLine === anchor.endLine ? `${anchor.startLine}` : `${anchor.startLine}–${anchor.endLine}`;
 
 /**
- * The code an anchor points at, with a little context, and a way to its group's page. Code of the
- * PR opens up to its whole change, with the lines around it and the whole file.
+ * The code an anchor points at, with a little context, and a way to its group's page. Where the PR
+ * changes those lines, they show as its diff. Code of the PR opens up to its whole change, with the
+ * lines around it and the whole file.
+ *
+ * Inside a file of a list (`openFile`), the file is already named above it: no header of its own,
+ * and the lines around it open that file.
  */
-export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
+export function AnchorExcerpt({ anchor, openFile }: { anchor: Anchor; openFile?: () => void }) {
   const { model, step, diffMode, goToGroup } = useReview();
   const [wide, setWide] = useState(false);
   const ref = anchor.hunkId ? model.hunkById.get(anchor.hunkId) : undefined;
@@ -71,39 +75,59 @@ export function AnchorExcerpt({ anchor }: { anchor: Anchor }) {
             key,
             content: "Show the lines around it",
             icon: <ChevronsUpDown className="rv:size-3.5" aria-hidden />,
-            onClick: () => setWide(true),
+            onClick: openFile ?? (() => setWide(true)),
           },
         ]
       : [];
+  // Inside a file the excerpt is the entry itself: nothing in it to point at.
+  const excerpt = (lines: CodeLine[]) => asItems(openFile ? lines.map((line) => ({ ...line, marked: false })) : lines);
+  const block = (code: ReactNode) =>
+    openFile ? (
+      <div className="rv:bg-surface">{code}</div>
+    ) : (
+      <CodeBlock title={title} action={action}>
+        {code}
+      </CodeBlock>
+    );
 
   if (ref) {
-    return (
-      <CodeBlock title={title} action={action}>
-        <DiffView
-          items={[...around("before"), ...asItems(anchorExcerpt(parsePatch(ref.hunk), anchor)), ...around("after")]}
-          lang={languageFor(ref.file.path, ref.file.language)}
-          mode={diffMode}
-          file={ref.file}
-          commentPath={ref.file.path}
-        />
-      </CodeBlock>
+    return block(
+      <DiffView
+        items={[...around("before"), ...excerpt(anchorExcerpt(parsePatch(ref.hunk), anchor)), ...around("after")]}
+        lang={languageFor(ref.file.path, ref.file.language)}
+        mode={diffMode}
+        file={ref.file}
+        commentPath={ref.file.path}
+      />
     );
   }
   if (anchor.snippet) {
-    return (
-      <CodeBlock title={title} action={action}>
+    const side = anchor.snippet.ref === "base" ? "old" : "new";
+    // Lines of a file of the PR that the PR changes: its diff there, not the bare code.
+    const changed = prFile && snippetWithChanges(anchor.snippet, prFile.hunks);
+    if (prFile && changed) {
+      return block(
         <DiffView
-          items={[
-            ...around("before"),
-            ...asItems(anchorExcerpt(snippetLines(anchor.snippet), { ...anchor, side: "new" })),
-            ...around("after"),
-          ]}
-          lang={languageFor(anchor.snippet.path, anchor.snippet.language)}
-          mode="plain"
-          commentPath={anchor.snippet.path}
-          plainSide={anchor.snippet.ref === "base" ? "old" : "new"}
+          items={[...around("before"), ...excerpt(anchorExcerpt(changed, { ...anchor, side })), ...around("after")]}
+          lang={languageFor(prFile.path, prFile.language)}
+          mode={diffMode}
+          file={prFile}
+          commentPath={prFile.path}
         />
-      </CodeBlock>
+      );
+    }
+    return block(
+      <DiffView
+        items={[
+          ...around("before"),
+          ...excerpt(anchorExcerpt(snippetLines(anchor.snippet), { ...anchor, side: "new" })),
+          ...around("after"),
+        ]}
+        lang={languageFor(anchor.snippet.path, anchor.snippet.language)}
+        mode="plain"
+        commentPath={anchor.snippet.path}
+        plainSide={side}
+      />
     );
   }
   return <p className="rv:font-mono rv:text-xs rv:text-muted">{title}</p>;

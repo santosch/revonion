@@ -31,11 +31,58 @@ export function snippetLines(snippet: CodeSnippet): CodeLine[] {
   return snippet.code.split("\n").map((text, i) => ({ kind: "ctx", newNo: snippet.startLine + i, text }));
 }
 
+/**
+ * A snippet of a file of the PR with the PR's changes in it: where a change covers the snippet's
+ * lines, its added and removed lines take their place; the rest stays context, numbered on both
+ * sides. Null when no change touches the snippet's lines.
+ */
+export function snippetWithChanges(snippet: CodeSnippet, hunks: Hunk[]): CodeLine[] | null {
+  const side = snippet.ref === "base" ? "old" : "new";
+  // Where a change's lines start and how many there are on one side. A side without lines names
+  // the line before them as its start.
+  const span = (start: number, count: number) => ({ start: count === 0 ? start + 1 : start, count });
+  const here = (h: Hunk) => (side === "new" ? span(h.newStart, h.newLines) : span(h.oldStart, h.oldLines));
+  const there = (h: Hunk) => (side === "new" ? span(h.oldStart, h.oldLines) : span(h.newStart, h.newLines));
+  const texts = snippet.code.split("\n");
+  const first = snippet.startLine;
+  const last = first + texts.length - 1;
+  const touching = hunks
+    .filter((h) => here(h).start <= last && here(h).start + Math.max(here(h).count, 1) - 1 >= first)
+    .toSorted((a, b) => here(a).start - here(b).start);
+  if (touching.length === 0) return null;
+
+  const lines: CodeLine[] = [];
+  let i = 0;
+  // Context lines, numbered on the other side too: shifted by the changes before them.
+  const context = (shift: number, until: number) => {
+    for (; i < texts.length && first + i < until; i++) {
+      const no = first + i;
+      const text = texts[i] ?? "";
+      lines.push(
+        side === "new"
+          ? { kind: "ctx", newNo: no, oldNo: no + shift, text }
+          : { kind: "ctx", oldNo: no, newNo: no + shift, text }
+      );
+    }
+  };
+  let shift = there(touching[0]!).start - here(touching[0]!).start;
+  for (const hunk of touching) {
+    context(shift, here(hunk).start);
+    lines.push(...parsePatch(hunk));
+    // The snippet's own copy of the lines the change covers is left out.
+    const end = here(hunk).start + here(hunk).count;
+    for (; i < texts.length && first + i < end; i++);
+    shift = there(hunk).start + there(hunk).count - end;
+  }
+  context(shift, Infinity);
+  return lines;
+}
+
 const lineNo = (line: CodeLine, side: "old" | "new") => (side === "new" ? line.newNo : line.oldNo);
 
 /**
  * The lines an anchor points at, with some context around them. Lines inside the anchored range
- * are marked.
+ * are marked, and so are lines of the other side between them (removed lines in the middle).
  */
 export function anchorExcerpt(lines: CodeLine[], anchor: Anchor, context = 2): CodeLine[] {
   const inRange = (line: CodeLine) => {
@@ -48,9 +95,10 @@ export function anchorExcerpt(lines: CodeLine[], anchor: Anchor, context = 2): C
   lines.forEach((line, i) => {
     if (inRange(line)) last = i;
   });
+  const start = Math.max(0, first - context);
   return lines
-    .slice(Math.max(0, first - context), last + context + 1)
-    .map((line) => ({ ...line, marked: inRange(line) }));
+    .slice(start, last + context + 1)
+    .map((line, i) => ({ ...line, marked: start + i >= first && start + i <= last }));
 }
 
 /** A stable React key for a line within one hunk or snippet. */

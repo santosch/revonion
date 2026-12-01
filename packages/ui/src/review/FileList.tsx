@@ -56,7 +56,7 @@ function countLines(hunks: Hunk[]) {
   return { additions, deletions };
 }
 
-function OutlineRow({ entry }: { entry: OutlineEntry }) {
+function OutlineRow({ entry, openFile }: { entry: OutlineEntry; openFile: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -85,7 +85,7 @@ function OutlineRow({ entry }: { entry: OutlineEntry }) {
       </button>
       {open && (
         <div className="rv:pb-3">
-          <AnchorExcerpt anchor={entry.anchor} />
+          <AnchorExcerpt anchor={entry.anchor} openFile={openFile} />
         </div>
       )}
     </li>
@@ -157,7 +157,11 @@ function FileRow({
       {outline.length > 0 && (
         <ul className="rv:pb-2">
           {outline.map((entry) => (
-            <OutlineRow key={`${entry.anchor.startLine}:${entry.kind}:${entry.name}`} entry={entry} />
+            <OutlineRow
+              key={`${entry.anchor.startLine}:${entry.kind}:${entry.name}`}
+              entry={entry}
+              openFile={() => setOpen(true)}
+            />
           ))}
         </ul>
       )}

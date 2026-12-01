@@ -14,7 +14,7 @@ import {
   visitGroup,
   warningState,
 } from "../src/model/answers";
-import { anchorExcerpt, parsePatch } from "../src/model/diff";
+import { anchorExcerpt, parsePatch, snippetWithChanges } from "../src/model/diff";
 import { buildModel, groupFiles, groupStats } from "../src/model/review-model";
 import {
   AnswersChanged,
@@ -86,6 +86,57 @@ describe("parsePatch", () => {
       { kind: "del", oldNo: 11, text: "b" },
       { kind: "add", newNo: 21, text: "c" },
       { kind: "ctx", oldNo: 12, newNo: 22, text: "d" },
+    ]);
+  });
+});
+
+describe("snippetWithChanges", () => {
+  // New lines 5–12; one change replaces line 7 (old 9–10), one adds line 11 after old line 13.
+  const snippet = { path: "f.ts", startLine: 5, code: "e\nf\nG\nh\ni\nj\nK\nl", ref: "head" as const };
+  const hunks = [
+    {
+      id: "a",
+      oldStart: 8,
+      oldLines: 4,
+      newStart: 6,
+      newLines: 3,
+      patch: " f\n-g1\n-g2\n+G\n h",
+      role: "code" as const,
+    },
+    { id: "b", oldStart: 13, oldLines: 0, newStart: 11, newLines: 1, patch: "+K", role: "code" as const },
+    { id: "c", oldStart: 40, oldLines: 1, newStart: 38, newLines: 1, patch: "-x\n+y", role: "code" as const },
+  ];
+
+  it("puts the PR's changes in the snippet's lines, numbering the rest on both sides", () => {
+    expect(snippetWithChanges(snippet, hunks)).toEqual([
+      { kind: "ctx", newNo: 5, oldNo: 7, text: "e" },
+      { kind: "ctx", oldNo: 8, newNo: 6, text: "f" },
+      { kind: "del", oldNo: 9, text: "g1" },
+      { kind: "del", oldNo: 10, text: "g2" },
+      { kind: "add", newNo: 7, text: "G" },
+      { kind: "ctx", oldNo: 11, newNo: 8, text: "h" },
+      { kind: "ctx", newNo: 9, oldNo: 12, text: "i" },
+      { kind: "ctx", newNo: 10, oldNo: 13, text: "j" },
+      { kind: "add", newNo: 11, text: "K" },
+      { kind: "ctx", newNo: 12, oldNo: 14, text: "l" },
+    ]);
+  });
+
+  it("is null where the PR changes none of the snippet's lines", () => {
+    expect(snippetWithChanges({ ...snippet, startLine: 100 }, hunks)).toBeNull();
+  });
+
+  it("marks removed lines between the anchored ones", () => {
+    const lines = snippetWithChanges(snippet, hunks)!;
+    const excerpt = anchorExcerpt(lines, { path: "f.ts", side: "new", startLine: 7, endLine: 7 }, 1);
+    expect(excerpt.filter((l) => l.marked).map((l) => l.text)).toEqual(["G"]);
+    const wider = anchorExcerpt(lines, { path: "f.ts", side: "new", startLine: 6, endLine: 8 }, 0);
+    expect(wider.map((l) => [l.text, l.marked])).toEqual([
+      ["f", true],
+      ["g1", true],
+      ["g2", true],
+      ["G", true],
+      ["h", true],
     ]);
   });
 });
