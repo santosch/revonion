@@ -1,6 +1,6 @@
 import type { FileChange, Hunk } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
-import { fileSegments, gapLines, lineCount, revealGap, wholeFileLines } from "../src/model/file-view";
+import { fileSegments, foldElsewhere, gapLines, lineCount, revealGap, wholeFileLines } from "../src/model/file-view";
 
 // A 12-line file with two changes: line 3 replaced, and a line inserted after line 9.
 const base = ["a1", "a2", "old3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11"].join("\n") + "\n";
@@ -144,5 +144,23 @@ describe("fileSegments at the edges", () => {
     const { headContent: _, ...noContent } = file;
     expect(gaps({ ...noContent, status: "added", hunks: [added] })).toEqual([]);
     expect(gaps({ ...noContent, status: "deleted", hunks: [hunk("x", 1, 2, 0, 0, ["-a", "-b"])] })).toEqual([]);
+  });
+});
+
+describe("foldElsewhere", () => {
+  it("folds other groups' changes with the unchanged lines around them into one stretch", () => {
+    // Shown: the second change. Before it: lines 1, the first change (2–4) and 5–8.
+    const parts = foldElsewhere(fileSegments(file, new Set(["h2"])));
+    expect(parts.map((p) => p.kind)).toEqual(["elsewhere", "hunk", "gap"]);
+    const [before] = parts;
+    if (before?.kind !== "elsewhere") throw new Error("expected a folded stretch");
+    expect(before.elsewhere.hunks.map((h) => h.id)).toEqual(["h1"]);
+    expect(before.elsewhere.lines).toBe(8);
+    expect(before.elsewhere.segments.map((s) => s.kind)).toEqual(["gap", "hunk", "gap"]);
+  });
+
+  it("leaves unchanged lines alone where no other group's change is", () => {
+    const parts = foldElsewhere(fileSegments(file));
+    expect(parts.map((p) => p.kind)).toEqual(["gap", "hunk", "gap", "hunk", "gap"]);
   });
 });

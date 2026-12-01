@@ -69,6 +69,51 @@ export function fileSegments(file: FileChange, shownHunkIds?: ReadonlySet<string
   return segments;
 }
 
+/**
+ * A stretch of a file between the changes shown that holds changes of other groups: those
+ * changes and the unchanged lines around them, as one.
+ */
+export interface Elsewhere {
+  id: string;
+  segments: FileSegment[];
+  /** The other groups' changes in it. */
+  hunks: Hunk[];
+  /** How many lines of the new file it spans; null when that isn't known (to the end of a file without its content). */
+  lines: number | null;
+}
+
+/**
+ * The segments with each stretch between the changes shown that holds other groups' changes
+ * folded into one: a file opened for one group's change starts at that change, not under rows of
+ * what belongs elsewhere. Stretches of unchanged lines alone stay as they are.
+ */
+export function foldElsewhere(segments: FileSegment[]): (FileSegment | { kind: "elsewhere"; elsewhere: Elsewhere })[] {
+  const out: (FileSegment | { kind: "elsewhere"; elsewhere: Elsewhere })[] = [];
+  let run: FileSegment[] = [];
+  const flush = () => {
+    const hunks = run.flatMap((s) => (s.kind === "hunk" ? [s.hunk] : []));
+    if (hunks.length === 0) out.push(...run);
+    else {
+      let lines: number | null = 0;
+      for (const s of run) {
+        const size = s.kind === "gap" ? gapSize(s.gap) : s.hunk.newLines;
+        lines = lines === null || size === null ? null : lines + size;
+      }
+      const id = `elsewhere:${run.map((s) => (s.kind === "gap" ? s.gap.id : s.hunk.id)).join("+")}`;
+      out.push({ kind: "elsewhere", elsewhere: { id, segments: run, hunks, lines } });
+    }
+    run = [];
+  };
+  for (const segment of segments) {
+    if (segment.kind === "hunk" && segment.shown) {
+      flush();
+      out.push(segment);
+    } else run.push(segment);
+  }
+  flush();
+  return out;
+}
+
 /** How many lines a gap hides, if known. */
 export function gapSize(gap: Gap): number | null {
   return gap.to === null ? null : gap.to - gap.from + 1;

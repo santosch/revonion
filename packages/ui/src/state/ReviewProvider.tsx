@@ -36,6 +36,7 @@ import {
   type DiffMode,
   type DiffOptions,
 } from "../model/preferences";
+import type { ReviewPane } from "../settings/review-panes";
 import type { StepLocation } from "../model/location";
 import { otherThreads, threadOf, type GitHubReviewSync } from "../model/github-sync";
 import { newCommentId } from "../model/line-comments";
@@ -61,6 +62,8 @@ import { useWhileVisible } from "./useWhileVisible";
 export interface ReviewProviderProps {
   bundle: ReviewBundle;
   answerStore?: AnswerStore | undefined;
+  /** Opens the host's settings at a section, where it has them; else the review opens its own. */
+  onOpenSettings?: ((pane: ReviewPane) => void) | undefined;
   /** What the diff does to make less to read, when the host keeps it; else the review keeps its own. */
   diffOptions?: DiffOptions | undefined;
   onDiffOptionsChange?: ((options: DiffOptions) => void) | undefined;
@@ -98,6 +101,7 @@ export function ReviewProvider({
   onDiffModeChange,
   diffOptions: hostDiffOptions,
   onDiffOptionsChange,
+  onOpenSettings,
   shortcuts,
   location,
   root,
@@ -121,7 +125,15 @@ export function ReviewProvider({
   const diffMode = hostDiffMode ?? ownDiffMode;
   const [ownDiffOptions, setOwnDiffOptions] = useState<DiffOptions>(loadDiffOptions);
   const diffOptions = hostDiffOptions ?? ownDiffOptions;
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsShown, setSettingsShown] = useState<ReviewPane | null>(null);
+  /** The host's settings, where it has them; else the review's own window. */
+  const openSettings = (pane: ReviewPane | null) => {
+    if (onOpenSettings) {
+      if (pane) onOpenSettings(pane);
+      return;
+    }
+    setSettingsShown(pane);
+  };
   // Where goToLines leads, until the page shows it.
   const [sentTo, setSentTo] = useState<{ path: string; id?: string } | null>(null);
   const clearTarget = useCallback(() => setSentTo(null), []);
@@ -481,12 +493,10 @@ export function ReviewProvider({
 
     diffMode,
     setDiffMode: changeDiffMode,
-    diffModeHere: hostDiffMode === undefined,
     diffOptions,
     setDiffOptions: changeDiffOptions,
-    diffOptionsHere: hostDiffOptions === undefined,
-    helpOpen,
-    setHelpOpen,
+    settingsShown,
+    openSettings,
   };
 
   const codeComments: CodeComments = {
@@ -516,11 +526,6 @@ export function ReviewProvider({
   /** Carries out a shortcut; false when it doesn't apply here, so the key does what it normally does. */
   const onShortcut = (action: ShortcutAction): boolean => {
     // While a dialog is open, its own keys apply (Escape closes it, arrows scroll); the review's don't.
-    if (helpOpen) {
-      if (action.type !== "help") return false;
-      setHelpOpen(false);
-      return true;
-    }
     // The host's dialogs too (its settings over the review).
     if (document.querySelector("dialog[open]")) return false;
     const { decision } = value;
@@ -566,7 +571,7 @@ export function ReviewProvider({
         return true;
       }
       case "help":
-        setHelpOpen(true);
+        openSettings("keyboard");
         return true;
     }
   };

@@ -2,6 +2,7 @@ import type { Question, ReviewAnswers } from "@revonion/schema";
 import { createContext, use } from "react";
 import type { Step } from "../model/path";
 import type { DiffMode, DiffOptions } from "../model/preferences";
+import type { ReviewPane } from "../settings/review-panes";
 import type { ReviewModel } from "../model/review-model";
 import type { SeenState } from "../model/viewed";
 import type { GitHubStatus } from "./useGitHubReview";
@@ -88,14 +89,12 @@ export interface ReviewContextValue {
 
   diffMode: DiffMode;
   setDiffMode: (mode: DiffMode) => void;
-  /** Whether the review switches the diff view itself (in its top bar); not when the host keeps it. */
-  diffModeHere: boolean;
   diffOptions: DiffOptions;
   setDiffOptions: (options: DiffOptions) => void;
-  /** Whether the review sets the diff's options itself; not when the host keeps them. */
-  diffOptionsHere: boolean;
-  helpOpen: boolean;
-  setHelpOpen: (open: boolean) => void;
+  /** The review's own settings window, open at a section; null while closed or the host's is used. */
+  settingsShown: ReviewPane | null;
+  /** Opens the settings at a section (the host's, where it has them), null closes the review's own. */
+  openSettings: (pane: ReviewPane | null) => void;
 }
 
 export const ReviewContext = createContext<ReviewContextValue | null>(null);

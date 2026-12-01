@@ -1,15 +1,13 @@
-import { GitPullRequest } from "lucide-react";
+import { GitPullRequest, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { progress } from "../model/answers";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
 import { PrSignals, PrStateTag, Reviewers } from "../primitives/PrSignals";
-import { SegmentedControl } from "../primitives/SegmentedControl";
 import { useReview } from "../state/context";
 import { LayerLogo } from "./LayerLogo";
 import { layerOf } from "../model/path";
 import { SyncNotice } from "./SyncNotice";
-import { DiffMenu } from "./DiffMenu";
 
 /** Where the logo leads (the host's list of reviews, say), and what it says there. */
 export interface Home {
@@ -19,11 +17,11 @@ export interface Home {
 
 /**
  * The one bar on top: which PR (by whom, where it stands on GitHub), which layer, how far along,
- * and the view settings. What GitHub shows now comes with the review read from it; without
+ * and its settings. What GitHub shows now comes with the review read from it; without
  * GitHub, what the review knows.
  */
 export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | undefined }) {
-  const { model, answers, diffMode, setDiffMode, diffModeHere, setHelpOpen, seen, step, github } = useReview();
+  const { model, answers, openSettings, seen, step, github } = useReview();
   const { pr, round } = model.bundle;
   const listing = github.review?.pr;
   const author = listing?.author ?? { login: pr.author, avatarUrl: "" };
@@ -82,28 +80,15 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
           {counts.questions.answered}/{counts.questions.total} decided · {counts.groups.visited}/{counts.groups.total}{" "}
           seen
         </span>
-        {diffModeHere && (
-          <SegmentedControl
-            label="Diff view"
-            value={diffMode}
-            onChange={setDiffMode}
-            segments={[
-              { value: "split", label: "Split", title: "Side by side (d)" },
-              { value: "unified", label: "Unified", title: "Unified (d)" },
-            ]}
-          />
-        )}
-        <DiffMenu />
+        {actions}
         <Button
           variant="quiet"
           size="sm"
-          onClick={() => setHelpOpen(true)}
-          aria-label="Keyboard shortcuts"
-          title="Keyboard shortcuts (?)"
-        >
-          ?
-        </Button>
-        {actions}
+          onClick={() => openSettings("diff")}
+          aria-label="Settings"
+          title="Settings"
+          icon={<Settings className="rv:size-4" aria-hidden />}
+        />
       </div>
     </header>
   );

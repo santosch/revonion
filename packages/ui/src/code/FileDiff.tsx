@@ -2,7 +2,17 @@ import { isFormattingOnly, type FileChange, type Hunk } from "@revonion/schema";
 import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, MoveRight, WrapText } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch, type CodeLine } from "../model/diff";
-import { canReveal, fileSegments, revealGap, wholeFileLines, type Gap, type Revealed } from "../model/file-view";
+import {
+  canReveal,
+  fileSegments,
+  foldElsewhere,
+  revealGap,
+  wholeFileLines,
+  type Elsewhere,
+  type FileSegment,
+  type Gap,
+  type Revealed,
+} from "../model/file-view";
 import { languageFor } from "../model/language";
 import { withMoves } from "../model/moved";
 import type { DiffMode } from "../model/preferences";
@@ -35,6 +45,27 @@ function revealMore(gap: Gap, hidden: number, current: Revealed): Revealed {
 }
 
 const GAP_ICON = { start: ChevronUp, between: ChevronsUpDown, end: ChevronDown } as const;
+
+/**
+ * What a folded stretch of other groups' changes holds: how many lines, how many changes, and from
+ * which groups (by `groupOf`, the title of a change's group).
+ */
+function describeElsewhere(elsewhere: Elsewhere, groupOf: (hunk: Hunk) => string | undefined): string {
+  const titles = [...new Set(elsewhere.hunks.map((hunk) => groupOf(hunk) ?? null))];
+  const named = titles.filter((t): t is string => t !== null).map((t) => `“${t}”`);
+  const from =
+    named.length === 0
+      ? "another group"
+      : named.length === 1 && titles.length === 1
+        ? named[0]
+        : named.length === 2 && titles.length === 2
+          ? `${named[0]} and ${named[1]}`
+          : `${named[0]} and ${plural(titles.length - 1, "other group")}`;
+  const what = `${plural(elsewhere.hunks.length, "change")} from ${from}`;
+  return elsewhere.lines === null
+    ? `The rest of the file, with ${what}`
+    : `${plural(elsewhere.lines, "line")} with ${what}`;
+}
 
 /** Unchanged lines kept next to a change in moved code. */
 const MOVED_CONTEXT = 1;
@@ -96,6 +127,8 @@ export function FileDiff({
   const [revealed, setRevealed] = useState<Record<string, Revealed>>({});
   const [whole, setWhole] = useState(false);
   const [reformatted, setReformatted] = useState<ReadonlySet<string>>(() => new Set());
+  // Stretches of other groups' changes the reviewer opened.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
   // Moved code the reviewer opened, or folded where it starts open.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
   const { model, diffOptions } = useReview();
@@ -151,65 +184,84 @@ export function FileDiff({
       return part.changes ? [row, ...changedOnTheWay(part.changes, key, toggle)] : [row];
     });
 
-  const items: DiffItem[] = [];
-  if (hunks.length > 0) {
-    for (const segment of fileSegments(file, new Set(hunks.map((h) => h.id)))) {
-      if (segment.kind === "hunk") {
-        const { hunk } = segment;
-        // A hunk that only reformats folds into a row, unless a comment, conversation or warning is on its lines.
-        const onIt =
-          noted("old", hunk.oldStart, hunk.oldStart + hunk.oldLines - 1) ||
-          noted("new", hunk.newStart, hunk.newStart + hunk.newLines - 1);
-        if (
-          segment.shown &&
-          diffOptions.foldFormatting &&
-          !onIt &&
-          !reformatted.has(hunk.id) &&
-          isFormattingOnly(hunk, file.path)
-        ) {
-          const changed = hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
-          items.push({
-            kind: "row",
-            key: hunk.id,
-            content: `Formatting only · ${plural(changed, "changed line")}`,
-            icon: <WrapText className="rv:size-3.5" aria-hidden />,
-            onClick: () => setReformatted((open) => new Set(open).add(hunk.id)),
-          });
-        } else if (segment.shown) items.push(...hunkItems(hunk));
-        else {
-          items.push({
-            kind: "row",
-            key: segment.hunk.id,
-            content: describeOther?.(segment.hunk) ?? "Changed lines that belong elsewhere",
-          });
-        }
-        continue;
-      }
-      const { gap } = segment;
-      const shown = revealGap(file, gap, revealed[gap.id] ?? { top: 0, bottom: 0 });
-      items.push(...asItems(shown.top));
-      const { hidden } = shown;
-      if (hidden !== 0) {
-        const Icon = GAP_ICON[gap.position];
+  /** One segment's items: a change (its lines, or a row when it's folded or elsewhere), or unchanged lines. */
+  const segmentItems = (segment: FileSegment): DiffItem[] => {
+    const items: DiffItem[] = [];
+    if (segment.kind === "hunk") {
+      const { hunk } = segment;
+      // A hunk that only reformats folds into a row, unless a comment, conversation or warning is on its lines.
+      const onIt =
+        noted("old", hunk.oldStart, hunk.oldStart + hunk.oldLines - 1) ||
+        noted("new", hunk.newStart, hunk.newStart + hunk.newLines - 1);
+      if (
+        segment.shown &&
+        diffOptions.foldFormatting &&
+        !onIt &&
+        !reformatted.has(hunk.id) &&
+        isFormattingOnly(hunk, file.path)
+      ) {
+        const changed = hunk.patch.split("\n").filter((line) => /^[+-]/.test(line)).length;
         items.push({
           kind: "row",
-          key: gap.id,
-          content: hidden === null ? "More unchanged lines" : plural(hidden, "more unchanged line"),
-          ...(revealable &&
-            hidden !== null && {
-              icon: <Icon className="rv:size-3.5" aria-hidden />,
-              // A transition keeps the highlighted code in place while the new lines are highlighted.
-              onClick: () =>
-                startTransition(() =>
-                  setRevealed((all) => ({
-                    ...all,
-                    [gap.id]: revealMore(gap, hidden, all[gap.id] ?? { top: 0, bottom: 0 }),
-                  }))
-                ),
-            }),
+          key: hunk.id,
+          content: `Formatting only · ${plural(changed, "changed line")}`,
+          icon: <WrapText className="rv:size-3.5" aria-hidden />,
+          onClick: () => setReformatted((open) => new Set(open).add(hunk.id)),
+        });
+      } else if (segment.shown) items.push(...hunkItems(hunk));
+      else {
+        items.push({
+          kind: "row",
+          key: segment.hunk.id,
+          content: describeOther?.(segment.hunk) ?? "Changed lines that belong elsewhere",
         });
       }
-      items.push(...asItems(shown.bottom));
+      return items;
+    }
+    const { gap } = segment;
+    const shown = revealGap(file, gap, revealed[gap.id] ?? { top: 0, bottom: 0 });
+    items.push(...asItems(shown.top));
+    const { hidden } = shown;
+    if (hidden !== 0) {
+      const Icon = GAP_ICON[gap.position];
+      items.push({
+        kind: "row",
+        key: gap.id,
+        content: hidden === null ? "More unchanged lines" : plural(hidden, "more unchanged line"),
+        ...(revealable &&
+          hidden !== null && {
+            icon: <Icon className="rv:size-3.5" aria-hidden />,
+            // A transition keeps the highlighted code in place while the new lines are highlighted.
+            onClick: () =>
+              startTransition(() =>
+                setRevealed((all) => ({
+                  ...all,
+                  [gap.id]: revealMore(gap, hidden, all[gap.id] ?? { top: 0, bottom: 0 }),
+                }))
+              ),
+          }),
+      });
+    }
+    items.push(...asItems(shown.bottom));
+    return items;
+  };
+
+  // The other groups' changes between the ones shown fold into one row each, a click lists them.
+  const items: DiffItem[] = [];
+  if (hunks.length > 0) {
+    for (const part of foldElsewhere(fileSegments(file, new Set(hunks.map((h) => h.id))))) {
+      if (part.kind !== "elsewhere") items.push(...segmentItems(part));
+      else if (unfolded.has(part.elsewhere.id)) items.push(...part.elsewhere.segments.flatMap(segmentItems));
+      else {
+        const { id } = part.elsewhere;
+        items.push({
+          kind: "row",
+          key: id,
+          content: describeElsewhere(part.elsewhere, (hunk) => model.groupByHunk.get(hunk.id)?.title),
+          icon: <ChevronsUpDown className="rv:size-3.5" aria-hidden />,
+          onClick: () => setUnfolded((all) => new Set(all).add(id)),
+        });
+      }
     }
   }
 

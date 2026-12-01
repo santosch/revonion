@@ -1,68 +1,53 @@
 import type { Agent, Profile, Runner, WritingStyle } from "@revonion/schema";
-import { ago, Avatar, DiffOptionsList, SHORTCUT_HELP, when, type DiffMode, type DiffOptions } from "@revonion/ui";
+import {
+  Account,
+  ago,
+  DiffSettings,
+  Fact,
+  KeyboardSettings,
+  REVIEW_PANES,
+  Setting,
+  SettingsWindow,
+  when,
+  type DiffMode,
+  type DiffOptions,
+  type SettingsPane,
+} from "@revonion/ui";
 import {
   Check,
   CircleArrowUp,
   CircleHelp,
   ExternalLink,
-  Keyboard,
   LoaderCircle,
   Monitor,
   Moon,
   Palette,
   RefreshCw,
-  FileDiff,
   Sparkles,
   Sun,
-  UserRound,
-  X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { loadProfile } from "../local-server";
 import type { Theme } from "../theme";
 import { button } from "../styles";
 import type { GenerationSettings } from "./generation";
+import type { SettingsSection } from "./sections";
 import type { Updates } from "./updates";
 
 // Revonion's settings in one window: who it acts as on GitHub, how new reviews are made, how it
 // looks, and its keyboard shortcuts. A list of sections on the left, the chosen one on the right.
 
-export type SettingsSection = "profile" | "generation" | "appearance" | "diff" | "keyboard" | "updates";
-
-const SECTIONS: { id: SettingsSection; label: string; icon: LucideIcon; text: string }[] = [
-  {
-    id: "profile",
-    label: "Profile",
-    icon: UserRound,
-    text: "The GitHub account Revonion reads PRs and writes your reviews as.",
-  },
-  {
-    id: "generation",
+/** The sections only the app has; the profile, the diff and the keyboard are a review's too (REVIEW_PANES). */
+const APP_PANES = {
+  generation: {
     label: "Generation",
     icon: Sparkles,
     text: "How new reviews and new rounds are made. Reviews made already stay as they are.",
   },
-  { id: "appearance", label: "Appearance", icon: Palette, text: "How Revonion looks on this computer." },
-  {
-    id: "diff",
-    label: "Diff view",
-    icon: FileDiff,
-    text: "How the changes of a PR show in a review: the code pages, the decisions' code, the files of a group.",
-  },
-  {
-    id: "keyboard",
-    label: "Keyboard",
-    icon: Keyboard,
-    text: "In a review, the keyboard does it all. Press ? there to see these at any time.",
-  },
-  {
-    id: "updates",
-    label: "Updates",
-    icon: CircleArrowUp,
-    text: "Whether a newer Revonion is out, and how to update to it.",
-  },
-];
+  appearance: { label: "Appearance", icon: Palette, text: "How Revonion looks on this computer." },
+  updates: { label: "Updates", icon: CircleArrowUp, text: "Whether a newer Revonion is out, and how to update to it." },
+};
 
 interface Choice<T> {
   value: T;
@@ -112,19 +97,6 @@ const THEMES: { value: Theme; label: string; icon: LucideIcon }[] = [
   { value: "dark", label: "Dark", icon: Moon },
 ];
 
-/** A group of settings: what it is, what it does, then its controls. */
-function Setting({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3 border-b border-(--rv-line) py-6 first:pt-0 last:border-b-0">
-      <div className="space-y-1">
-        <h3 className="text-[14px] font-semibold">{title}</h3>
-        {text && <p className="text-[13px] leading-relaxed text-(--rv-muted)">{text}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function Choices<T extends string>({
   name,
   choices,
@@ -156,16 +128,6 @@ function Choices<T extends string>({
           </span>
         </label>
       ))}
-    </div>
-  );
-}
-
-/** A fact as a row: what it is on the left, its value on the right. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-(--rv-line) py-3 text-[13px] last:border-b-0">
-      <dt className="text-(--rv-muted)">{label}</dt>
-      <dd className="min-w-0 text-right break-all">{children}</dd>
     </div>
   );
 }
@@ -214,50 +176,30 @@ function ProfileSection() {
   }
   const { github } = profile;
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        {github ? (
-          <Avatar who={github} size={64} />
+    <Account
+      who={github}
+      name={github?.name ?? undefined}
+      note={
+        <>
+          {!github && <span className="block text-[13px] text-(--rv-needs-text)">{profile.error}</span>}
+          {TOKEN_FROM[profile.token]}
+        </>
+      }
+    >
+      <Fact label="Another account">
+        {profile.token === "gh" ? (
+          <>
+            <code className={code}>gh auth switch</code>, then restart Revonion
+          </>
         ) : (
-          <span className="flex size-16 items-center justify-center rounded-full bg-(--rv-sunken) text-(--rv-subtle)">
-            <UserRound className="size-7" aria-hidden />
-          </span>
+          <>Set the variable to another token, then restart Revonion</>
         )}
-        <div className="min-w-0 space-y-0.5">
-          <p className="truncate text-[18px] font-semibold">
-            {github ? (github.name ?? github.login) : "No GitHub account"}
-          </p>
-          {github ? (
-            <a
-              href={github.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[13px] text-(--rv-accent) hover:underline"
-            >
-              @{github.login} <ExternalLink className="size-3" aria-hidden />
-            </a>
-          ) : (
-            <p className="text-[13px] text-(--rv-needs-text)">{profile.error}</p>
-          )}
-          <p className="text-[12px] leading-snug text-(--rv-subtle)">{TOKEN_FROM[profile.token]}</p>
-        </div>
-      </div>
-      <dl>
-        <Fact label="Another account">
-          {profile.token === "gh" ? (
-            <>
-              <code className={code}>gh auth switch</code>, then restart Revonion
-            </>
-          ) : (
-            <>Set the variable to another token, then restart Revonion</>
-          )}
-        </Fact>
-        <Fact label="Reviews are kept in">
-          <code className="font-mono text-[12px]">{profile.storage}</code>
-        </Fact>
-        <Fact label="Version">{profile.version}</Fact>
-      </dl>
-    </div>
+      </Fact>
+      <Fact label="Reviews are kept in">
+        <code className="font-mono text-[12px]">{profile.storage}</code>
+      </Fact>
+      <Fact label="Version">{profile.version}</Fact>
+    </Account>
   );
 }
 
@@ -458,128 +400,12 @@ function AppearanceSection({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   );
 }
 
-const LAYOUTS: { value: DiffMode; label: string; text: string }[] = [
-  { value: "split", label: "Split", text: "The old code on the left, the new on the right." },
-  { value: "unified", label: "Unified", text: "Removed and added lines one under the other, in one column." },
-];
-
-/** A little diff in the layout's shape: removed lines in red, added in green. */
-function LayoutPreview({ mode }: { mode: DiffMode }) {
-  const line = (tone: "del" | "add" | "ctx", width: string) => (
-    <span
-      className={`block h-1.5 rounded-full ${
-        tone === "del" ? "bg-(--rv-del)/70" : tone === "add" ? "bg-(--rv-add)/70" : "bg-(--rv-line-strong)"
-      }`}
-      style={{ width }}
-    />
-  );
-  const row = (tone: "del" | "add" | "ctx") =>
-    tone === "ctx" ? "" : tone === "del" ? "bg-(--rv-del-soft)" : "bg-(--rv-add-soft)";
-  if (mode === "split") {
-    return (
-      <span className="grid h-20 grid-cols-2 gap-px overflow-hidden rounded-md bg-(--rv-line) text-left">
-        {(["old", "new"] as const).map((side) => (
-          <span key={side} className="flex flex-col gap-1 bg-(--rv-canvas) py-2">
-            <span className="px-2">{line("ctx", "70%")}</span>
-            <span className={`px-2 py-0.5 ${row(side === "old" ? "del" : "add")}`}>
-              {line(side === "old" ? "del" : "add", "60%")}
-            </span>
-            <span className="px-2">{line("ctx", "45%")}</span>
-          </span>
-        ))}
-      </span>
-    );
-  }
-  return (
-    <span className="flex h-20 flex-col gap-1 overflow-hidden rounded-md bg-(--rv-canvas) py-2 ring-1 ring-(--rv-line)">
-      <span className="px-2">{line("ctx", "45%")}</span>
-      <span className={`px-2 py-0.5 ${row("del")}`}>{line("del", "40%")}</span>
-      <span className={`px-2 py-0.5 ${row("add")}`}>{line("add", "50%")}</span>
-      <span className="px-2">{line("ctx", "30%")}</span>
-    </span>
-  );
-}
-
-function DiffSection({
-  mode,
-  onMode,
-  options,
-  onOptions,
-}: {
-  mode: DiffMode;
-  onMode: (mode: DiffMode) => void;
-  options: DiffOptions;
-  onOptions: (options: DiffOptions) => void;
-}) {
-  return (
-    <>
-      <Setting
-        title="Layout"
-        text="Split needs a wide window; on a narrow one, unified reads better. In a review, d switches between them."
-      >
-        <div role="radiogroup" aria-label="Diff layout" className="grid grid-cols-2 gap-3">
-          {LAYOUTS.map(({ value, label, text }) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              onClick={() => onMode(value)}
-              className={`space-y-2 rounded-lg p-1.5 text-left ring-1 transition ${
-                mode === value ? "ring-2 ring-(--rv-accent)" : "ring-(--rv-line-strong) hover:ring-(--rv-subtle)"
-              }`}
-            >
-              <LayoutPreview mode={value} />
-              <span className="block space-y-0.5 px-1 pb-0.5">
-                <span className="block text-[13px] font-medium">{label}</span>
-                <span className="block text-[12px] leading-snug text-(--rv-muted)">{text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting title="Less to read" text="What the diff leaves out or folds, so the changes that matter stand out.">
-        <DiffOptionsList options={options} onChange={onOptions} />
-      </Setting>
-    </>
-  );
-}
-
-function KeyboardSection() {
-  return (
-    <dl>
-      {SHORTCUT_HELP.map((entry) => (
-        <div
-          key={entry.label}
-          className="flex items-center justify-between gap-6 border-b border-(--rv-line) py-2.5 text-[13px] last:border-b-0"
-        >
-          <dt>{entry.label}</dt>
-          <dd className="flex shrink-0 gap-1">
-            {entry.keys.map((key) =>
-              key === "…" ? (
-                <span key={key} className="text-(--rv-subtle)">
-                  …
-                </span>
-              ) : (
-                <kbd
-                  key={key}
-                  className="min-w-6 rounded border border-b-2 border-(--rv-line-strong) bg-(--rv-surface) px-1.5 py-0.5 text-center font-mono text-[11.5px]"
-                >
-                  {key}
-                </kbd>
-              )
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 interface Props {
   /** The section shown; null closes the window. */
   section: SettingsSection | null;
   onSection: (section: SettingsSection | null) => void;
+  /** The sections listed, where only some make sense (a review's); all of them without it. */
+  only?: SettingsSection[] | undefined;
   theme: Theme;
   onTheme: (theme: Theme) => void;
   diffMode: DiffMode;
@@ -592,10 +418,11 @@ interface Props {
   updates?: Updates;
 }
 
-/** The settings window: a modal over the app, its sections in a list on the left. */
+/** The app's settings, in the window every place shares. */
 export function SettingsDialog({
   section,
   onSection,
+  only,
   theme,
   onTheme,
   diffMode,
@@ -605,93 +432,33 @@ export function SettingsDialog({
   generation,
   updates,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (section && !element.open) {
-      element.showModal();
-      content.current?.focus({ preventScroll: true });
-    }
-    if (!section && element.open) element.close();
-  }, [section]);
-
-  const sections = SECTIONS.filter((s) => (s.id !== "generation" || generation) && (s.id !== "updates" || updates));
-  const shown = sections.find((s) => s.id === section) ?? sections[0]!;
-
+  const panes: (SettingsPane<SettingsSection> | null)[] = [
+    { id: "profile", ...REVIEW_PANES.profile, content: <ProfileSection /> },
+    generation
+      ? { id: "generation", ...APP_PANES.generation, content: <GenerationSection settings={generation} /> }
+      : null,
+    { id: "appearance", ...APP_PANES.appearance, content: <AppearanceSection theme={theme} onTheme={onTheme} /> },
+    {
+      id: "diff",
+      ...REVIEW_PANES.diff,
+      content: <DiffSettings mode={diffMode} onMode={onDiffMode} options={diffOptions} onOptions={onDiffOptions} />,
+    },
+    { id: "keyboard", ...REVIEW_PANES.keyboard, content: <KeyboardSettings /> },
+    updates
+      ? {
+          id: "updates",
+          ...APP_PANES.updates,
+          ...(updates.status?.available ? { dot: "A newer Revonion is out" } : {}),
+          content: <UpdatesSection updates={updates} />,
+        }
+      : null,
+  ];
   return (
-    <dialog
-      ref={dialog}
-      data-theme={theme}
-      aria-label="Settings"
-      onClose={() => onSection(null)}
-      // A click on the backdrop (the dialog element itself, outside its content) closes it.
-      onClick={(event) => event.target === dialog.current && onSection(null)}
-      className="rv-root m-auto h-[min(640px,calc(100vh-4rem))] w-[min(880px,calc(100vw-2rem))] overflow-hidden rounded-xl bg-(--rv-surface) p-0 text-(--rv-fg) shadow-2xl ring-1 ring-(--rv-line-strong) backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
-    >
-      {section && (
-        <div className="flex h-full">
-          <nav className="flex w-56 shrink-0 flex-col gap-0.5 bg-(--rv-sidebar) p-3 max-sm:w-14">
-            <p className="px-2.5 pt-1 pb-3 text-[12px] font-semibold tracking-wide text-(--rv-subtle) max-sm:hidden">
-              Settings
-            </p>
-            {sections.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={id === shown.id ? "page" : undefined}
-                onClick={() => onSection(id)}
-                title={label}
-                className={`flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13.5px] transition-colors ${
-                  id === shown.id
-                    ? "bg-(--rv-surface) font-medium text-(--rv-fg) shadow-sm ring-1 ring-(--rv-line)"
-                    : "text-(--rv-muted) hover:bg-(--rv-sunken) hover:text-(--rv-fg)"
-                }`}
-              >
-                <span className="relative shrink-0">
-                  <Icon className="size-4" aria-hidden />
-                  {/* A newer Revonion is out: a dot on the entry, where the narrow list still shows it. */}
-                  {id === "updates" && updates?.status?.available && (
-                    <span
-                      className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-(--rv-accent) ring-2 ring-(--rv-sidebar)"
-                      aria-label="A newer Revonion is out"
-                    />
-                  )}
-                </span>
-                <span className="max-sm:hidden">{label}</span>
-              </button>
-            ))}
-          </nav>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <header className="flex items-start gap-4 border-b border-(--rv-line) px-8 pt-6 pb-5">
-              <div className="min-w-0 flex-1 space-y-1">
-                <h2 className="text-[18px] font-semibold tracking-tight">{shown.label}</h2>
-                <p className="text-[13px] text-(--rv-muted)">{shown.text}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSection(null)}
-                aria-label="Close settings"
-                className="-mr-2 flex size-8 items-center justify-center rounded-md text-(--rv-muted) transition-colors hover:bg-(--rv-sunken) hover:text-(--rv-fg)"
-              >
-                <X className="size-4" aria-hidden />
-              </button>
-            </header>
-            {/* Has the focus when the window opens, so the arrow keys scroll it and no button looks chosen. */}
-            <div ref={content} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-8 py-6 outline-none">
-              {shown.id === "profile" && <ProfileSection />}
-              {shown.id === "generation" && generation && <GenerationSection settings={generation} />}
-              {shown.id === "appearance" && <AppearanceSection theme={theme} onTheme={onTheme} />}
-              {shown.id === "diff" && (
-                <DiffSection mode={diffMode} onMode={onDiffMode} options={diffOptions} onOptions={onDiffOptions} />
-              )}
-              {shown.id === "keyboard" && <KeyboardSection />}
-              {shown.id === "updates" && updates && <UpdatesSection updates={updates} />}
-            </div>
-          </div>
-        </div>
-      )}
-    </dialog>
+    <SettingsWindow
+      shown={section}
+      onShow={onSection}
+      theme={theme}
+      panes={panes.filter((p): p is SettingsPane<SettingsSection> => p !== null && (!only || only.includes(p.id)))}
+    />
   );
 }

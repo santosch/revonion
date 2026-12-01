@@ -10,6 +10,7 @@ import type { NewRound } from "./state/context";
 import type { StepLocation } from "./model/location";
 import type { Home } from "./shell/TopBar";
 import type { DiffMode, DiffOptions } from "./model/preferences";
+import type { ReviewPane } from "./settings/review-panes";
 import { cx } from "./util";
 
 export interface RevonionProps {
@@ -46,6 +47,12 @@ export interface RevonionProps {
    */
   diffOptions?: DiffOptions;
   onDiffOptionsChange?: (options: DiffOptions) => void;
+  /**
+   * Opens the host's settings at a section (the account, the diff, the keyboard), when it has a
+   * settings window: the review's cog and its ? lead there. Without it, the review opens its own
+   * window with those sections.
+   */
+  onOpenSettings?: (pane: ReviewPane) => void;
   /** "system" follows the OS. */
   theme?: "light" | "dark" | "system";
   /**
@@ -80,6 +87,7 @@ export function Revonion({
   onDiffModeChange,
   diffOptions,
   onDiffOptionsChange,
+  onOpenSettings,
   theme = "system",
   shortcuts = "global",
   location,
@@ -109,6 +117,7 @@ export function Revonion({
           onDiffModeChange={onDiffModeChange}
           diffOptions={diffOptions}
           onDiffOptionsChange={onDiffOptionsChange}
+          onOpenSettings={onOpenSettings}
           shortcuts={shortcuts}
           root={root}
           location={location}

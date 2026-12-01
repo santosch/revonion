@@ -10,7 +10,7 @@ import { PathNav } from "./PathNav";
 import { SidebarHandle } from "./SidebarHandle";
 import { ScrollMarks } from "./ScrollMarks";
 import { Toasts } from "../primitives/Toasts";
-import { ShortcutsDialog } from "./ShortcutsDialog";
+import { ReviewSettings } from "../settings/ReviewSettings";
 import { StepFooter } from "./StepFooter";
 import { TopBar, type Home } from "./TopBar";
 
@@ -89,7 +89,7 @@ export function ReviewLayout({ actions, home }: { actions?: ReactNode; home?: Ho
         </div>
       </div>
       <StepFooter />
-      <ShortcutsDialog />
+      <ReviewSettings />
       <Toasts />
     </div>
   );

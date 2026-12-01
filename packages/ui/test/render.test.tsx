@@ -47,12 +47,13 @@ describe("Revonion", () => {
     expect(html).toMatch(/^<div data-theme="system" tabindex="-1" class="rv-root[^"]*rv:outline-none/);
   });
 
-  it("switches the diff view in its top bar, unless the host keeps it", () => {
+  it("has one cog in its top bar for the settings, and no diff switch of its own", () => {
     const parsed = parseBundle(demoBundle);
     if (!parsed.ok) throw new Error(parsed.error);
-    expect(renderToString(<Revonion bundle={parsed.value} />)).toContain('aria-label="Diff view"');
-    const hosted = renderToString(<Revonion bundle={parsed.value} diffMode="unified" onDiffModeChange={() => {}} />);
-    expect(hosted).not.toContain('aria-label="Diff view"');
+    const html = renderToString(<Revonion bundle={parsed.value} />);
+    expect(html.match(/aria-label="Settings"/g)).toHaveLength(2); // the cog, and its window
+    expect(html).not.toContain('aria-label="Diff view"');
+    expect(html).not.toContain('aria-label="Keyboard shortcuts"');
   });
 });
 

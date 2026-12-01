@@ -1,6 +1,6 @@
 import type { Person, PrRef, ReviewSummary } from "@revonion/schema";
 import { Avatar, showToast, Toasts } from "@revonion/ui";
-import { Keyboard, Monitor, Moon, RefreshCw, Search, SlidersHorizontal, Sun, UserRound } from "lucide-react";
+import { RefreshCw, Search, Settings, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   authorsOf,
@@ -15,7 +15,7 @@ import {
 import { loadReview, parsePrLink, prKey } from "../local-server";
 import type { LoadResult } from "../load-bundle";
 import type { GenerationSettings } from "../settings/generation";
-import type { SettingsSection } from "../settings/SettingsDialog";
+import type { SettingsSection } from "../settings/sections";
 import type { Updates } from "../settings/updates";
 import type { Theme } from "../theme";
 import { button, iconButton, textInput } from "../styles";
@@ -24,8 +24,6 @@ import { PrRow } from "./PrRow";
 import { useDashboard } from "./useDashboard";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon } as const;
 
 const DRAFTS: [PrFilter["drafts"], string][] = [
   ["all", "All"],
@@ -197,7 +195,6 @@ interface Props {
 /** The app on `revonion serve`: your PRs, their reviews, and generating new ones. */
 export function Dashboard({ reviews, error, onLoaded, theme, settings, onSettings, updates }: Props) {
   const data = useDashboard(reviews, settings);
-  const ThemeIcon = THEME_ICONS[theme];
   // The review the app was asked to show and couldn't: said once.
   useEffect(() => {
     if (error) showToast({ tone: "error", title: "The review didn't open", text: error });
@@ -274,29 +271,11 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
               <button
                 type="button"
                 onClick={() => onSettings("generation")}
-                title="How new reviews are made"
-                aria-label="Generation settings"
+                title="Settings"
+                aria-label="Settings"
                 className={iconButton}
               >
-                <SlidersHorizontal className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                onClick={() => onSettings("appearance")}
-                title="Appearance"
-                aria-label="Appearance settings"
-                className={iconButton}
-              >
-                <ThemeIcon className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                onClick={() => onSettings("keyboard")}
-                title="Keyboard shortcuts"
-                aria-label="Keyboard shortcuts"
-                className={iconButton}
-              >
-                <Keyboard className="size-4" aria-hidden />
+                <Settings className="size-4" aria-hidden />
               </button>
               <button
                 type="button"

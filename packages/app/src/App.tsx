@@ -10,7 +10,6 @@ import {
   type DiffMode,
   type DiffOptions,
 } from "@revonion/ui";
-import { Settings } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { browserLocation, pushQuery, replaceQuery } from "./history";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
@@ -29,10 +28,10 @@ import { Dashboard } from "./screens/Dashboard";
 import { Locked } from "./screens/Locked";
 import { useGenerationSettings } from "./settings/generation";
 import { useUpdates } from "./settings/updates";
-import { SettingsDialog, type SettingsSection } from "./settings/SettingsDialog";
+import { IN_A_REVIEW, type SettingsSection } from "./settings/sections";
+import { SettingsDialog } from "./settings/SettingsDialog";
 import { useNewRound } from "./useNewRound";
 import { Welcome } from "./screens/Welcome";
-import { iconButton } from "./styles";
 import { loadTheme, saveTheme, type Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 import { UpdateButton } from "./UpdateButton";
@@ -69,6 +68,12 @@ export function App() {
   const [loading, setLoading] = useState(() => initialRequest() !== null);
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
+  // From a review, only what makes sense there; from elsewhere, everything.
+  const [settingsOnly, setSettingsOnly] = useState<SettingsSection[] | undefined>();
+  const openSettings = (section: SettingsSection, only?: SettingsSection[]) => {
+    setSettingsOnly(only);
+    setSettings(section);
+  };
   // The diff view, in the settings (the review's d asks for a change too); remembered in this browser.
   const [diffMode, setDiffMode] = useState<DiffMode>(loadDiffMode);
   const changeDiffMode = (mode: DiffMode) => {
@@ -195,6 +200,7 @@ export function App() {
     <SettingsDialog
       section={settings}
       onSection={setSettings}
+      only={settingsOnly}
       theme={theme}
       onTheme={changeTheme}
       diffMode={diffMode}
@@ -220,21 +226,18 @@ export function App() {
           {...(newRound ? { newRound } : {})}
           theme={theme}
           {...(fromServer
-            ? { diffMode, onDiffModeChange: changeDiffMode, diffOptions, onDiffOptionsChange: changeDiffOptions }
+            ? {
+                diffMode,
+                onDiffModeChange: changeDiffMode,
+                diffOptions,
+                onDiffOptionsChange: changeDiffOptions,
+                onOpenSettings: (pane: SettingsSection) => openSettings(pane, IN_A_REVIEW),
+              }
             : {})}
           actions={
             <>
-              {fromServer && <UpdateButton updates={updates} onOpen={() => setSettings("updates")} />}
               {fromServer ? (
-                <button
-                  type="button"
-                  onClick={() => setSettings("diff")}
-                  title="Settings"
-                  aria-label="Settings"
-                  className={iconButton}
-                >
-                  <Settings className="size-4" aria-hidden />
-                </button>
+                <UpdateButton updates={updates} onOpen={() => openSettings("updates")} />
               ) : (
                 <ThemeToggle theme={theme} onChange={changeTheme} />
               )}
@@ -262,7 +265,7 @@ export function App() {
         error={error}
         onLoaded={open}
         settings={generation}
-        onSettings={setSettings}
+        onSettings={(section) => openSettings(section)}
         updates={updates}
       />
       {settingsDialog}
