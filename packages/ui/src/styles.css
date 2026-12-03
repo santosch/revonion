@@ -226,6 +226,27 @@
     color: light-dark(var(--shiki-light), var(--shiki-dark));
   }
 
+  /*
+   * Code scrolled sideways: the first scrollbar of a view drives a scroll timeline, and every
+   * line's code follows it on the compositor, without a restyle per scroll step. The shift runs
+   * from 0 to the bar's scroll range (`--rv-diff-range`, measured), so it equals the bar's position.
+   */
+  @keyframes rv-diff-shift {
+    to {
+      transform: translateX(calc(-1 * var(--rv-diff-range, 0px)));
+    }
+  }
+  .rv-diff-view {
+    timeline-scope: --rv-diff-x;
+  }
+  .rv-diff-bar {
+    scroll-timeline: --rv-diff-x x;
+  }
+  .rv-diff-shifted {
+    animation: rv-diff-shift linear both;
+    animation-timeline: --rv-diff-x;
+  }
+
   /* Rendered Markdown from the bundle. */
   .rv-root .rv-prose > * + * {
     margin-top: 0.65em;

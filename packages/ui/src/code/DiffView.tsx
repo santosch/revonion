@@ -68,7 +68,7 @@ const LAYOUT: Record<CodeViewMode, { columns: string; code: number[] }> = {
   plain: { columns: `${FIRST_NUMBER} ${CODE}`, code: [2] },
 };
 
-/** Code follows the shared sideways scroll. */
+/** Code follows the shared sideways scroll (by the variable where the scroll timeline can't move it). */
 const SHIFTED: CSSProperties = { transform: `translateX(calc(var(${SCROLL_X}, 0px) * -1))` };
 
 const numberCell = "rv:pr-[1ch] rv:text-right rv:text-subtle rv:select-none";
@@ -134,7 +134,7 @@ function CodeCell({
 }) {
   return (
     <span className={cx("rv:relative rv:overflow-hidden", lineBackground(line, picked))}>
-      <code className="rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]" style={SHIFTED}>
+      <code className="rv-diff-shifted rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]" style={SHIFTED}>
         {tokens
           ? tokens.map((token) => (
               <span key={token.offset} className="rv-tok" style={token.style as CSSProperties}>
@@ -491,13 +491,13 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
   return (
     <div data-comment-grid className="rv:grid rv:w-full" style={{ gridTemplateColumns: layout.columns }}>
       <RowBlocks rows={rows} columns={layout.columns} />
-      {layout.code.map((column) => (
+      {layout.code.map((column, i) => (
         <div
           key={column}
-          ref={scroll.scroller}
-          onScroll={(event) => scroll.scrollTo(event.currentTarget.scrollLeft)}
+          ref={i === 0 ? scroll.timeline : scroll.scroller}
+          onScroll={scroll.onScroll}
           style={{ gridColumn: column }}
-          className="rv:sticky rv:bottom-0 rv:z-10 rv:overflow-x-auto rv:bg-surface"
+          className={cx(i === 0 && "rv-diff-bar", "rv:sticky rv:bottom-0 rv:z-10 rv:overflow-x-auto rv:bg-surface")}
         >
           <div aria-hidden className="rv:h-px" style={{ width: `${width + CODE_PADDING}ch` }} />
         </div>
@@ -555,7 +555,7 @@ export function DiffView({
   }, [file, lines, lang]);
   const tokens = useTokens(highlight, useOnScreen(scroll.view));
   return (
-    <div ref={scroll.view} className="rv:font-mono rv:text-[12.5px] rv:leading-5">
+    <div ref={scroll.view} className="rv-diff-view rv:font-mono rv:text-[12.5px] rv:leading-5">
       <Rows
         items={items}
         tokens={tokens}
