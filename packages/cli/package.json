@@ -30,7 +30,7 @@
     "@revonion/schema": "workspace:*",
     "@revonion/service": "workspace:*",
     "@revonion/viewer": "workspace:*",
-    "@santosch/localapp": "^0.10.0"
+    "@santosch/localapp": "^0.11.0"
   },
   "devDependencies": {
     "@revonion/ui": "workspace:*"

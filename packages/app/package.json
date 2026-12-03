@@ -14,6 +14,7 @@
   "dependencies": {
     "@revonion/schema": "workspace:*",
     "@revonion/ui": "workspace:*",
+    "@santosch/localapp": "^0.11.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "lucide-react": "^1.60.0"

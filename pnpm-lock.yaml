@@ -56,6 +56,9 @@ importers:
       '@revonion/ui':
         specifier: workspace:*
         version: link:../ui
+      '@santosch/localapp':
+        specifier: ^0.11.0
+        version: 0.11.0
       lucide-react:
         specifier: ^1.60.0
         version: 1.60.0(@types/react@19.3.0)(react@19.3.1)
@@ -103,8 +106,8 @@ importers:
         specifier: workspace:*
         version: link:../viewer
       '@santosch/localapp':
-        specifier: ^0.10.0
-        version: 0.10.0
+        specifier: ^0.11.0
+        version: 0.11.0
     devDependencies:
       '@revonion/ui':
         specifier: workspace:*
@@ -972,8 +975,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@santosch/localapp@0.10.0':
-    resolution: {integrity: sha512-/Hj0oSk3MD6zI+gjtUEg1EpY1UwmIxPJRBWejS7e8USd3yV1bUq1JS/7+EXpyTavsEa124eVMsppZjto6QvOEA==}
+  '@santosch/localapp@0.11.0':
+    resolution: {integrity: sha512-/3T3N3E/QZEXq/TBusi3jHFFYDEotd2isIXVNQ3JyXELA9JygrA+QWbMeaDDMU+eltxTZNmh3jqHghnM8LLndQ==}
     engines: {node: '>=22'}
 
   '@shikijs/core@4.5.0':
@@ -2756,7 +2759,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@santosch/localapp@0.10.0': {}
+  '@santosch/localapp@0.11.0': {}
 
   '@shikijs/core@4.5.0':
     dependencies:

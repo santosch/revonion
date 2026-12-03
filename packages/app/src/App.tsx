@@ -11,6 +11,7 @@ import {
   type DiffOptions,
 } from "@revonion/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { openLinksInBrowser } from "@santosch/localapp/browser";
 import { browserLocation, pushQuery, replaceQuery } from "./history";
 import { loadDemo, loadUrl, type LoadResult } from "./load-bundle";
 import type { ReviewSummary } from "@revonion/schema";
@@ -18,7 +19,6 @@ import {
   keepServerAlive,
   listReviews,
   loadReview,
-  openLinksInDefaultBrowser,
   parsePrParam,
   prParam,
   serverAnswerStore,
@@ -153,9 +153,8 @@ export function App() {
 
   const onServer = fromServer || Array.isArray(reviews);
   useEffect(() => (onServer ? keepServerAlive() : undefined), [onServer]);
-  useEffect(() => {
-    if (onServer) openLinksInDefaultBrowser();
-  }, [onServer]);
+  // In the app's window, links to other sites open in the default browser, not a tab of the window's.
+  useEffect(() => (onServer ? openLinksInBrowser() : undefined), [onServer]);
   const updates = useUpdates(onServer);
 
   // Reviews from the server keep their answers there, and sync viewed files and the review itself

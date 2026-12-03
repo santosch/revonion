@@ -257,18 +257,6 @@ export function keepServerAlive(): () => void {
   };
 }
 
-/**
- * Has links to other sites open in the default browser: the app's window is a Chromium app window,
- * which would open them in a tab of its own browser. localapp's script does it, through the server.
- */
-export function openLinksInDefaultBrowser(): void {
-  const src = "/__localapp/links.js";
-  if (document.querySelector(`script[src="${src}"]`)) return;
-  const script = document.createElement("script");
-  script.src = src;
-  document.head.append(script);
-}
-
 /** Who Revonion acts as on GitHub, where its token comes from, and where it keeps reviews. */
 export async function loadProfile(): Promise<Profile> {
   return body<Profile>(await call("/api/profile"));
