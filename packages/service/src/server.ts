@@ -45,11 +45,6 @@ export interface ServerOptions {
   about?: Omit<Profile, "github" | "error">;
   /** Whether a newer Revonion is out; without it, updates aren't checked. */
   updates?: Updates;
-  /**
-   * Opens a web link in this machine's default browser. The app's window is a Chromium app window,
-   * which would open links in a tab of that browser instead; without it, links open where they are.
-   */
-  openLink?: (url: string) => Promise<void>;
 }
 
 /** The header every change must carry. */
@@ -105,17 +100,6 @@ function isLocalHost(host: string | undefined, port: number): boolean {
   return host === `127.0.0.1:${port}` || host === `localhost:${port}` || host === `[::1]:${port}`;
 }
 
-/** `value` as a normalised http(s) link, or null: nothing else goes to the system's opener. */
-function webLink(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
 const PR_PATH = /^\/api\/reviews\/([^/]+)\/([^/]+)\/(\d+)(\/.*)?$/;
 
 /** Who Revonion acts as on GitHub, and where its token comes from. */
@@ -158,15 +142,6 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
   }
 
   if (url.pathname.startsWith("/api/generations")) return generationsApi(options, request, url);
-
-  if (url.pathname === "/api/open" && request.method === "POST") {
-    if (!options.openLink) throw new HttpError(404, "Links aren't opened here.");
-    const body = await readJson(request);
-    const link = webLink(typeof body === "object" && body !== null ? (body as { url?: unknown }).url : undefined);
-    if (!link) throw new HttpError(400, "Only http and https links open.");
-    await options.openLink(link);
-    return [202, { ok: true }];
-  }
 
   const match = PR_PATH.exec(url.pathname);
   if (!match) throw new HttpError(404, "Not found.");

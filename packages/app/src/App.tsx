@@ -153,7 +153,9 @@ export function App() {
 
   const onServer = fromServer || Array.isArray(reviews);
   useEffect(() => (onServer ? keepServerAlive() : undefined), [onServer]);
-  useEffect(() => (onServer ? openLinksInDefaultBrowser() : undefined), [onServer]);
+  useEffect(() => {
+    if (onServer) openLinksInDefaultBrowser();
+  }, [onServer]);
   const updates = useUpdates(onServer);
 
   // Reviews from the server keep their answers there, and sync viewed files and the review itself
