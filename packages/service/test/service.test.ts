@@ -430,6 +430,36 @@ describe("the local server", () => {
     expect((await get("/api/prs")).status).toBe(503);
   });
 
+  it("opens only web links in the default browser, and only when it can", async () => {
+    const opened: string[] = [];
+    const opener = createReviewServer({
+      reviews,
+      viewed,
+      log: () => {},
+      openLink: async (url) => void opened.push(url),
+    });
+    await new Promise<void>((done) => opener.listen(0, "127.0.0.1", done));
+    const at = `http://127.0.0.1:${(opener.address() as AddressInfo).port}`;
+    const post = (to: string, url: unknown, headers: Record<string, string> = { "x-revonion": "1" }) =>
+      fetch(`${to}/api/open`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({ url }),
+      });
+    try {
+      expect((await post(at, "https://github.com/acme/shop/pull/482")).status).toBe(202);
+      expect((await post(at, "file:///etc/passwd")).status).toBe(400);
+      expect((await post(at, "javascript:alert(1)")).status).toBe(400);
+      expect((await post(at, 42)).status).toBe(400);
+      expect((await post(at, "https://example.com", {})).status).toBe(403);
+      expect(opened).toEqual(["https://github.com/acme/shop/pull/482"]);
+      // A server that wasn't given an opener says so; the app then opens the link itself.
+      expect((await post(base, "https://example.com")).status).toBe(404);
+    } finally {
+      opener.close();
+    }
+  });
+
   it("says why viewed files aren't available", async () => {
     const offline = createReviewServer({ reviews, viewed: new Error("No GitHub token."), log: () => {} });
     await new Promise<void>((done) => offline.listen(0, "127.0.0.1", done));

@@ -34,6 +34,7 @@ import {
   type Install,
 } from "@revonion/service";
 import type { Io } from "./cli.ts";
+import { openLink } from "./open-link.ts";
 import { UsageError } from "./usage.ts";
 
 // The app's commands, on localapp: `serve` runs the server, `open` (plain `revonion`) starts one in
@@ -163,6 +164,7 @@ export async function runServe(args: string[], io: Io): Promise<number> {
     onReviewUse: (pr) => lastUse.set(prKey(pr), Date.now()),
     about: { token: tokenSource(), storage: stateDir, version: VERSION },
     updates: new Updates({ install: await installed(), ...(typeof token === "string" ? { token } : {}) }),
+    openLink,
   });
   const keep = (() => {
     try {

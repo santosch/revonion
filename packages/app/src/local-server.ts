@@ -257,6 +257,34 @@ export function keepServerAlive(): () => void {
   };
 }
 
+/**
+ * Opens links to other sites through the server, in the default browser: the app's window is a
+ * Chromium app window, which would open them in a tab of that browser instead. Clicks, Cmd/Ctrl-
+ * clicks and middle clicks alike; if the server can't, the link opens as it would have. Returns the
+ * function that stops it.
+ */
+export function openLinksInDefaultBrowser(): () => void {
+  const onClick = (event: MouseEvent) => {
+    if (event.defaultPrevented || (event.button !== 0 && event.button !== 1)) return;
+    const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+    const url = new URL(anchor.href, location.href);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.origin === location.origin) return;
+    event.preventDefault();
+    void fetch("/api/open", { method: "POST", headers: CHANGE, body: JSON.stringify({ url: url.href }) })
+      .then((response) => {
+        if (!response.ok) throw new Error(`${response.status}`);
+      })
+      .catch(() => window.open(url.href, "_blank", "noreferrer"));
+  };
+  document.addEventListener("click", onClick);
+  document.addEventListener("auxclick", onClick);
+  return () => {
+    document.removeEventListener("click", onClick);
+    document.removeEventListener("auxclick", onClick);
+  };
+}
+
 /** Who Revonion acts as on GitHub, where its token comes from, and where it keeps reviews. */
 export async function loadProfile(): Promise<Profile> {
   return body<Profile>(await call("/api/profile"));
