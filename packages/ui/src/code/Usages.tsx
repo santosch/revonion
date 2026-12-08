@@ -1,32 +1,51 @@
 import type { Usage } from "@revonion/schema";
+import type { ReactNode } from "react";
 import type { LineUsages } from "./line-usages";
 import { cx, plural } from "../util";
 
-// Where what the PR declares is used across the repository: a chip after the declaration, and the
-// places under its line when the chip is pressed.
+// Where what the PR declares is used across the repository: its name underlined where it is
+// declared, how often it is used on hover, and the places under its line on a click.
 
-/** After a declaration: how often it is used; nowhere stands out. */
-export function UsageChip({ usage, open, onToggle }: { usage: Usage; open: boolean; onToggle: () => void }) {
-  const unused = usage.count === 0;
+/**
+ * A declared name, in its line: underlined with dots, saying on hover how often it is used, and
+ * listing the places when clicked. A name used nowhere has a wavy underline and nothing to list.
+ */
+export function UsageName({
+  usage,
+  open,
+  onToggle,
+  children,
+}: {
+  usage: Usage;
+  open: boolean;
+  onToggle: () => void;
+  /** The name, as the line shows it. */
+  children: ReactNode;
+}) {
+  const underline = "rv:underline rv:underline-offset-[3px] rv:decoration-from-font";
+  if (usage.count === 0) {
+    return (
+      <span
+        title="Not used anywhere: its name isn't found anywhere else in the repository at the PR's head"
+        className={cx(underline, "rv:decoration-routine rv:decoration-wavy")}
+      >
+        {children}
+      </span>
+    );
+  }
   return (
     <button
       type="button"
-      aria-expanded={unused ? undefined : open}
-      onClick={unused ? undefined : onToggle}
-      title={
-        unused
-          ? "Its name isn't found anywhere else in the repository at the PR's head"
-          : "Lines that name it across the repository at the PR's head"
-      }
+      aria-expanded={open}
+      onClick={onToggle}
+      title={`Used ${usage.count}× in ${plural(usage.files, "file")}: ${open ? "hide" : "show"} the places`}
       className={cx(
-        "rv:rounded rv:px-1.5 rv:font-sans rv:text-[11px] rv:leading-4 rv:select-none",
-        unused
-          ? "rv:cursor-default rv:bg-routine-soft rv:text-routine-text"
-          : "rv:bg-sunken rv:text-muted rv:transition-colors rv:hover:bg-accent-soft rv:hover:text-accent",
-        open && "rv:bg-accent-soft rv:text-accent"
+        underline,
+        "rv:inline rv:p-0 rv:whitespace-pre rv:decoration-dotted rv:transition-colors rv:hover:decoration-accent",
+        open ? "rv:decoration-accent" : "rv:decoration-subtle"
       )}
     >
-      {unused ? "not used anywhere" : `used ${usage.count}× in ${plural(usage.files, "file")}`}
+      {children}
     </button>
   );
 }

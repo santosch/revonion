@@ -24,7 +24,8 @@ import {
 } from "./useLineCommenting";
 import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
 import { useLineUsages, type LineUsages } from "./line-usages";
-import { UsageChip, UsageList } from "./Usages";
+import { cutAt, nameOnLine, type Stretch } from "./marks";
+import { UsageList, UsageName } from "./Usages";
 
 // Code is laid out as one grid: every row shares the same columns, so the two halves of a
 // side-by-side diff stay aligned across the whole file (in blocks of rows, see RowBlock.tsx). Lines
@@ -120,30 +121,39 @@ function SignCell({ line, picked = false }: { line: CodeLine; picked?: boolean }
   );
 }
 
+/** A stretch of a line shown as something of its own (a declared name that says where it is used). */
+interface Mark extends Stretch {
+  wrap: (content: ReactNode) => ReactNode;
+}
+
 function CodeCell({
   line,
   tokens,
   picked = false,
-  aside,
+  mark,
 }: {
   line: CodeLine;
   tokens: Token[] | undefined;
   picked?: boolean;
-  /** At the right edge, over the code: how often a declaration is used. */
-  aside?: ReactNode;
+  mark?: Mark | undefined;
 }) {
+  const pieces: Token[] = tokens ?? [{ content: line.text || " ", offset: 0 }];
+  const show = (part: Token[]) =>
+    tokens
+      ? part.map((token, i) => (
+          <span key={i} className="rv-tok" style={token.style as CSSProperties}>
+            {token.content}
+          </span>
+        ))
+      : part.map((piece) => piece.content).join("");
+  const [before, inside, after] = mark ? cutAt(pieces, mark) : [pieces, [], []];
   return (
     <span className={cx("rv:relative rv:overflow-hidden", lineBackground(line, picked))}>
       <code className="rv-diff-shifted rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]" style={SHIFTED}>
-        {tokens
-          ? tokens.map((token) => (
-              <span key={token.offset} className="rv-tok" style={token.style as CSSProperties}>
-                {token.content}
-              </span>
-            ))
-          : line.text || " "}
+        {show(before)}
+        {mark && inside.length > 0 && mark.wrap(show(inside))}
+        {show(after)}
       </code>
-      {aside && <span className="rv:absolute rv:top-0.5 rv:right-3 rv:flex">{aside}</span>}
     </span>
   );
 }
@@ -300,18 +310,27 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
   /** A declaration's usage on its new line (not on the old half of a side-by-side row). */
   const usageAt = (line: CodeLine, half?: "left" | "right") =>
     half === "left" || line.kind === "del" || line.newNo === undefined ? undefined : usages?.byLine.get(line.newNo);
-  const usageChip = (line: CodeLine, half?: "left" | "right") => {
+  /** A declaration's name in its line, which says how often it is used and lists the places when clicked. */
+  const usageMark = (line: CodeLine, half?: "left" | "right"): Mark | undefined => {
     const usage = usageAt(line, half);
-    if (!usage) return undefined;
+    const stretch = usage && nameOnLine(line.text, usage.name);
+    if (!usage || !stretch) return undefined;
     const toggle = () =>
       setOpenUsages((open) => {
         const next = new Set(open);
         if (!next.delete(usage.line)) next.add(usage.line);
         return next;
       });
-    return <UsageChip usage={usage} open={openUsages.has(usage.line)} onToggle={toggle} />;
+    return {
+      ...stretch,
+      wrap: (name) => (
+        <UsageName usage={usage} open={openUsages.has(usage.line)} onToggle={toggle}>
+          {name}
+        </UsageName>
+      ),
+    };
   };
-  /** The places a declaration is used, under its line while its chip is pressed. */
+  /** The places a declaration is used, under its line while its name is pressed. */
   const usageRow = (line: CodeLine | undefined, half?: "left" | "right") => {
     const usage = line && usageAt(line, half);
     if (!usage || !usages || !openUsages.has(usage.line)) return null;
@@ -451,7 +470,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
         ) : (
           <NumberCell line={line} value={line.newNo} first picked={picked} gutter={gutter} />
         )}
-        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} aside={usageChip(line, half)} />
+        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} mark={usageMark(line, half)} />
       </div>
     );
   };
