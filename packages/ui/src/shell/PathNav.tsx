@@ -185,7 +185,7 @@ export function PathNav({ width }: { width: number }) {
       ref={nav}
       aria-label="Pages of the review"
       style={{ width }}
-      className="rv:hidden rv:shrink-0 rv:overflow-y-auto rv:border-r rv:border-line rv:bg-sidebar rv:lg:block"
+      className="rv:hidden rv:shrink-0 rv:[scrollbar-gutter:stable] rv:overflow-y-auto rv:border-r rv:border-line rv:bg-sidebar rv:lg:block"
     >
       <LayoutGroup id={id}>
         <ol className="rv:border-b rv:border-line">

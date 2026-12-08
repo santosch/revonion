@@ -1,8 +1,8 @@
-import type { Group, Hunk, OutlineEntry } from "@revonion/schema";
+import type { Group, Hunk, OutlineEntry, Warning } from "@revonion/schema";
 import { ChevronRight, FileCode } from "lucide-react";
 import { useState } from "react";
 import { FileDiff } from "../code/FileDiff";
-import { CodeWarningsContext, type CodeWarnings } from "../code/warnings";
+import { CodeWarningsContext, warningsOn, type CodeWarnings } from "../code/warnings";
 import { warningState } from "../model/answers";
 import { asideOf } from "../model/aside";
 import { groupFiles, type GroupFile } from "../model/review-model";
@@ -10,6 +10,7 @@ import { CODE_FRAME, CODE_INSET } from "../primitives/layout";
 import { useReview } from "../state/context";
 import { cx } from "../util";
 import { AnchorExcerpt } from "./AnchorExcerpt";
+import { WarningCount } from "./WarningCount";
 
 // A group's files, each with its +/- counts and the structure it adds or changes (functions,
 // types, routes…). A file opens to its code; an entry of its structure opens to its lines. On a
@@ -56,7 +57,16 @@ function countLines(hunks: Hunk[]) {
   return { additions, deletions };
 }
 
-function OutlineRow({ entry, openFile }: { entry: OutlineEntry; openFile: () => void }) {
+function OutlineRow({
+  entry,
+  warnings,
+  openFile,
+}: {
+  entry: OutlineEntry;
+  /** The warnings on its lines. */
+  warnings: Warning[];
+  openFile: () => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -77,11 +87,12 @@ function OutlineRow({ entry, openFile }: { entry: OutlineEntry; openFile: () => 
           aria-hidden
         />
         <span className="rv:w-20 rv:shrink-0 rv:text-xs rv:text-subtle">{KIND_LABEL[entry.kind]}</span>
-        <span className="rv:min-w-0 rv:flex-1 rv:truncate rv:font-mono rv:text-[13px]">
+        <span className="rv:min-w-0 rv:truncate rv:font-mono rv:text-[13px]">
           <span className={cx("rv:font-semibold", CHANGE_CLASS[entry.change])}>{entry.name}</span>
           {entry.signature && <span className="rv:ml-2 rv:text-muted">{entry.signature}</span>}
         </span>
-        <span className={cx("rv:shrink-0 rv:text-xs", CHANGE_CLASS[entry.change])}>{entry.change}</span>
+        <WarningCount warnings={warnings} />
+        <span className={cx("rv:ml-auto rv:shrink-0 rv:text-xs", CHANGE_CLASS[entry.change])}>{entry.change}</span>
       </button>
       {open && (
         <div className="rv:pb-3">
@@ -111,9 +122,16 @@ function FileRow({
   const aside = label === "formatting only" && !diffOptions.foldFormatting ? null : label;
   // Open where the code is to be read, unless there is little to read in it; a warning in it opens
   // it, and so does being where the reviewer was sent (a comment in it).
+  const fileWarnings = warningsOn(warnings, file.path);
   const [open, setOpen] = useState(
-    () => target?.path === file.path || (startOpen && (!aside || warnings.some((w) => w.anchor.path === file.path)))
+    () => target?.path === file.path || (startOpen && (!aside || fileWarnings.length > 0))
   );
+  // Sent here while already on the page (a warning's count in the group's header): it opens.
+  const [seenTarget, setSeenTarget] = useState(target);
+  if (target !== seenTarget) {
+    setSeenTarget(target);
+    if (target?.path === file.path) setOpen(true);
+  }
   const stats = countLines(hunks);
   if (open) {
     return (
@@ -149,6 +167,7 @@ function FileRow({
           <span className="rv:text-muted">{title.slice(0, slash)}</span>
           <span className="rv:font-medium rv:text-fg">{title.slice(slash)}</span>
         </span>
+        <WarningCount warnings={fileWarnings} />
         {STATUS[file.status] && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{STATUS[file.status]}</span>}
         {aside && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{aside}</span>}
         <span className="rv:ml-auto rv:shrink-0 rv:font-mono rv:text-xs rv:tabular-nums">
@@ -162,6 +181,7 @@ function FileRow({
             <OutlineRow
               key={`${entry.anchor.startLine}:${entry.kind}:${entry.name}`}
               entry={entry}
+              warnings={warningsOn(fileWarnings, file.path, entry.anchor)}
               openFile={() => setOpen(true)}
             />
           ))}

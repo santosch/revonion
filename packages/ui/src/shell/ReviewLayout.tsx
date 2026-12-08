@@ -70,7 +70,7 @@ export function ReviewLayout({ actions, home }: { actions?: ReactNode; home?: Ho
               <main
                 ref={main}
                 tabIndex={-1}
-                className="rv:relative rv:min-h-0 rv:min-w-0 rv:flex-1 rv:overflow-x-hidden rv:overflow-y-auto rv:outline-none"
+                className="rv:relative rv:min-h-0 rv:min-w-0 rv:flex-1 rv:[scrollbar-gutter:stable] rv:overflow-x-hidden rv:overflow-y-auto rv:outline-none"
               >
                 <AnimatePresence mode="popLayout" initial={false} custom={position.direction}>
                   <motion.div

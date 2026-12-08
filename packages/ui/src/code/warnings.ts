@@ -1,4 +1,4 @@
-import type { Warning } from "@revonion/schema";
+import type { Anchor, Warning } from "@revonion/schema";
 import { createContext, use } from "react";
 import type { WarningState } from "../model/answers";
 
@@ -16,3 +16,13 @@ export const CodeWarningsContext = createContext<CodeWarnings | null>(null);
 
 /** The warnings of the code on show, or null where there are none (outside a group's code). */
 export const useCodeWarnings = () => use(CodeWarningsContext);
+
+/** The warnings on a file's lines, or on the lines of `anchor` where given. */
+export function warningsOn(warnings: Warning[], path: string, anchor?: Anchor): Warning[] {
+  return warnings.filter(
+    (w) =>
+      w.anchor.path === path &&
+      (!anchor ||
+        (w.anchor.side === anchor.side && w.anchor.startLine <= anchor.endLine && w.anchor.endLine >= anchor.startLine))
+  );
+}

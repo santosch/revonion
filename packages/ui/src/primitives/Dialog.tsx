@@ -78,7 +78,7 @@ export function Dialog({
           <div
             className={cx(
               "rv:min-h-0 rv:flex-1",
-              size === "stage" ? "rv:relative rv:overflow-hidden" : "rv:overflow-auto",
+              size === "stage" ? "rv:relative rv:overflow-hidden" : "rv:[scrollbar-gutter:stable] rv:overflow-auto",
               size === "small" && "rv:p-6"
             )}
           >

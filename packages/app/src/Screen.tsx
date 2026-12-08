@@ -25,7 +25,7 @@ export function Screen({
         {controls}
         <ThemeToggle theme={theme} onChange={onThemeChange} />
       </header>
-      <main className="relative min-h-0 flex-1 overflow-y-auto">{children}</main>
+      <main className="relative min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto">{children}</main>
       <Toasts />
       <Tips root={root} />
     </div>
