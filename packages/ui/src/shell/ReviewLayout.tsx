@@ -11,6 +11,7 @@ import { SidebarHandle } from "./SidebarHandle";
 import { ScrollMarks } from "./ScrollMarks";
 import { Toasts } from "../primitives/Toasts";
 import { ReviewSettings } from "../settings/ReviewSettings";
+import { CodeNavigation } from "../code/CodeNavigation";
 import { StepFooter } from "./StepFooter";
 import { TopBar, type Home } from "./TopBar";
 
@@ -56,41 +57,43 @@ export function ReviewLayout({ actions, home }: { actions?: ReactNode; home?: Ho
   }, [target, clearTarget]);
 
   return (
-    <div className="rv:flex rv:h-full rv:min-h-0 rv:flex-col">
-      <TopBar actions={actions} home={home} />
-      <div className="rv:flex rv:min-h-0 rv:flex-1">
-        <PathNav width={sidebarWidth} />
-        <SidebarHandle width={sidebarWidth} onResize={setSidebarWidth} onDone={saveSidebarWidth} />
-        <div className="rv:flex rv:min-w-0 rv:flex-1 rv:flex-col">
-          <Breadcrumbs />
-          {/* The page, and next to its scrollbar where on it the warnings and comments are. */}
-          <div className="rv:relative rv:flex rv:min-h-0 rv:flex-1">
-            <main
-              ref={main}
-              tabIndex={-1}
-              className="rv:relative rv:min-h-0 rv:min-w-0 rv:flex-1 rv:overflow-x-hidden rv:overflow-y-auto rv:outline-none"
-            >
-              <AnimatePresence mode="popLayout" initial={false} custom={position.direction}>
-                <motion.div
-                  key={stepKey(step)}
-                  className="rv:@container"
-                  custom={position.direction}
-                  variants={slide}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                >
-                  <StepPage />
-                </motion.div>
-              </AnimatePresence>
-            </main>
-            <ScrollMarks page={main} />
+    <CodeNavigation>
+      <div className="rv:flex rv:h-full rv:min-h-0 rv:flex-col">
+        <TopBar actions={actions} home={home} />
+        <div className="rv:flex rv:min-h-0 rv:flex-1">
+          <PathNav width={sidebarWidth} />
+          <SidebarHandle width={sidebarWidth} onResize={setSidebarWidth} onDone={saveSidebarWidth} />
+          <div className="rv:flex rv:min-w-0 rv:flex-1 rv:flex-col">
+            <Breadcrumbs />
+            {/* The page, and next to its scrollbar where on it the warnings and comments are. */}
+            <div className="rv:relative rv:flex rv:min-h-0 rv:flex-1">
+              <main
+                ref={main}
+                tabIndex={-1}
+                className="rv:relative rv:min-h-0 rv:min-w-0 rv:flex-1 rv:overflow-x-hidden rv:overflow-y-auto rv:outline-none"
+              >
+                <AnimatePresence mode="popLayout" initial={false} custom={position.direction}>
+                  <motion.div
+                    key={stepKey(step)}
+                    className="rv:@container"
+                    custom={position.direction}
+                    variants={slide}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                  >
+                    <StepPage />
+                  </motion.div>
+                </AnimatePresence>
+              </main>
+              <ScrollMarks page={main} />
+            </div>
           </div>
         </div>
+        <StepFooter />
+        <ReviewSettings />
+        <Toasts />
       </div>
-      <StepFooter />
-      <ReviewSettings />
-      <Toasts />
-    </div>
+    </CodeNavigation>
   );
 }

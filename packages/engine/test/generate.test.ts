@@ -63,6 +63,7 @@ describe("generate", () => {
       cwd: repo.dir,
       github: fakeGitHub(() => pr),
       stateDir: join(repo.dir, ".revonion"),
+      languages: [],
       now: new Date("2026-10-21T08:00:00Z"),
       ...options,
     });

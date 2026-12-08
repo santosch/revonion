@@ -419,8 +419,8 @@ export const USAGE_PLACES = 20;
 
 /**
  * Something the PR declares (a function, a class, an exported constant), and where its name is
- * found across the repository at the PR's head, its declaration aside. By name: a mention in a
- * comment or a string counts too.
+ * found across the repository at the PR's head, its declaration aside. By name (a mention in a
+ * comment or a string counts too), or, with `exact`, the references a language server found.
  */
 export const Usage = z.object({
   name: z.string().min(1),
@@ -434,8 +434,42 @@ export const Usage = z.object({
   files: z.number().int().nonnegative(),
   /** The first of them. */
   places: z.array(z.object({ path: z.string().min(1), line: z.number().int().positive() })).max(USAGE_PLACES),
+  /** The places are references a language server found, not lines that name it. */
+  exact: z.boolean().optional(),
 });
 export type Usage = z.infer<typeof Usage>;
+
+const lineNo = z.number().int().positive();
+const column = z.number().int().nonnegative();
+/** An index into one of `CodeFacts`' lists, or -1 for none. */
+const ref = z.number().int().min(-1);
+
+/**
+ * What language servers know about the code the diff shows (new side): what a name is (its type
+ * and documentation, shown on hover), where it is declared (Ctrl/Cmd-click), and the types left
+ * to inference (shown inline if wanted). Only what the servers knew: names whose type they couldn't
+ * tell aren't here. Columns count UTF-16 code units, as JavaScript strings do.
+ */
+export const CodeFacts = z.object({
+  /** The servers that answered, e.g. "tsrs 0.21.0". */
+  servers: z.array(z.string()),
+  /** What a name is, as Markdown (a code block with its signature, then its documentation); each once. */
+  hovers: z.array(z.string()),
+  /** Where names are declared, in the repository. */
+  definitions: z.array(z.object({ path: z.string().min(1), line: lineNo, column })),
+  /** Files that declarations are in but the bundle has no content of: their content, to show them. */
+  sources: z.array(z.object({ path: z.string().min(1), content: z.string() })).default([]),
+  files: z.array(
+    z.object({
+      path: z.string().min(1),
+      /** Names on the file's new lines: line, column, length, hover (index), definition (index). */
+      names: z.array(z.tuple([lineNo, column, z.number().int().positive(), ref, ref])),
+      /** Types left to inference: line, column they follow, the text (e.g. ": string"). */
+      inlays: z.array(z.tuple([lineNo, column, z.string()])).default([]),
+    })
+  ),
+});
+export type CodeFacts = z.infer<typeof CodeFacts>;
 
 export const ReviewBundle = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
@@ -469,6 +503,8 @@ export const ReviewBundle = z.object({
   feedbackChecks: z.array(FeedbackCheck).default([]),
   /** What the PR declares and where it is used; empty when it wasn't looked up. */
   usages: z.array(Usage).default([]),
+  /** Types, documentation and declarations from language servers; absent when none could be asked. */
+  codeFacts: CodeFacts.optional(),
 });
 export type ReviewBundle = z.infer<typeof ReviewBundle>;
 export type ReviewBundleInput = z.input<typeof ReviewBundle>;

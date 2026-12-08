@@ -15,4 +15,6 @@ export {
 } from "./github.ts";
 export { StateDir, nextRound, revonionHome, defaultStateDir, isPrRef, InvalidPrRef } from "./state.ts";
 export { Git } from "./git.ts";
+export { collectCodeFacts, type CodeFactsOptions, type CodeFactsResult } from "./code-facts/collect.ts";
+export { LANGUAGE_PLUGINS, typescript, type LanguagePlugin } from "./code-facts/plugins.ts";
 export { PACKAGE, REPOSITORY, UNRELEASED, VERSION } from "./version.ts";

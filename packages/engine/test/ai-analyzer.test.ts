@@ -232,6 +232,7 @@ describe("the AI analyzer", () => {
       cwd: repo.dir,
       github,
       stateDir: join(repo.dir, ".revonion"),
+      languages: [],
       analyzer: aiAnalyzer({
         runtime,
         model: "test-model",
@@ -535,6 +536,7 @@ describe("the AI analyzer", () => {
       cwd: repo.dir,
       github,
       stateDir: join(repo.dir, ".revonion"),
+      languages: [],
       analyzer: aiAnalyzer({ runtime, model: "test-model", investigations: 2 }),
     });
     // Each of the two groups twice.
@@ -947,6 +949,7 @@ describe("the AI analyzer", () => {
         cwd: repo.dir,
         github,
         stateDir: join(repo.dir, ".revonion"),
+        languages: [],
         analyzer: aiAnalyzer({ runtime, model: "test-model", fallBack: false }),
       })
     ).rejects.toThrow();
@@ -1207,7 +1210,7 @@ describe("the AI analyzer", () => {
     });
 
     it("keeps nothing of a round sorted without AI, and labels nothing when the same commit is generated again", async () => {
-      await generate({ cwd: repo.dir, github, stateDir: join(repo.dir, ".revonion") });
+      await generate({ cwd: repo.dir, github, stateDir: join(repo.dir, ".revonion"), languages: [] });
       push(simplerMoney, "Simpler money");
       const later = roundOne();
       const { bundle } = await run(later.runtime);

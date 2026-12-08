@@ -1,34 +1,40 @@
 import type { Usage } from "@revonion/schema";
 import type { ReactNode } from "react";
 import type { LineUsages } from "./line-usages";
+import { usageSummary } from "./usage-summary";
 import { cx, plural } from "../util";
 
 // Where what the PR declares is used across the repository: its name underlined where it is
 // declared, how often it is used on hover, and the places under its line on a click.
 
 /**
- * A declared name, in its line: underlined with dots, saying on hover how often it is used, and
- * listing the places when clicked. A name used nowhere has a wavy underline and nothing to list.
+ * A declared name, in its line: underlined with dots, saying on hover how often it is used (the
+ * code view's tooltip, by `name`), and listing the places when clicked. A name used nowhere has a
+ * wavy underline and nothing to list.
  */
 export function UsageName({
   usage,
   open,
   onToggle,
+  name,
+  definition,
   children,
 }: {
   usage: Usage;
   open: boolean;
   onToggle: () => void;
+  /** Where the name is ("line:column"), for the code view's tooltip. */
+  name: string;
+  /** Whether a language server knows where it is declared (Ctrl/Cmd-click goes there). */
+  definition: boolean;
   /** The name, as the line shows it. */
   children: ReactNode;
 }) {
   const underline = "rv:underline rv:underline-offset-[3px] rv:decoration-from-font";
+  const data = { "data-rv-name": name, "data-rv-usage": usage.line, "data-rv-def": definition ? "" : undefined };
   if (usage.count === 0) {
     return (
-      <span
-        title="Not used anywhere: its name isn't found anywhere else in the repository at the PR's head"
-        className={cx(underline, "rv:decoration-routine rv:decoration-wavy")}
-      >
+      <span {...data} className={cx(underline, "rv:decoration-routine rv:decoration-wavy")}>
         {children}
       </span>
     );
@@ -36,9 +42,10 @@ export function UsageName({
   return (
     <button
       type="button"
+      {...data}
       aria-expanded={open}
+      aria-label={`${usage.name}: ${usageSummary(usage)}`}
       onClick={onToggle}
-      title={`Used ${usage.count}× in ${plural(usage.files, "file")}: ${open ? "hide" : "show"} the places`}
       className={cx(
         underline,
         "rv:inline rv:p-0 rv:whitespace-pre rv:decoration-dotted rv:transition-colors rv:hover:decoration-accent",
@@ -56,7 +63,8 @@ export function UsageList({ usage, link }: { usage: Usage; link: LineUsages["lin
   return (
     <div className="rv:space-y-1.5 rv:text-xs">
       <p className="rv:text-muted">
-        <span className="rv:font-mono rv:text-fg">{usage.name}</span> is named on {plural(usage.count, "line")} in{" "}
+        <span className="rv:font-mono rv:text-fg">{usage.name}</span>{" "}
+        {usage.exact ? `is used ${usage.count}×` : `is named on ${plural(usage.count, "line")}`} in{" "}
         {plural(usage.files, "file")} besides its declaration:
       </p>
       <ul className="rv:space-y-0.5 rv:font-mono">

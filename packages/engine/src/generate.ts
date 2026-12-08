@@ -3,6 +3,8 @@ import { basicAnalyzer, decisionsOf, type Analyzer } from "./analyzer.ts";
 import { proofFor } from "./classify.ts";
 import { collectDependencyChanges } from "./dependencies.ts";
 import { collectDiff, whitespaceOnlyFiles } from "./diff.ts";
+import { collectCodeFacts } from "./code-facts/collect.ts";
+import type { LanguagePlugin } from "./code-facts/plugins.ts";
 import { findUsages } from "./usages.ts";
 import { Git } from "./git.ts";
 import {
@@ -34,6 +36,8 @@ export interface GenerateOptions {
   github?: GitHubSource;
   now?: Date;
   onProgress?: (message: string) => void;
+  /** The languages whose servers are asked about types and declarations; defaults to all with a plugin. */
+  languages?: LanguagePlugin[];
   /** Stops the generation; nothing is saved. (The analyzer takes its own, see `aiAnalyzer`.) */
   signal?: AbortSignal;
 }
@@ -110,10 +114,32 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   );
   const dependencyChanges = await collectDependencyChanges(repo, root, base, pr.headSha, files);
   progress("Looking up where the new functions are used…");
-  const usages = await findUsages(repo, pr.headSha, files).catch((error: unknown) => {
+  const searched = await findUsages(repo, pr.headSha, files).catch((error: unknown) => {
     warnings.push(`Where the new functions are used couldn't be looked up: ${(error as Error).message}`);
     return [];
   });
+  // Language servers read the checkout, so only when it is the PR's head; files with uncommitted
+  // changes aren't the PR's.
+  const changed = new Set(dirty);
+  const { facts: codeFacts, usages } =
+    head === pr.headSha
+      ? await collectCodeFacts({
+          root,
+          files: files.filter((f) => !changed.has(f.path)),
+          usages: searched,
+          ...(options.languages ? { plugins: options.languages } : {}),
+          progress,
+        }).then(
+          (result) => {
+            warnings.push(...result.notes);
+            return result;
+          },
+          (error: unknown) => {
+            warnings.push(`Types and declarations couldn't be read: ${(error as Error).message}`);
+            return { facts: undefined, usages: searched };
+          }
+        )
+      : { facts: undefined, usages: searched };
 
   progress("Reading CI checks…");
   const evidence = await github.checks(pr.owner, pr.repo, pr.headSha);
@@ -184,6 +210,7 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
     evidence,
     feedbackChecks: analysis.feedbackChecks,
     usages,
+    ...(codeFacts ? { codeFacts } : {}),
   };
   const parsed = parseBundle(input);
   if (!parsed.ok) throw new Error(`The generated bundle is invalid (a bug in revonion):\n${parsed.error}`);

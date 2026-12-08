@@ -1,6 +1,15 @@
 import { Plus } from "lucide-react";
 import { isWhitespaceSensitive } from "@revonion/schema";
-import { Fragment, use, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  use,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { tokenize, tokenizeDiff, type FileSources, type Token, type Tokens } from "../highlight/highlighter";
 import { useOnScreen, useTokens, type HighlightRequest } from "../highlight/useTokens";
 import { codeWidth, lineKey, toSplitRows, withoutWhitespaceChanges, type CodeLine } from "../model/diff";
@@ -24,8 +33,14 @@ import {
 } from "./useLineCommenting";
 import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
 import { useLineUsages, type LineUsages } from "./line-usages";
-import { cutAt, nameOnLine, type Stretch } from "./marks";
+import { decorate, nameOnLine, type Decoration, type Insert } from "./marks";
 import { UsageList, UsageName } from "./Usages";
+import { usageSummary } from "./usage-summary";
+import { CodeHover } from "./CodeHover";
+import { factFits, useFileFacts, type FileFacts } from "./code-facts";
+import { CodeNavContext, isMac } from "./code-nav";
+import { Kbd } from "../primitives/Kbd";
+import { useTooltips } from "../primitives/useTooltips";
 
 // Code is laid out as one grid: every row shares the same columns, so the two halves of a
 // side-by-side diff stay aligned across the whole file (in blocks of rows, see RowBlock.tsx). Lines
@@ -121,38 +136,46 @@ function SignCell({ line, picked = false }: { line: CodeLine; picked?: boolean }
   );
 }
 
-/** A stretch of a line shown as something of its own (a declared name that says where it is used). */
-interface Mark extends Stretch {
-  wrap: (content: ReactNode) => ReactNode;
-}
-
 function CodeCell({
   line,
   tokens,
   picked = false,
-  mark,
+  decorations = [],
+  inserts = [],
+  newLine,
 }: {
   line: CodeLine;
   tokens: Token[] | undefined;
   picked?: boolean;
-  mark?: Mark | undefined;
+  /** Stretches of the line shown as something of their own (names that say what they are). */
+  decorations?: Decoration[];
+  /** Things between its characters (inferred types). */
+  inserts?: Insert[];
+  /** The new file's line it is, where a declaration can be shown (only on the new side). */
+  newLine?: number | undefined;
 }) {
   const pieces: Token[] = tokens ?? [{ content: line.text || " ", offset: 0 }];
-  const show = (part: Token[]) =>
-    tokens
-      ? part.map((token, i) => (
+  const show = (part: Token[], key: string) =>
+    tokens ? (
+      <Fragment key={key}>
+        {part.map((token, i) => (
+          // oxlint-disable-next-line react-x/no-array-index-key -- pieces of a fixed line
           <span key={i} className="rv-tok" style={token.style as CSSProperties}>
             {token.content}
           </span>
-        ))
-      : part.map((piece) => piece.content).join("");
-  const [before, inside, after] = mark ? cutAt(pieces, mark) : [pieces, [], []];
+        ))}
+      </Fragment>
+    ) : (
+      <Fragment key={key}>{part.map((piece) => piece.content).join("")}</Fragment>
+    );
   return (
     <span className={cx("rv:relative rv:overflow-hidden", lineBackground(line, picked))}>
-      <code className="rv-diff-shifted rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]" style={SHIFTED}>
-        {show(before)}
-        {mark && inside.length > 0 && mark.wrap(show(inside))}
-        {show(after)}
+      <code
+        data-rv-line={newLine}
+        className="rv-diff-shifted rv:block rv:w-max rv:pr-[3ch] rv:whitespace-pre rv:[tab-size:4]"
+        style={SHIFTED}
+      >
+        {decorations.length + inserts.length > 0 ? decorate(pieces, decorations, inserts, show) : show(pieces, "all")}
       </code>
     </span>
   );
@@ -286,9 +309,13 @@ interface RowsProps {
   plainSide: Side;
   /** Where the declarations on these lines are used, if the file has any. */
   usages: LineUsages | null;
+  /** What a language server knew about the file's names, if anything. */
+  facts: FileFacts | null;
+  /** Inferred types show inline. */
+  inlineTypes: boolean;
 }
 
-function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usages }: RowsProps) {
+function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usages, facts, inlineTypes }: RowsProps) {
   // Declarations whose places are open under their line, by line.
   const [openUsages, setOpenUsages] = useState<ReadonlySet<number>>(() => new Set());
   const layout = LAYOUT[mode];
@@ -310,25 +337,63 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
   /** A declaration's usage on its new line (not on the old half of a side-by-side row). */
   const usageAt = (line: CodeLine, half?: "left" | "right") =>
     half === "left" || line.kind === "del" || line.newNo === undefined ? undefined : usages?.byLine.get(line.newNo);
-  /** A declaration's name in its line, which says how often it is used and lists the places when clicked. */
-  const usageMark = (line: CodeLine, half?: "left" | "right"): Mark | undefined => {
-    const usage = usageAt(line, half);
+  /**
+   * What a new line shows besides its code: the names a language server knew (what they are on
+   * hover, their declaration on Ctrl/Cmd-click), a new declaration's name (how often it is used,
+   * the places on a click), and inferred types if wanted.
+   */
+  const lineMarks = (line: CodeLine, half?: "left" | "right") => {
+    if (half === "left" || line.kind === "del" || line.newNo === undefined) return {};
+    const no = line.newNo;
+    const usage = usages?.byLine.get(no);
     const stretch = usage && nameOnLine(line.text, usage.name);
-    if (!usage || !stretch) return undefined;
-    const toggle = () =>
-      setOpenUsages((open) => {
-        const next = new Set(open);
-        if (!next.delete(usage.line)) next.add(usage.line);
-        return next;
+    const names = (facts?.names.get(no) ?? []).filter((fact) => factFits(line.text, fact));
+    const decorations: Decoration[] = names
+      .filter((fact) => !stretch || fact.column !== stretch.start)
+      .map((fact) => ({
+        start: fact.column,
+        end: fact.column + fact.length,
+        wrap: (content, key) => (
+          <span key={key} data-rv-name={`${no}:${fact.column}`} data-rv-def={fact.definition ? "" : undefined}>
+            {content}
+          </span>
+        ),
+      }));
+    if (usage && stretch) {
+      const fact = names.find((n) => n.column === stretch.start);
+      const toggle = () =>
+        setOpenUsages((open) => {
+          const next = new Set(open);
+          if (!next.delete(usage.line)) next.add(usage.line);
+          return next;
+        });
+      decorations.push({
+        ...stretch,
+        wrap: (content, key) => (
+          <UsageName
+            key={key}
+            usage={usage}
+            open={openUsages.has(usage.line)}
+            onToggle={toggle}
+            name={`${no}:${stretch.start}`}
+            definition={Boolean(fact?.definition)}
+          >
+            {content}
+          </UsageName>
+        ),
       });
-    return {
-      ...stretch,
-      wrap: (name) => (
-        <UsageName usage={usage} open={openUsages.has(usage.line)} onToggle={toggle}>
-          {name}
-        </UsageName>
-      ),
-    };
+    }
+    const inserts: Insert[] = inlineTypes
+      ? (facts?.inlays.get(no) ?? []).map((inlay) => ({
+          at: inlay.column,
+          node: (key) => (
+            <span key={key} aria-hidden className="rv-inlay">
+              {inlay.text}
+            </span>
+          ),
+        }))
+      : [];
+    return { decorations, inserts, newLine: no };
   };
   /** The places a declaration is used, under its line while its name is pressed. */
   const usageRow = (line: CodeLine | undefined, half?: "left" | "right") => {
@@ -470,7 +535,7 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
         ) : (
           <NumberCell line={line} value={line.newNo} first picked={picked} gutter={gutter} />
         )}
-        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} mark={usageMark(line, half)} />
+        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} {...lineMarks(line, half)} />
       </div>
     );
   };
@@ -541,6 +606,7 @@ export function DiffView({
   file,
   commentPath,
   plainSide = "new",
+  reveal,
 }: {
   items: DiffItem[];
   lang: Language | null;
@@ -550,12 +616,17 @@ export function DiffView({
   commentPath?: string | undefined;
   /** Which side of the file plain code shows. */
   plainSide?: Side;
+  /** A line of the new file to scroll to and point out once it's there (a declaration). */
+  reveal?: number | undefined;
 }) {
   const scroll = useLinkedScroll();
+  const review = use(ReviewContext);
   const commenting = useLineCommenting(commentPath);
   const usages = useLineUsages(commentPath);
+  const facts = useFileFacts(commentPath);
+  const inlineTypes = Boolean(facts) && (review?.diffOptions.inlineTypes ?? false);
   // Changes in whitespace alone show as unchanged lines, unless the reviewer wants to see them.
-  const hideWhitespace = (use(ReviewContext)?.diffOptions.hideWhitespace ?? true) && mode !== "plain";
+  const hideWhitespace = (review?.diffOptions.hideWhitespace ?? true) && mode !== "plain";
   const items = useMemo(
     () =>
       hideWhitespace
@@ -564,7 +635,16 @@ export function DiffView({
     [given, hideWhitespace, commentPath]
   );
   const lines = useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items]);
-  const width = useMemo(() => codeWidth(lines), [lines]);
+  // As wide as the widest line, with the types shown inline in it.
+  const width = useMemo(() => {
+    let widest = codeWidth(lines);
+    if (!inlineTypes || !facts) return widest;
+    for (const line of lines) {
+      const inlays = line.kind === "del" || line.newNo === undefined ? undefined : facts.inlays.get(line.newNo);
+      if (inlays) widest = Math.max(widest, codeWidth([line]) + inlays.reduce((sum, i) => sum + i.text.length + 1, 0));
+    }
+    return widest;
+  }, [lines, inlineTypes, facts]);
   const shown: CodeViewMode = mode === "split" && isOneSided(lines) ? "unified" : mode;
   const highlight = useMemo<HighlightRequest | null>(() => {
     if (!lang) return null;
@@ -573,6 +653,68 @@ export function DiffView({
     return (onScreen) => tokenize(code, lang, onScreen);
   }, [file, lines, lang]);
   const tokens = useTokens(highlight, useOnScreen(scroll.view));
+
+  // What a name is, on hover; a new declaration's name also says how often it is used.
+  const nav = use(CodeNavContext);
+  const factAt = (element: HTMLElement) => {
+    const [line, column] = (element.dataset.rvName ?? "").split(":").map(Number);
+    return facts?.names.get(line ?? 0)?.find((fact) => fact.column === column) ?? null;
+  };
+  const tooltip = useTooltips(scroll.view, "[data-rv-name]", (element) => {
+    const fact = factAt(element);
+    const usage = element.dataset.rvUsage ? usages?.byLine.get(Number(element.dataset.rvUsage)) : undefined;
+    if (!fact?.hover && !usage) return null;
+    const definition = fact?.definition && nav ? fact.definition : null;
+    return (
+      <CodeHover markdown={fact?.hover ?? null}>
+        {(usage || definition) && (
+          <>
+            {usage && <p>{usageSummary(usage)}</p>}
+            {definition && (
+              <p>
+                <Kbd>{isMac() ? "⌘" : "Ctrl"}</Kbd> + click: its declaration in{" "}
+                <span className="rv:font-mono">{`${definition.path}:${definition.line}`}</span>
+              </p>
+            )}
+          </>
+        )}
+      </CodeHover>
+    );
+  });
+
+  // Ctrl/Cmd-click on a name goes to its declaration; Ctrl/Cmd held underlines the names that can.
+  useEffect(() => {
+    const element = scroll.view.current;
+    if (!element || !nav || !facts) return;
+    watchGoToKey();
+    const onClick = (event: MouseEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !(event.target instanceof Element)) return;
+      const name = event.target.closest<HTMLElement>("[data-rv-def]");
+      const definition = name && factAt(name)?.definition;
+      if (!definition) return;
+      event.preventDefault();
+      event.stopPropagation();
+      nav.openDefinition(definition);
+    };
+    element.addEventListener("click", onClick, true);
+    return () => element.removeEventListener("click", onClick, true);
+  });
+
+  // A declaration's line: scrolled to once its block of rows is there, and pointed out.
+  useEffect(() => {
+    if (reveal === undefined) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      const code = scroll.view.current?.querySelector(`[data-rv-line="${reveal}"]`);
+      if (code || ++tries > 40) {
+        clearInterval(timer);
+        code?.scrollIntoView({ block: "center" });
+        code?.parentElement?.classList.add("rv-revealed");
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, [reveal, scroll.view]);
+
   return (
     <div ref={scroll.view} className="rv-diff-view rv:font-mono rv:text-[12.5px] rv:leading-5">
       <Rows
@@ -584,7 +726,22 @@ export function DiffView({
         commenting={commenting}
         plainSide={plainSide}
         usages={usages}
+        facts={facts}
+        inlineTypes={inlineTypes}
       />
+      {tooltip}
     </div>
   );
+}
+
+/** Ctrl or Cmd held: names with a declaration to go to are underlined (see `.rv-goto` in styles.css). */
+let watching = false;
+function watchGoToKey() {
+  if (watching || typeof window === "undefined") return;
+  watching = true;
+  const set = (on: boolean) => document.documentElement.classList.toggle("rv-goto", on);
+  window.addEventListener("keydown", (event) => set(event.ctrlKey || event.metaKey));
+  window.addEventListener("keyup", (event) => set(event.ctrlKey || event.metaKey));
+  window.addEventListener("pointermove", (event) => set(event.ctrlKey || event.metaKey), { passive: true });
+  window.addEventListener("blur", () => set(false));
 }

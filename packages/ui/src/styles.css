@@ -247,6 +247,31 @@
     animation-timeline: --rv-diff-x;
   }
 
+  /* A type the code leaves to inference, shown after its name, as an editor's inlay hint. */
+  .rv-inlay {
+    color: var(--rv-subtle);
+    font-style: italic;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  /* With Ctrl or Cmd held, a name that has a declaration to go to looks like a link. */
+  .rv-goto [data-rv-def]:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  /* A declaration's line, just gone to: lit for a moment. */
+  @keyframes rv-revealed {
+    from {
+      background-color: var(--rv-accent-soft);
+    }
+  }
+  .rv-revealed {
+    animation: rv-revealed 1.6s ease-out;
+  }
+
   /* Rendered Markdown from the bundle. */
   .rv-root .rv-prose > * + * {
     margin-top: 0.65em;

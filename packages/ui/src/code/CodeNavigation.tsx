@@ -1,0 +1,107 @@
+import { ArrowLeft, ExternalLink } from "lucide-react";
+import { use, useMemo, useState, type ReactNode } from "react";
+import { wholeFileLines } from "../model/file-view";
+import { languageFor } from "../model/language";
+import type { CodeLine } from "../model/diff";
+import { Button } from "../primitives/Button";
+import { Dialog } from "../primitives/Dialog";
+import { ReviewContext } from "../state/context";
+import { definitionFile, type Definition } from "./code-facts";
+import { CodeNavContext } from "./code-nav";
+import { DiffView } from "./DiffView";
+import { asItems } from "./items";
+
+/**
+ * Going to declarations within a review: Ctrl/Cmd-click on a name opens the file it is declared in,
+ * at its line, in a window over the page, so the review stays where it was. A click there goes on
+ * to the next declaration; Back returns along the way, closing returns to the review.
+ */
+export function CodeNavigation({ children }: { children: ReactNode }) {
+  const [trail, setTrail] = useState<Definition[]>([]);
+  const nav = useMemo(() => ({ openDefinition: (d: Definition) => setTrail((t) => [...t, d]) }), []);
+  const shown = trail.at(-1);
+  return (
+    <CodeNavContext value={nav}>
+      {children}
+      <Dialog
+        open={Boolean(shown)}
+        onClose={() => setTrail([])}
+        size="full"
+        title={shown && <span className="rv:font-mono rv:text-[13px]">{`${shown.path}:${shown.line}`}</span>}
+        actions={
+          shown && (
+            <>
+              {trail.length > 1 && (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  icon={<ArrowLeft className="rv:size-4" aria-hidden />}
+                  onClick={() => setTrail((t) => t.slice(0, -1))}
+                >
+                  Back
+                </Button>
+              )}
+              <GitHubLink definition={shown} />
+            </>
+          )
+        }
+      >
+        {/* Keyed, so each step starts at its line. */}
+        {shown && <DefinitionView key={`${trail.length}:${shown.path}:${shown.line}`} definition={shown} />}
+      </Dialog>
+    </CodeNavContext>
+  );
+}
+
+function DefinitionView({ definition }: { definition: Definition }) {
+  const review = use(ReviewContext);
+  const bundle = review?.model.bundle;
+  const found = bundle ? definitionFile(bundle, definition.path) : null;
+  const lang = languageFor(definition.path);
+  if (!found) {
+    return (
+      <p className="rv:p-8 rv:text-[13px] rv:text-muted">
+        This file isn't in the review. <GitHubLink definition={definition} text="Open it on GitHub" />
+      </p>
+    );
+  }
+  if (found.kind === "pr") {
+    return (
+      <DiffView
+        items={asItems(wholeFileLines(found.file))}
+        lang={languageFor(found.file.path, found.file.language)}
+        mode={review?.diffMode ?? "split"}
+        file={found.file}
+        commentPath={found.file.path}
+        reveal={definition.line}
+      />
+    );
+  }
+  const lines: CodeLine[] = found.content
+    .replace(/\n$/, "")
+    .split("\n")
+    .map((text, i) => ({ kind: "ctx", oldNo: i + 1, newNo: i + 1, text }));
+  return <DiffView items={asItems(lines)} lang={lang} mode="plain" reveal={definition.line} />;
+}
+
+function GitHubLink({ definition, text }: { definition: Definition; text?: string }) {
+  const pr = use(ReviewContext)?.model.bundle.pr;
+  if (!pr) return null;
+  const repository = pr.url.replace(/\/pull\/\d+.*$/, "");
+  const href = `${repository}/blob/${pr.headSha}/${definition.path.split("/").map(encodeURIComponent).join("/")}#L${definition.line}`;
+  return text ? (
+    <a href={href} target="_blank" rel="noreferrer" className="rv:text-accent rv:hover:underline">
+      {text}
+    </a>
+  ) : (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="rv:inline-flex rv:items-center rv:gap-1.5 rv:px-2 rv:text-[13px] rv:text-muted rv:transition-colors rv:hover:text-accent"
+    >
+      <ExternalLink className="rv:size-4" aria-hidden />
+      GitHub
+    </a>
+  );
+}

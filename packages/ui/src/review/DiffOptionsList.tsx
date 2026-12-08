@@ -20,7 +20,12 @@ const OPTIONS: { key: keyof DiffOptions; label: string; text: string }[] = [
   {
     key: "usageCounts",
     label: "Count usages",
-    text: "A new function, type or component carries how often the repository uses it; a click lists the places.",
+    text: "A new function, class or constant is underlined: hovering it says how often the repository uses it, a click lists the places.",
+  },
+  {
+    key: "inlineTypes",
+    label: "Show inferred types inline",
+    text: "Where the code leaves a type to inference, it shows in grey after the name, as in an editor. Only for languages Revonion can ask about types (TypeScript, JavaScript).",
   },
 ];
 

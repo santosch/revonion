@@ -50,6 +50,8 @@ export interface DiffOptions {
   showMoves: boolean;
   /** New declarations carry how often they're used. */
   usageCounts: boolean;
+  /** Types the code leaves to inference show inline, after their names (where a language server knew them). */
+  inlineTypes: boolean;
 }
 
 export const DEFAULT_DIFF_OPTIONS: DiffOptions = {
@@ -57,6 +59,7 @@ export const DEFAULT_DIFF_OPTIONS: DiffOptions = {
   foldFormatting: true,
   showMoves: true,
   usageCounts: true,
+  inlineTypes: false,
 };
 
 const DIFF_OPTIONS_KEY = "revonion:diff-options";
