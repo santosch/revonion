@@ -78,7 +78,7 @@ function DiagramFigure({ diagram, onOpenGroup }: { diagram: Diagram; onOpenGroup
           type="button"
           onClick={() => setFull(true)}
           aria-label={`Open ${diagram.title} full screen`}
-          title="Full screen"
+          data-rv-tip="Full screen"
           className="rv:-mt-1 rv:shrink-0 rv:rounded-md rv:p-1.5 rv:text-muted rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
         >
           <Maximize2 className="rv:size-4" aria-hidden />

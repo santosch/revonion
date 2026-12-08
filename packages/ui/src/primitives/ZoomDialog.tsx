@@ -180,7 +180,7 @@ export function ZoomDialog({
         type="button"
         onClick={() => zoomBy(1 / ZOOM_STEP)}
         aria-label="Zoom out"
-        title="Zoom out (−)"
+        data-rv-tip="Zoom out (−)"
         className={ICON_BUTTON}
       >
         <Minus className="rv:size-4" aria-hidden />
@@ -188,7 +188,8 @@ export function ZoomDialog({
       <button
         type="button"
         onClick={() => change((v) => zoomAt(v, 1 / v.scale, centre()))}
-        title="Actual size"
+        aria-label="Actual size"
+        data-rv-tip="Actual size"
         className="rv:w-12 rv:rounded-md rv:py-1 rv:text-center rv:text-[13px] rv:text-muted rv:tabular-nums rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
       >
         {view ? `${Math.round(view.scale * 100)}%` : ""}
@@ -197,12 +198,12 @@ export function ZoomDialog({
         type="button"
         onClick={() => zoomBy(ZOOM_STEP)}
         aria-label="Zoom in"
-        title="Zoom in (+)"
+        data-rv-tip="Zoom in (+)"
         className={ICON_BUTTON}
       >
         <Plus className="rv:size-4" aria-hidden />
       </button>
-      <Button variant="quiet" size="sm" onClick={fit} title="Fit to the window (0)">
+      <Button variant="quiet" size="sm" onClick={fit} data-rv-tip="Fit to the window (0)">
         Fit
       </Button>
       {actions && <span className="rv:mx-2 rv:h-5 rv:w-px rv:bg-line" aria-hidden />}

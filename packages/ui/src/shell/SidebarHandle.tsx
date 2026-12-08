@@ -69,7 +69,7 @@ export function SidebarHandle({
         onDone(SIDEBAR_WIDTH.default);
       }}
       onKeyDown={key}
-      title="Drag to resize; double-click to reset"
+      data-rv-tip="Drag to resize; double-click to reset"
       className="rv:relative rv:z-30 rv:-mx-[3px] rv:hidden rv:w-[7px] rv:shrink-0 rv:cursor-col-resize rv:touch-none rv:after:absolute rv:after:inset-y-0 rv:after:left-[3px] rv:after:w-px rv:after:transition-colors rv:hover:after:bg-accent rv:focus-visible:outline-none rv:focus-visible:after:bg-accent rv:lg:block"
     />
   );

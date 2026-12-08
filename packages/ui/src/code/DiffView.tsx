@@ -245,7 +245,7 @@ function AddComment({
       data-own-keys
       tabIndex={first ? 0 : -1}
       aria-label={`Comment on ${plain ? "" : `${side} `}line ${no}`}
-      title="Comment on this line (drag for more lines, Shift+click to extend)"
+      data-rv-tip="Comment on this line (drag for more lines, Shift+click to extend)"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();

@@ -32,7 +32,7 @@ export function ZoomableImage({
           event.preventDefault();
           setOpen(true);
         }}
-        title="Open full screen"
+        data-rv-tip="Open full screen"
         className="rv:block rv:max-w-full rv:cursor-zoom-in"
       >
         <img src={src} alt={alt} loading="lazy" onError={onError} className={className} />

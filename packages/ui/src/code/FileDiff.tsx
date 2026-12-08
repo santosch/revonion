@@ -299,7 +299,7 @@ export function FileDiff({
               type="button"
               onClick={() => setWhole(true)}
               aria-label="Show the whole file"
-              title="Show the whole file"
+              data-rv-tip="Show the whole file"
               className="rv:-m-1.5 rv:rounded-md rv:p-1.5 rv:text-muted rv:transition-colors rv:hover:bg-surface rv:hover:text-accent"
             >
               <Maximize2 className="rv:size-4" aria-hidden />

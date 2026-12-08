@@ -37,7 +37,7 @@ function Notice({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={label}
-        title={text}
+        data-rv-tip={text}
         className={cx(
           "rv:flex rv:rounded-md rv:p-1 rv:transition-colors",
           tone === "needs" ? "rv:hover:bg-needs-soft" : "rv:hover:bg-sunken"
@@ -46,7 +46,7 @@ function Notice({
         <Icon className="rv:size-4" aria-hidden />
       </button>
       {open && (
-        <span role="status" className="rv:max-w-80 rv:truncate" title={text}>
+        <span role="status" className="rv:max-w-80 rv:truncate" data-rv-tip={text}>
           {text}
         </span>
       )}

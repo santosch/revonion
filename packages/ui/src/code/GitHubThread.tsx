@@ -45,7 +45,7 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
             type="button"
             onClick={onDelete}
             aria-label="Delete reply"
-            title="Delete"
+            data-rv-tip="Delete"
             className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
           >
             <Trash2 className="rv:size-3.5" aria-hidden />
@@ -274,7 +274,9 @@ export function OnGitHub({
       target="_blank"
       rel="noreferrer"
       className="rv:inline-flex rv:items-center rv:gap-1 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-accent"
-      title={placement === "file" ? "On GitHub, on the file: its lines changed since the reviewed commit" : "On GitHub"}
+      data-rv-tip={
+        placement === "file" ? "On GitHub, on the file: its lines changed since the reviewed commit" : "On GitHub"
+      }
     >
       {pending ? "Pending on GitHub" : "On GitHub"}
       {placement === "file" && " (on the file)"}

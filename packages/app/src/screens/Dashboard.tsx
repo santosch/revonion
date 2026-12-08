@@ -1,7 +1,7 @@
 import type { Person, PrRef, ReviewSummary } from "@revonion/schema";
-import { Avatar, showToast, Toasts } from "@revonion/ui";
+import { Avatar, showToast, Tips, Toasts } from "@revonion/ui";
 import { RefreshCw, Search, Settings, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   authorsOf,
   greeting,
@@ -225,6 +225,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
     onGenerate: (pr, newRound) => void data.generate(pr, newRound),
     onCancel: (generation) => void data.cancel(generation),
   };
+  const root = useRef<HTMLDivElement>(null);
   const { requested, prepared } = waiting(dashboard);
   const summary = errors.prs
     ? "GitHub couldn't be asked for your PRs."
@@ -237,7 +238,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
           }.`;
 
   return (
-    <div data-theme={theme} className="rv-root flex h-full flex-col">
+    <div ref={root} data-theme={theme} className="rv-root flex h-full flex-col">
       <header className="shrink-0 border-b border-(--rv-line)">
         <div className="mx-auto max-w-4xl space-y-6 px-6 pt-7 pb-5">
           <div className="flex items-start gap-4">
@@ -259,7 +260,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
                   setRefreshing(true);
                   void data.refresh().finally(() => setRefreshing(false));
                 }}
-                title={data.prsLoading ? "Asking GitHub…" : "Refresh"}
+                data-rv-tip={data.prsLoading ? "Asking GitHub…" : "Refresh"}
                 aria-label="Refresh"
                 className={iconButton}
               >
@@ -271,7 +272,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
               <button
                 type="button"
                 onClick={() => onSettings("generation")}
-                title="Settings"
+                data-rv-tip="Settings"
                 aria-label="Settings"
                 className={iconButton}
               >
@@ -280,7 +281,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
               <button
                 type="button"
                 onClick={() => onSettings("profile")}
-                title={data.viewer ? `Signed in to GitHub as ${data.viewer.login}` : "Profile"}
+                data-rv-tip={data.viewer ? `Signed in to GitHub as ${data.viewer.login}` : "Profile"}
                 aria-label="Profile"
                 className="ml-1 rounded-full ring-2 ring-transparent transition hover:ring-(--rv-line-strong)"
               >
@@ -373,6 +374,7 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
         </div>
       </main>
       <Toasts />
+      <Tips root={root} />
     </div>
   );
 }

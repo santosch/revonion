@@ -33,7 +33,7 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
           <button
             type="button"
             onClick={home.onClick}
-            title={home.label}
+            data-rv-tip={home.label}
             aria-label={home.label}
             className="rv:mr-1 rv:shrink-0 rv:rounded-md rv:transition-opacity rv:hover:opacity-75"
           >
@@ -42,7 +42,7 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
         ) : (
           <LayerLogo layer={layerOf(step)} className="rv:mr-1 rv:size-7 rv:shrink-0" />
         )}
-        <span title={`By ${author.login}`} className="rv:shrink-0">
+        <span data-rv-tip={`By ${author.login}`} className="rv:shrink-0">
           <Avatar who={author} size={22} />
         </span>
         <a
@@ -53,13 +53,16 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
         >
           <GitPullRequest className="rv:size-4" aria-hidden />#{pr.number}
         </a>
-        <span className="rv:min-w-0 rv:truncate rv:font-medium" title={`${pr.title}, by ${author.login}`}>
+        <span className="rv:min-w-0 rv:truncate rv:font-medium" data-rv-tip={`${pr.title}, by ${author.login}`}>
           {pr.title}
         </span>
         <PrStateTag state={listing?.state} draft={listing?.isDraft ?? pr.isDraft} />
         {round.number > 1 && <span className="rv:shrink-0 rv:text-muted">· round {round.number}</span>}
         {listing && (
-          <span className="rv:hidden rv:shrink-0 rv:text-muted rv:2xl:inline" title={`${listing.changedFiles} files`}>
+          <span
+            className="rv:hidden rv:shrink-0 rv:text-muted rv:2xl:inline"
+            data-rv-tip={`${listing.changedFiles} files`}
+          >
             <span className="rv:font-mono rv:text-[12px] rv:text-add">+{listing.additions.toLocaleString("en")}</span>{" "}
             <span className="rv:font-mono rv:text-[12px] rv:text-del">−{listing.deletions.toLocaleString("en")}</span>
           </span>
@@ -75,7 +78,7 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
         <SyncNotice />
         <span
           className="rv:hidden rv:text-xs rv:whitespace-nowrap rv:text-muted rv:xl:inline"
-          title="Decisions made and groups seen (here or viewed on GitHub)"
+          data-rv-tip="Decisions made and groups seen (here or viewed on GitHub)"
         >
           {counts.questions.answered}/{counts.questions.total} decided · {counts.groups.visited}/{counts.groups.total}{" "}
           seen
@@ -86,7 +89,7 @@ export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | u
           size="sm"
           onClick={() => openSettings("diff")}
           aria-label="Settings"
-          title="Settings"
+          data-rv-tip="Settings"
           icon={<Settings className="rv:size-4" aria-hidden />}
         />
       </div>

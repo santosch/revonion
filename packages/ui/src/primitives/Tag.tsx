@@ -17,7 +17,7 @@ const TONES: Record<Tone, string> = {
 export function Tag({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string | undefined }) {
   return (
     <span
-      title={title}
+      data-rv-tip={title}
       className={cx(
         "rv:inline-flex rv:shrink-0 rv:items-center rv:gap-1 rv:rounded-full rv:px-2 rv:py-px rv:text-xs rv:font-medium rv:whitespace-nowrap",
         TONES[tone]
@@ -43,7 +43,7 @@ export function Dot({ tone, label }: { tone: Tone; label?: string | undefined })
     <span
       role={label ? "img" : undefined}
       aria-label={label}
-      title={label}
+      data-rv-tip={label}
       className={cx("rv:inline-block rv:size-2 rv:shrink-0 rv:rounded-full", DOTS[tone])}
     />
   );

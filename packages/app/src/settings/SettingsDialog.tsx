@@ -291,7 +291,7 @@ function UpdatesSection({ updates }: { updates: Updates }) {
             </Fact>
           )}
           <Fact label="Checked">
-            <span title={when(status.checkedAt)}>{ago(status.checkedAt)}</span>
+            <span data-rv-tip={when(status.checkedAt)}>{ago(status.checkedAt)}</span>
           </Fact>
         </dl>
       )}
@@ -309,7 +309,7 @@ function UpdatesSection({ updates }: { updates: Updates }) {
                 >
                   {change.title}
                 </a>
-                <span className="shrink-0 text-[12px] text-(--rv-subtle)" title={when(change.date)}>
+                <span className="shrink-0 text-[12px] text-(--rv-subtle)" data-rv-tip={when(change.date)}>
                   {ago(change.date)}
                 </span>
               </li>

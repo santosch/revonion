@@ -12,7 +12,7 @@ export function ThemeToggle({ theme, onChange }: { theme: Theme; onChange: (them
     <button
       type="button"
       onClick={() => onChange(nextTheme(theme))}
-      title={`${LABELS[theme]} (click to change)`}
+      data-rv-tip={`${LABELS[theme]} (click to change)`}
       aria-label={LABELS[theme]}
       className={iconButton}
     >

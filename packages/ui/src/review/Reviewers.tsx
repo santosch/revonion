@@ -92,7 +92,7 @@ function Tile({ tile }: { tile: ReviewerTile }) {
                 href={review.url}
                 target="_blank"
                 rel="noreferrer"
-                title={when(review.at)}
+                data-rv-tip={when(review.at)}
                 className="rv:hover:text-fg rv:hover:underline"
               >
                 {ago(review.at)}
@@ -103,7 +103,7 @@ function Tile({ tile }: { tile: ReviewerTile }) {
           ) : tile.verdict ? (
             "Earlier than the history here, see GitHub"
           ) : tile.asked ? (
-            <span title={when(tile.asked)}>asked {ago(tile.asked)}</span>
+            <span data-rv-tip={when(tile.asked)}>asked {ago(tile.asked)}</span>
           ) : null}
         </p>
       </div>

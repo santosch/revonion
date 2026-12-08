@@ -12,6 +12,7 @@ import type { Home } from "./shell/TopBar";
 import type { DiffMode, DiffOptions } from "./model/preferences";
 import type { ReviewPane } from "./settings/review-panes";
 import { cx } from "./util";
+import { Tips } from "./primitives/Tips";
 
 export interface RevonionProps {
   /** A parsed bundle (see `parseBundle` in @revonion/schema). Remount with a new `key` to switch bundles. */
@@ -125,6 +126,7 @@ export function Revonion({
           <ReviewLayout actions={actions} home={home} />
         </ReviewProvider>
       </MotionConfig>
+      <Tips root={root} />
     </div>
   );
 }

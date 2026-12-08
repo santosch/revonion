@@ -102,7 +102,7 @@ export function SummaryPage() {
                           target="_blank"
                           rel="noreferrer"
                           aria-label="The lines on GitHub"
-                          title="The lines on GitHub"
+                          data-rv-tip="The lines on GitHub"
                           className="rv:text-muted rv:transition-colors rv:hover:text-accent"
                         >
                           <ExternalLink className="rv:size-3.5" aria-hidden />

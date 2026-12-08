@@ -32,7 +32,7 @@ export function Comment({
   children: ReactNode;
 } & { [key: `data-${string}`]: string | undefined }) {
   const time = at && (
-    <span title={when(at)} className="rv:shrink-0">
+    <span data-rv-tip={when(at)} className="rv:shrink-0">
       {ago(at)}
     </span>
   );

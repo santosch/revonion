@@ -1,6 +1,7 @@
 import { X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "../util";
+import { Tips } from "../primitives/Tips";
 
 /** One section of the settings: its entry in the list on the left, and what it shows. */
 export interface SettingsPane<Id extends string = string> {
@@ -98,7 +99,8 @@ export function SettingsWindow<Id extends string>({
                 type="button"
                 aria-current={id === pane.id ? "page" : undefined}
                 onClick={() => onShow(id)}
-                title={label}
+                aria-label={label}
+                data-rv-tip={label}
                 className={cx(
                   "rv:flex rv:h-9 rv:items-center rv:gap-2.5 rv:rounded-md rv:px-2.5 rv:text-[13.5px] rv:transition-colors",
                   id === pane.id
@@ -156,6 +158,7 @@ export function SettingsWindow<Id extends string>({
           </div>
         </div>
       )}
+      {theme && <Tips root={dialog} />}
     </dialog>
   );
 }

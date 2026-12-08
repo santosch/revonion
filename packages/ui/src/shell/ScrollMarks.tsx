@@ -107,7 +107,7 @@ export function ScrollMarks({ page }: { page: RefObject<HTMLElement | null> }) {
             key={mark.id}
             type="button"
             tabIndex={-1}
-            title={mark.label}
+            data-rv-tip={mark.label}
             aria-label={mark.label}
             onClick={() => mark.element.scrollIntoView({ block: "center", behavior: "smooth" })}
             className={cx(

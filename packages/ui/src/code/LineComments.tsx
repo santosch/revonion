@@ -82,7 +82,7 @@ export function LineCommentView({
             type="button"
             onClick={onEdit}
             aria-label="Edit comment"
-            title="Edit"
+            data-rv-tip="Edit"
             className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
           >
             <Pencil className="rv:size-3.5" aria-hidden />
@@ -91,7 +91,7 @@ export function LineCommentView({
             type="button"
             onClick={onDelete}
             aria-label="Delete comment"
-            title="Delete"
+            data-rv-tip="Delete"
             className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
           >
             <Trash2 className="rv:size-3.5" aria-hidden />

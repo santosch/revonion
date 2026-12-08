@@ -1,5 +1,5 @@
-import { Toasts } from "@revonion/ui";
-import type { ReactNode } from "react";
+import { Tips, Toasts } from "@revonion/ui";
+import { useRef, type ReactNode } from "react";
 import type { Theme } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -15,8 +15,9 @@ export function Screen({
   controls,
   children,
 }: ThemeProps & { controls?: ReactNode; children?: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
   return (
-    <div data-theme={theme} className="rv-root flex h-full flex-col">
+    <div ref={root} data-theme={theme} className="rv-root flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 px-6 text-sm">
         <img src="/revonion.svg" alt="" className="size-5" />
         <span className="font-semibold">Revonion</span>
@@ -26,6 +27,7 @@ export function Screen({
       </header>
       <main className="relative min-h-0 flex-1 overflow-y-auto">{children}</main>
       <Toasts />
+      <Tips root={root} />
     </div>
   );
 }

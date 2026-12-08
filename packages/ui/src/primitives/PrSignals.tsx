@@ -23,7 +23,7 @@ export function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
   const name = (r: Reviewer) => ("login" in r.who ? r.who.login : r.who.team);
   const label = reviewers.map((r) => `${name(r)} ${STATE[r.state].label}`).join(", ");
   return (
-    <span className="rv:flex rv:items-center rv:gap-1.5" title={label} aria-label={`Reviewers: ${label}`}>
+    <span className="rv:flex rv:items-center rv:gap-1.5" data-rv-tip={label} aria-label={`Reviewers: ${label}`}>
       {reviewers.slice(0, SHOWN).map((reviewer) => {
         const { icon: Icon, badge } = STATE[reviewer.state];
         return (
@@ -58,14 +58,14 @@ export function PrSignals({ listing }: { listing: Pick<PrListing, "checks" | "me
       {listing.mergeable === "conflicting" && (
         <span
           className="rv:inline-flex rv:items-center rv:gap-1 rv:text-[12px] rv:text-needs-text"
-          title="It has merge conflicts"
+          data-rv-tip="It has merge conflicts"
         >
           <GitMerge className="rv:size-3.5" aria-hidden />
           Conflicts
         </span>
       )}
       {checks && (
-        <span role="img" title={checks.label} aria-label={checks.label}>
+        <span role="img" data-rv-tip={checks.label} aria-label={checks.label}>
           <checks.icon className={`rv:size-4 ${checks.tone}`} aria-hidden />
         </span>
       )}

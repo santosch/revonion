@@ -50,7 +50,7 @@ All colours are CSS variables on `.rv-root` (`--rv-*`), each defined once with `
 
 Built bottom-up, so new screens reuse instead of reinvent:
 
-- `primitives/`: Button, Kbd, Tag/Dot, SegmentedControl, Markdown, Page, typography, Dialog, ZoomDialog (pan and zoom, math in `zoom.ts`), ZoomableImage, Tooltip (a box in the top layer at a hovered element: `useTooltips` gives a whole view one, opening after a short pause, staying while the pointer is in it, so its text can be selected). They know nothing about reviews.
+- `primitives/`: Button, Kbd, Tag/Dot, SegmentedControl, Markdown, Page, typography, Dialog, ZoomDialog (pan and zoom, math in `zoom.ts`), ZoomableImage, Tooltip (a box in the top layer at a hovered element: `useTooltips` gives a whole view one, opening after a short pause, staying while the pointer is in it, so its text can be selected), Tips (the short tooltips: an element says its text in `data-rv-tip`, and each `.rv-root` has one `Tips` that shows them; no native `title` tooltips). They know nothing about reviews.
 - `code/`: CodeBlock, DiffView (split, unified, plain), FileDiff, SnippetBlock.
 - `diagrams/`: flow and sequence diagrams, drawn in SVG; geometry is pure and separate.
 - `review/`: the review's building blocks: decisions with their options, group header/outline, file lists, tags, evidence, visuals, the PR's conversation.

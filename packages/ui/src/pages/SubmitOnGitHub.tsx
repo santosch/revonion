@@ -125,7 +125,7 @@ export function SubmitOnGitHub() {
                   role="radio"
                   aria-checked={selected}
                   disabled={disabled}
-                  title={disabled ? "Not on your own PR." : option.hint}
+                  data-rv-tip={disabled ? "Not on your own PR." : option.hint}
                   onClick={() => setPicked(option.value)}
                   className={cx(
                     "rv:flex rv:min-w-0 rv:items-center rv:justify-center rv:gap-2 rv:rounded-md rv:px-3 rv:py-2 rv:text-[13.5px] rv:font-medium rv:transition-colors rv:disabled:opacity-40",

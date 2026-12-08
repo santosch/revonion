@@ -19,7 +19,9 @@ export function Tooltip({
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    if (!element.matches(":popover-open")) element.showPopover?.();
+    // Shown anew for each anchor, so it comes above a dialog opened since it was last shown.
+    if (element.matches(":popover-open")) element.hidePopover();
+    element.showPopover?.();
     const place = () => {
       const at = anchor.getBoundingClientRect();
       const size = element.getBoundingClientRect();

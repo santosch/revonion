@@ -147,7 +147,7 @@ function Row({ step, index, depth }: { step: Step; index: number; depth: number 
         type="button"
         onClick={() => go(index)}
         aria-current={current ? "step" : undefined}
-        title={label}
+        data-rv-tip={label}
         className={cx(
           "rv:relative rv:grid rv:w-full rv:grid-cols-[1rem_minmax(0,1fr)] rv:items-center rv:gap-x-2.5 rv:gap-y-0.5 rv:pr-5 rv:text-left rv:transition-colors",
           INDENT[depth] ?? INDENT[2],

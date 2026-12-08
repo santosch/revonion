@@ -79,7 +79,7 @@ function ReviewStatus({ row }: { row: DashboardRow }) {
   const { review } = row;
   if (!review) return <span className="text-(--rv-subtle)">No review yet</span>;
   return (
-    <span className="min-w-0 truncate text-(--rv-muted)" title={`Generated ${when(review.generatedAt)}`}>
+    <span className="min-w-0 truncate text-(--rv-muted)" data-rv-tip={`Generated ${when(review.generatedAt)}`}>
       Review round {review.round} · {review.answered}/{review.questions} decided ·{" "}
       {row.newCommits ? (
         <span className="text-(--rv-routine-text)">new commits since</span>
@@ -180,9 +180,9 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
               <span className="font-mono text-[12px] text-(--rv-add)">+{listing.additions}</span>{" "}
               <span className="font-mono text-[12px] text-(--rv-del)">−{listing.deletions}</span>
               {listing.reviewRequestedAt && (
-                <span title={when(listing.reviewRequestedAt)}> · requested {ago(listing.reviewRequestedAt)}</span>
+                <span data-rv-tip={when(listing.reviewRequestedAt)}> · requested {ago(listing.reviewRequestedAt)}</span>
               )}
-              <span title={when(listing.updatedAt)}> · updated {ago(listing.updatedAt)}</span>
+              <span data-rv-tip={when(listing.updatedAt)}> · updated {ago(listing.updatedAt)}</span>
             </>
           )}
         </p>

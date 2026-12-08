@@ -11,7 +11,7 @@ export function UpdateButton({ updates, onOpen }: { updates: Updates; onOpen: ()
     <button
       type="button"
       onClick={onOpen}
-      title="A newer Revonion is out"
+      data-rv-tip="A newer Revonion is out"
       aria-label="A newer Revonion is out"
       className="flex size-7 items-center justify-center rounded-md text-(--rv-accent) transition-colors hover:bg-(--rv-accent-soft)"
     >

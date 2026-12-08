@@ -26,7 +26,7 @@ export function SegmentedControl<T extends string>({
           type="button"
           role="radio"
           aria-checked={segment.value === value}
-          title={segment.title}
+          data-rv-tip={segment.title}
           onClick={() => onChange(segment.value)}
           className={cx(
             "rv:h-6 rv:rounded rv:px-2 rv:text-xs rv:font-medium rv:whitespace-nowrap rv:transition-colors",

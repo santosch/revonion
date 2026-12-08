@@ -74,7 +74,7 @@ export function UsageList({ usage, link }: { usage: Usage; link: LineUsages["lin
               href={link(place)}
               target="_blank"
               rel="noreferrer"
-              title={`${place.path}:${place.line}`}
+              data-rv-tip={`${place.path}:${place.line}`}
               className="rv:block rv:truncate rv:text-subtle rv:transition-colors rv:hover:text-accent rv:hover:underline"
             >
               {place.path}:{place.line}
