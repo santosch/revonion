@@ -16,7 +16,7 @@ AI writes code faster than anyone can review it. A pull request with thousands o
   <img alt="A pull request goes through the engine, which proves the harmless files, and a map agent that groups the rest. A team of agents works on it in parallel: investigators, a pattern scout, an evidence auditor and a feedback checker. An editor agent turns their findings into the decisions you make." src="docs/images/flow-light.svg">
 </picture>
 
-- **The engine (no AI)** reads the diff and the CI checks and proves what's harmless with deterministic checks: lockfiles, generated code, pure formatting (whitespace and the line breaks a formatter moves). Those files never reach a model, nor does the code of a formatting-only hunk in a file with real changes.
+- **The engine (no AI)** reads the diff and the CI checks and proves what's harmless with deterministic checks: lockfiles, generated code (by its path or the repository's `linguist-generated` attributes), pure formatting (whitespace and the line breaks a formatter moves). Those files never reach a model, nor does the code of a formatting-only hunk in a file with real changes.
 - **The map agent** sorts the rest into groups that tell the PR's story, notes where the code and the description disagree, and asks whether the change should exist at all.
 - **The agent team works in parallel**, each agent on one question:
   - investigators, one per group: what could go wrong?

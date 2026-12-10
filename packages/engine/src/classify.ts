@@ -62,10 +62,14 @@ const CONFIG = [
 
 const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** The role a file plays, from its path alone. */
-export function roleFor(path: string): HunkRole {
+/**
+ * The role a file plays, from its path. `generated` is the repository's own word on it, from the
+ * `linguist-generated` attribute in its `.gitattributes`, when it says one (see
+ * `generatedByAttributes`); it wins over the path.
+ */
+export function roleFor(path: string, generated?: boolean): HunkRole {
   if (LOCKFILES.has(basename(path))) return "lockfile";
-  if (GENERATED.some((re) => re.test(path))) return "generated";
+  if (generated ?? GENERATED.some((re) => re.test(path))) return "generated";
   if (TEST.some((re) => re.test(path))) return "test";
   if (isTranslationPath(path)) return "translation";
   if (DOCS.some((re) => re.test(path))) return "docs";
@@ -79,16 +83,21 @@ export function roleFor(path: string): HunkRole {
  * - `formatting-only`: only whitespace changed (`git diff -b`), or every hunk only reformats
  *   (`isFormattingOnly`: whitespace, blank lines, a formatter's line breaks), in a language where
  *   that carries no meaning.
- * - `lockfile-only` / `generated-only` / `docs-only`: by what the file is. The dependency change
- *   behind a lockfile shows up in the manifest, which is reviewed on its own.
+ * - `lockfile-only` / `generated-only` / `docs-only`: by what the file is (its path, or the
+ *   repository's `linguist-generated` attribute in `generated`). The dependency change behind a
+ *   lockfile shows up in the manifest, which is reviewed on its own.
  */
-export function proofFor(file: FileChange, whitespaceOnly: ReadonlySet<string>): HarmlessProof | null {
+export function proofFor(
+  file: FileChange,
+  whitespaceOnly: ReadonlySet<string>,
+  generated: ReadonlyMap<string, boolean> = new Map()
+): HarmlessProof | null {
   if (file.status === "renamed" && file.additions === 0 && file.deletions === 0 && file.hunks.length === 0) {
     return "rename-only";
   }
   if (whitespaceOnly.has(file.path) && !isWhitespaceSensitive(file.path)) return "formatting-only";
   if (file.hunks.length > 0 && file.hunks.every((hunk) => isFormattingOnly(hunk, file.path))) return "formatting-only";
-  const role = roleFor(file.path);
+  const role = roleFor(file.path, generated.get(file.path));
   if (role === "lockfile") return "lockfile-only";
   if (role === "generated") return "generated-only";
   if (role === "docs") return "docs-only";

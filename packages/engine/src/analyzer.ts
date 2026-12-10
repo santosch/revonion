@@ -128,7 +128,8 @@ const PROOF_REASONS: Record<HarmlessProof, string> = {
   "formatting-only":
     "Only whitespace and line breaks changed, the way a formatter changes them, in languages where they carry no meaning.",
   "lockfile-only": "Only lockfiles. The dependency changes behind them are listed on the structure page.",
-  "generated-only": "Only generated files, by their path.",
+  "generated-only":
+    "Only generated files, by their path or because the repository's .gitattributes mark them linguist-generated.",
   "docs-only": "Only documentation files, by their path.",
   "deletion-of-unused": "The removed code had no remaining references.",
 };

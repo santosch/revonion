@@ -15,6 +15,30 @@ const DIFF_OPTIONS = ["--find-renames", "--no-color", "--no-ext-diff", "--no-tex
 export interface DiffResult {
   files: FileChange[];
   omitted: OmittedFile[];
+  /** The files the repository's `.gitattributes` call generated (true) or not generated (false). */
+  generated: Map<string, boolean>;
+}
+
+/**
+ * What the `.gitattributes` at `source` say about each path's `linguist-generated` (the attribute
+ * GitHub folds generated files by): true or false where they say it, nothing where they don't.
+ * Read at a commit the PR doesn't control (its base), so a PR can't call its own code generated.
+ * Git before 2.40 can't read attributes from a commit: then nothing.
+ */
+export async function generatedByAttributes(git: Git, source: string, paths: string[]): Promise<Map<string, boolean>> {
+  const generated = new Map<string, boolean>();
+  for (let i = 0; i < paths.length; i += 500) {
+    const output = await git
+      .run(["check-attr", "-z", `--source=${source}`, "linguist-generated", "--", ...paths.slice(i, i + 500)])
+      .catch(() => "");
+    const fields = output.split("\0");
+    for (let j = 0; j + 2 < fields.length; j += 3) {
+      const [path, , value] = [fields[j]!, fields[j + 1], fields[j + 2]];
+      if (value === "set" || value === "true") generated.set(path, true);
+      if (value === "unset" || value === "false") generated.set(path, false);
+    }
+  }
+  return generated;
 }
 
 interface NameStatus {
@@ -128,9 +152,15 @@ export function parseHunks(path: string, chunk: string): Omit<Hunk, "role">[] {
 /**
  * The changes between two commits, as GitHub shows them for a PR when `base` is the merge base.
  * Paths come from `--name-status -z`, counts from `--numstat -z`, hunks from the patch; all three
- * list files in the same order.
+ * list files in the same order. Which files are generated says the `.gitattributes` at
+ * `attributesFrom` (default: `base`).
  */
-export async function collectDiff(git: Git, base: string, head: string): Promise<DiffResult> {
+export async function collectDiff(
+  git: Git,
+  base: string,
+  head: string,
+  attributesFrom: string = base
+): Promise<DiffResult> {
   const [nameStatus, numStat, patch] = await Promise.all([
     git.run(["diff", "-z", "--name-status", ...DIFF_OPTIONS, base, head]),
     git.run(["diff", "-z", "--numstat", ...DIFF_OPTIONS, base, head]),
@@ -145,6 +175,11 @@ export async function collectDiff(git: Git, base: string, head: string): Promise
     );
   }
 
+  const generated = await generatedByAttributes(
+    git,
+    attributesFrom,
+    names.map((name) => name.path)
+  );
   const files: FileChange[] = [];
   const omitted: OmittedFile[] = [];
   names.forEach((name, i) => {
@@ -152,7 +187,7 @@ export async function collectDiff(git: Git, base: string, head: string): Promise
     if (stat.path !== name.path)
       throw new Error(`git diff outputs disagree on file ${i}: ${name.path} vs ${stat.path}`);
     const status = name.status === "type-changed" ? "modified" : name.status;
-    const role = roleFor(name.path);
+    const role = roleFor(name.path, generated.get(name.path));
     let hunks = parseHunks(name.path, chunks[i]!).map((h) => ({ ...h, role }));
     const patchLines = hunks.reduce((sum, h) => sum + h.patch.split("\n").length, 0);
     if (stat.binary) {
@@ -172,7 +207,7 @@ export async function collectDiff(git: Git, base: string, head: string): Promise
     });
   });
   await attachContents(git, base, head, files);
-  return { files, omitted };
+  return { files, omitted, generated };
 }
 
 /**

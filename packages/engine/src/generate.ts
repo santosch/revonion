@@ -104,11 +104,12 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   progress("Reading the diff…");
   const base = await repo.mergeBase(fetched.baseSha, fetched.headSha);
   const pr = { ...fetched, mergeBaseSha: base };
-  const { files, omitted } = await collectDiff(repo, base, pr.headSha);
+  // Which files are generated says the base branch as it is now: the PR can't change that.
+  const { files, omitted, generated } = await collectDiff(repo, base, pr.headSha, fetched.baseSha);
   const whitespaceOnly = await whitespaceOnlyFiles(repo, base, pr.headSha, files);
   const proofs = new Map(
     files.flatMap((file) => {
-      const proof = proofFor(file, whitespaceOnly);
+      const proof = proofFor(file, whitespaceOnly, generated);
       return proof ? [[file.path, proof] as const] : [];
     })
   );

@@ -130,3 +130,58 @@ describe("collectDiff on a real repository", () => {
     });
   });
 });
+
+describe("generated files by the repository's .gitattributes", () => {
+  const repo = new TestRepo();
+  let base = "";
+  let head = "";
+
+  beforeAll(() => {
+    repo.write({
+      ".gitattributes": [
+        "/CLAUDE.md linguist-generated=true",
+        ".agents/skills/** linguist-generated",
+        "src/__generated__/kept.ts linguist-generated=false",
+        "",
+      ].join("\n"),
+      "CLAUDE.md": "# Rules\n",
+      ".agents/skills/fix/SKILL.md": "Fix it.\n",
+      "src/__generated__/kept.ts": "export const kept = 1;\n",
+      "src/app.ts": "export const app = 1;\n",
+    });
+    base = repo.commit("base");
+    repo.write({
+      // The PR marks its own code generated: the base's attributes still decide.
+      ".gitattributes": "* linguist-generated\n",
+      "CLAUDE.md": "# Rules\n\nMore rules.\n",
+      ".agents/skills/fix/SKILL.md": "Fix it well.\n",
+      "src/__generated__/kept.ts": "export const kept = 2;\n",
+      "src/app.ts": "export const app = 2;\n",
+    });
+    head = repo.commit("head");
+  });
+
+  afterAll(() => repo.remove());
+
+  it("proves the files the base calls generated, and only those", async () => {
+    const git = new Git(repo.dir);
+    const { files, generated } = await collectDiff(git, base, head);
+    const whitespace = await whitespaceOnlyFiles(git, base, head, files);
+    const proofs = Object.fromEntries(files.map((f) => [f.path, proofFor(f, whitespace, generated)]));
+    expect(proofs).toEqual({
+      ".agents/skills/fix/SKILL.md": "generated-only",
+      ".gitattributes": null,
+      "CLAUDE.md": "generated-only",
+      "src/__generated__/kept.ts": null,
+      "src/app.ts": null,
+    });
+    const roles = Object.fromEntries(files.map((f) => [f.path, f.hunks[0]?.role]));
+    expect(roles["CLAUDE.md"]).toBe("generated");
+    expect(roles["src/__generated__/kept.ts"]).toBe("code");
+  });
+
+  it("reads the attributes at the commit it is given", async () => {
+    const { generated } = await collectDiff(new Git(repo.dir), base, head, head);
+    expect(generated.get("src/app.ts")).toBe(true);
+  });
+});
