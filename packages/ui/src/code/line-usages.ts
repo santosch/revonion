@@ -1,6 +1,6 @@
 import type { Usage } from "@revonion/schema";
-import { use, useMemo } from "react";
-import { ReviewContext } from "../state/context";
+import { useMemo } from "react";
+import { useMaybeReview } from "../state/context";
 
 /** The usages of a file's declarations by their new line, and where a place is on GitHub. */
 export interface LineUsages {
@@ -9,9 +9,8 @@ export interface LineUsages {
 }
 
 export function useLineUsages(path: string | undefined): LineUsages | null {
-  const review = use(ReviewContext);
-  const bundle = review?.model.bundle;
-  const shown = review?.diffOptions.usageCounts ?? true;
+  const bundle = useMaybeReview((s) => s.model.bundle);
+  const shown = useMaybeReview((s) => s.diffOptions.usageCounts) ?? true;
   return useMemo(() => {
     const usages = bundle?.usages.filter((u) => u.path === path) ?? [];
     if (!bundle || !shown || usages.length === 0) return null;

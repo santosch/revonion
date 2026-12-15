@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type UIEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, type UIEvent } from "react";
 
 /** The property the code cells shift by where the browser has no scroll timelines. */
 export const SCROLL_X = "--rv-scroll-x";
@@ -91,5 +91,5 @@ export function useLinkedScroll() {
     [scroller]
   );
 
-  return { view, scroller, timeline, onScroll };
+  return useMemo(() => ({ view, scroller, timeline, onScroll }), [scroller, timeline, onScroll]);
 }

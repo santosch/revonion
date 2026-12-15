@@ -9,7 +9,7 @@ import { plural } from "../util";
 
 /** The groups the tooling proved harmless, at the end: their files, folded, for a look if wanted. */
 export function HarmlessPage() {
-  const { model } = useReview();
+  const model = useReview((s) => s.model);
   const groups = model.groups.filter((g) => waitsAsHarmless(model, g));
   const files = groups.reduce((n, g) => n + groupStats(model, g).files, 0);
   return (

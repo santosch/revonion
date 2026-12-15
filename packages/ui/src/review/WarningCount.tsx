@@ -1,7 +1,6 @@
 import type { Warning } from "@revonion/schema";
 import { TriangleAlert } from "lucide-react";
-import { warningState } from "../model/answers";
-import { useReview } from "../state/context";
+import { useOpenWarnings } from "../code/warnings";
 import { cx, plural } from "../util";
 
 // Where a group's warnings are, while their code is folded: a count after a file's name and after
@@ -9,9 +8,8 @@ import { cx, plural } from "../util";
 // dismissed or commented on.
 
 export function WarningCount({ warnings }: { warnings: Warning[] }) {
-  const { answers } = useReview();
+  const open = useOpenWarnings(warnings);
   if (warnings.length === 0) return null;
-  const open = warnings.filter((w) => warningState(answers, w) === "open").length;
   const text =
     open > 0
       ? `${plural(open, "open warning")} here`

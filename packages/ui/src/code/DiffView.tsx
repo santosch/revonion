@@ -1,37 +1,46 @@
 import { Plus } from "lucide-react";
-import { isWhitespaceSensitive } from "@revonion/schema";
+import { isWhitespaceSensitive, type LineComment, type Warning } from "@revonion/schema";
+import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import {
+  createContext,
   Fragment,
+  memo,
   use,
   useEffect,
   useMemo,
-  useState,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { tokenize, tokenizeDiff, type FileSources, type Token, type Tokens } from "../highlight/highlighter";
 import { useOnScreen, useTokens, type HighlightRequest } from "../highlight/useTokens";
-import { codeWidth, lineKey, toSplitRows, withoutWhitespaceChanges, type CodeLine } from "../model/diff";
+import { codeWidth, lineKey, sameLine, toSplitRows, withoutWhitespaceChanges, type CodeLine } from "../model/diff";
 import type { Language } from "../model/language";
-import { linePlaces, rangeLines, type LinePlace, type LineSlot, type Side } from "../model/line-comments";
+import { linePlaces, rangeLines, type LineSlot, type Side } from "../model/line-comments";
 import type { DiffMode } from "../model/preferences";
 import { cx } from "../util";
-import { ReviewContext } from "../state/context";
+import { useMaybeReview, useReview } from "../state/context";
 import { mapLineRuns, type DiffItem } from "./items";
 import { GitHubReplies, GitHubThreadView, OnGitHub } from "./GitHubThread";
 import { LineCommentForm, LineCommentView } from "./LineComments";
 import { RowBlocks } from "./RowBlock";
 import { WarningView } from "./WarningView";
+import { useCodeWarnings, useWarningState } from "./warnings";
 import {
   LINE_NUMBER,
   LINE_SIDE,
   LINE_VIEW,
+  isPicked,
+  toggleUsage,
+  useViewStore,
+  type ViewStore,
   targetRange,
   useLineCommenting,
   type LineCommenting,
 } from "./useLineCommenting";
 import { SCROLL_X, useLinkedScroll } from "./useLinkedScroll";
+import { useSameLines } from "./useSameLines";
 import { useLineUsages, type LineUsages } from "./line-usages";
 import { decorate, nameOnLine, type Decoration, type Insert } from "./marks";
 import { UsageList, UsageName } from "./Usages";
@@ -298,250 +307,363 @@ function runs(items: DiffItem[]) {
   return result;
 }
 
-interface RowsProps {
-  items: DiffItem[];
-  tokens: Tokens;
+/** What every line of a view needs alike; it changes rarely (highlighting arrives, another mode). */
+interface ViewShared {
   mode: CodeViewMode;
-  width: number;
-  scroll: ReturnType<typeof useLinkedScroll>;
+  /** The side of the file plain code comes from; undefined for a diff. */
+  plain: Side | undefined;
+  slot: LineSlot;
+  lines: CodeLine[];
+  tokens: Tokens;
+  view: ViewStore;
   commenting: LineCommenting | null;
-  /** The side of the file plain code comes from. */
-  plainSide: Side;
   /** Where the declarations on these lines are used, if the file has any. */
   usages: LineUsages | null;
   /** What a language server knew about the file's names, if anything. */
   facts: FileFacts | null;
   /** Inferred types show inline. */
   inlineTypes: boolean;
+  /** The line and side whose "+" Tab reaches: the first line's. */
+  entry: string | undefined;
 }
 
-function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usages, facts, inlineTypes }: RowsProps) {
-  // Declarations whose places are open under their line, by line.
-  const [openUsages, setOpenUsages] = useState<ReadonlySet<number>>(() => new Set());
-  const layout = LAYOUT[mode];
-  const lines = items.flatMap((item) => (item.kind === "line" ? [item.line] : []));
-  const plain = mode === "plain" ? plainSide : undefined;
-  const target = commenting?.target;
-  const range = target ? targetRange(target) : undefined;
-  const isPicked = (places: LinePlace[]) =>
-    places.some(
-      ({ side, no }) => target && range && target.side === side && no >= range.startLine && no <= range.endLine
-    );
-  const codeColumn = (side: Side) => (mode === "split" ? layout.code[side === "old" ? 0 : 1]! : layout.code[0]!);
-  const slot: LineSlot = plain ? { plain } : "unified";
-  // The first line's "+" is the one Tab reaches.
-  const head = lines[0];
-  const headPlace = head && linePlaces(mode === "split" ? (head.kind === "add" ? "right" : "left") : slot, head)[0];
-  const entry = head && headPlace ? `${lineKey(head)}:${headPlace.side}` : undefined;
+const SharedContext = createContext<ViewShared | null>(null);
+const useShared = () => use(SharedContext)!;
 
-  /** A declaration's usage on its new line (not on the old half of a side-by-side row). */
-  const usageAt = (line: CodeLine, half?: "left" | "right") =>
-    half === "left" || plain === "old" || line.kind === "del" || line.newNo === undefined
-      ? undefined
-      : usages?.byLine.get(line.newNo);
-  /**
-   * What a new line shows besides its code: the names a language server knew (what they are on
-   * hover, their declaration on Ctrl/Cmd-click), a new declaration's name (how often it is used,
-   * the places on a click), and inferred types if wanted.
-   */
-  const lineMarks = (line: CodeLine, half?: "left" | "right") => {
-    // A plain view of the old file numbers its lines as `newNo` too, but the facts are the new file's.
-    if (half === "left" || plain === "old" || line.kind === "del" || line.newNo === undefined) return {};
-    const no = line.newNo;
-    const usage = usages?.byLine.get(no);
-    const stretch = usage && nameOnLine(line.text, usage.name);
-    const names = (facts?.names.get(no) ?? []).filter((fact) => factFits(line.text, fact));
-    const decorations: Decoration[] = names
-      .filter((fact) => !stretch || fact.column !== stretch.start)
-      .map((fact) => ({
-        start: fact.column,
-        end: fact.column + fact.length,
-        wrap: (content, key) => (
-          <span key={key} data-rv-name={`${no}:${fact.column}`} data-rv-def={fact.definition ? "" : undefined}>
-            {content}
+const codeColumn = (mode: CodeViewMode, side: Side) =>
+  mode === "split" ? LAYOUT[mode].code[side === "old" ? 0 : 1]! : LAYOUT[mode].code[0]!;
+
+/** A declaration's usage on its new line (not on the old half of a side-by-side row, not in old code). */
+function usageAt(shared: ViewShared, line: CodeLine, half?: "left" | "right") {
+  return half === "left" || shared.plain === "old" || line.kind === "del" || line.newNo === undefined
+    ? undefined
+    : shared.usages?.byLine.get(line.newNo);
+}
+
+/**
+ * What a new line shows besides its code: the names a language server knew (what they are on
+ * hover, their declaration on Ctrl/Cmd-click), a new declaration's name (how often it is used,
+ * the places on a click), and inferred types if wanted.
+ */
+function lineMarks(shared: ViewShared, line: CodeLine, half: "left" | "right" | undefined, usageOpen: boolean) {
+  const { facts, inlineTypes, view } = shared;
+  // A plain view of the old file numbers its lines as `newNo` too, but the facts are the new file's.
+  if (half === "left" || shared.plain === "old" || line.kind === "del" || line.newNo === undefined) return {};
+  const no = line.newNo;
+  const usage = usageAt(shared, line, half);
+  const stretch = usage && nameOnLine(line.text, usage.name);
+  const names = (facts?.names.get(no) ?? []).filter((fact) => factFits(line.text, fact));
+  const decorations: Decoration[] = names
+    .filter((fact) => !stretch || fact.column !== stretch.start)
+    .map((fact) => ({
+      start: fact.column,
+      end: fact.column + fact.length,
+      wrap: (content, key) => (
+        <span key={key} data-rv-name={`${no}:${fact.column}`} data-rv-def={fact.definition ? "" : undefined}>
+          {content}
+        </span>
+      ),
+    }));
+  if (usage && stretch) {
+    const fact = names.find((n) => n.column === stretch.start);
+    decorations.push({
+      ...stretch,
+      wrap: (content, key) => (
+        <UsageName
+          key={key}
+          usage={usage}
+          open={usageOpen}
+          onToggle={() => toggleUsage(view, usage.line)}
+          name={`${no}:${stretch.start}`}
+          definition={Boolean(fact?.definition)}
+        >
+          {content}
+        </UsageName>
+      ),
+    });
+  }
+  const inserts: Insert[] = inlineTypes
+    ? (facts?.inlays.get(no) ?? []).map((inlay) => ({
+        at: inlay.column,
+        node: (key) => (
+          <span key={key} aria-hidden className="rv-inlay">
+            {inlay.text}
           </span>
         ),
-      }));
-    if (usage && stretch) {
-      const fact = names.find((n) => n.column === stretch.start);
-      const toggle = () =>
-        setOpenUsages((open) => {
-          const next = new Set(open);
-          if (!next.delete(usage.line)) next.add(usage.line);
-          return next;
-        });
-      decorations.push({
-        ...stretch,
-        wrap: (content, key) => (
-          <UsageName
-            key={key}
-            usage={usage}
-            open={openUsages.has(usage.line)}
-            onToggle={toggle}
-            name={`${no}:${stretch.start}`}
-            definition={Boolean(fact?.definition)}
-          >
-            {content}
-          </UsageName>
-        ),
-      });
-    }
-    const inserts: Insert[] = inlineTypes
-      ? (facts?.inlays.get(no) ?? []).map((inlay) => ({
-          at: inlay.column,
-          node: (key) => (
-            <span key={key} aria-hidden className="rv-inlay">
-              {inlay.text}
-            </span>
-          ),
-        }))
-      : [];
-    return { decorations, inserts, newLine: no };
-  };
-  /** The places a declaration is used, under its line while its name is pressed. */
-  const usageRow = (line: CodeLine | undefined, half?: "left" | "right") => {
-    const usage = line && usageAt(line, half);
-    if (!usage || !usages || !openUsages.has(usage.line)) return null;
-    return (
-      <CommentRow key={`usage-${usage.line}`} column={codeColumn("new")}>
-        <UsageList usage={usage} link={usages.link} />
-      </CommentRow>
-    );
-  };
+      }))
+    : [];
+  return { decorations, inserts, newLine: no };
+}
+/** Rows of a rebuilt view that show the same line don't render again. */
+const sameRow = (
+  a: { line: CodeLine; index?: number; half?: "left" | "right" | undefined },
+  b: { line: CodeLine; index?: number; half?: "left" | "right" | undefined }
+) => a.index === b.index && a.half === b.half && sameLine(a.line, b.line);
 
-  /** The comments (and the form being written) under a line, on the sides it stands for. */
-  const commentRows = (places: LinePlace[]) => {
-    if (!commenting) return null;
-    return places.flatMap(({ side, no }) => {
-      const column = codeColumn(side);
-      const form = (startLine: number, endLine: number, editing: boolean) => (
-        <LineCommentForm
-          side={side}
-          startLine={startLine}
-          endLine={endLine}
-          original={rangeLines(lines, plain, side, startLine, endLine)}
-          body={target?.body ?? ""}
-          editing={editing}
-          onChange={commenting.write}
-          onSave={commenting.save}
-          onCancel={commenting.cancel}
-        />
-      );
-      const warnings = commenting.codeWarnings;
-      const warningRows = warnings
-        ? commenting.warnings
-            .filter((w) => w.anchor.side === side && w.anchor.endLine === no)
-            .map((warning) => (
-              <CommentRow key={warning.id} column={column} warning={warnings.state(warning) === "open"}>
-                <WarningView
-                  warning={warning}
-                  state={warnings.state(warning)}
-                  onComment={() => commenting.commentOn(warning)}
-                  onDismiss={() => warnings.dismiss(warning)}
-                  onReopen={() => warnings.reopen(warning)}
-                />
-              </CommentRow>
-            ))
-        : [];
-      const rows = commenting.comments
-        .filter((c) => c.side === side && c.endLine === no)
-        .map((comment) => {
-          const { record, thread } = commenting.onGitHub(comment.id);
-          return (
-            <CommentRow key={comment.id} column={column}>
-              {target?.editing === comment.id ? (
-                form(comment.startLine, comment.endLine, true)
-              ) : (
-                <LineCommentView
-                  comment={comment}
-                  original={rangeLines(lines, plain, side, comment.startLine, comment.endLine)}
-                  status={
-                    commenting.github.available && (
-                      <OnGitHub
-                        url={record?.deleted ? undefined : record?.url}
-                        pending={thread?.comments[0]?.pending ?? true}
-                        placement={record?.placement}
-                        sending={commenting.github.sending}
-                      />
-                    )
-                  }
-                  onEdit={() => commenting.edit(comment)}
-                  onDelete={() => commenting.remove(comment.id)}
-                />
-              )}
-              {thread && <GitHubReplies thread={thread} github={commenting.github} />}
-            </CommentRow>
-          );
-        });
-      const threadRows = commenting.threads
-        .filter((t) => typeof t.at === "object" && t.at?.side === side && t.at.endLine === no)
-        .map((thread) => (
-          <CommentRow key={thread.id} column={column}>
-            <GitHubThreadView thread={thread} github={commenting.github} />
-          </CommentRow>
-        ));
-      if (
-        target &&
-        range &&
-        target.phase === "writing" &&
-        !target.editing &&
-        target.side === side &&
-        range.endLine === no
-      ) {
-        rows.push(
-          <CommentRow key="new-comment" column={column}>
-            {form(range.startLine, range.endLine, false)}
-          </CommentRow>
-        );
-      }
-      return [...threadRows, ...warningRows, ...rows];
-    });
-  };
+/**
+ * The cells of one line (or one half of a split row). It renders again only when what it shows
+ * changes: its colour when lines are picked for a comment, its declaration's places opening.
+ */
+const LineCells = memo(function LineCells({
+  line,
+  index,
+  half,
+}: {
+  line: CodeLine;
+  index: number;
+  half?: "left" | "right" | undefined;
+}) {
+  const shared = useShared();
+  const { mode, commenting, view, entry } = shared;
+  const places = linePlaces(half ?? shared.slot, line);
+  const picked = useStore(view, (s) => isPicked(s.target, places));
+  const usage = usageAt(shared, line, half);
+  const usageOpen = useStore(view, (s) => (usage ? s.openUsages.has(usage.line) : false));
+  const place = places[0];
+  const gutter =
+    commenting && place ? (
+      <AddComment
+        side={place.side}
+        no={place.no}
+        plain={mode === "plain"}
+        first={`${lineKey(line)}:${place.side}` === entry}
+        commenting={commenting}
+      />
+    ) : null;
+  return (
+    <div
+      className="rv:group/line rv:contents"
+      {...(commenting && place && { [LINE_VIEW]: commenting.view, [LINE_SIDE]: place.side, [LINE_NUMBER]: place.no })}
+    >
+      {mode === "split" ? (
+        <>
+          <NumberCell
+            line={line}
+            value={half === "left" ? line.oldNo : line.newNo}
+            first
+            divider={half === "right"}
+            picked={picked}
+            gutter={gutter}
+          />
+          <SignCell line={line} picked={picked} />
+        </>
+      ) : mode === "unified" ? (
+        <>
+          <NumberCell line={line} value={line.oldNo} first picked={picked} />
+          <NumberCell line={line} value={line.newNo} picked={picked} gutter={gutter} />
+          <SignCell line={line} picked={picked} />
+        </>
+      ) : (
+        <NumberCell line={line} value={line.newNo} first picked={picked} gutter={gutter} />
+      )}
+      <CodeCell
+        line={line}
+        tokens={shared.tokens?.[index]}
+        picked={picked}
+        {...lineMarks(shared, line, half, usageOpen)}
+      />
+    </div>
+  );
+}, sameRow);
 
-  /** The cells of one line (or one half of a split row), with what commenting needs. */
-  const lineCells = (line: CodeLine, index: number, places: LinePlace[], half?: "left" | "right") => {
-    const place = places[0];
-    const picked = isPicked(places);
-    const gutter =
-      commenting && place ? (
-        <AddComment
-          side={place.side}
-          no={place.no}
-          plain={mode === "plain"}
-          first={`${lineKey(line)}:${place.side}` === entry}
-          commenting={commenting}
-        />
-      ) : null;
-    return (
-      <div
-        className="rv:group/line rv:contents"
-        {...(commenting && place && { [LINE_VIEW]: commenting.view, [LINE_SIDE]: place.side, [LINE_NUMBER]: place.no })}
-      >
-        {mode === "split" ? (
-          <>
-            <NumberCell
-              line={line}
-              value={half === "left" ? line.oldNo : line.newNo}
-              first
-              divider={half === "right"}
-              picked={picked}
-              gutter={gutter}
+/** The places a declaration is used, under its line while its name is pressed. */
+function UsageRow({ line, half }: { line: CodeLine; half?: "left" | "right" | undefined }) {
+  const shared = useShared();
+  const usage = usageAt(shared, line, half);
+  const open = useStore(shared.view, (s) => (usage ? s.openUsages.has(usage.line) : false));
+  if (!usage || !shared.usages || !open) return null;
+  return (
+    <CommentRow column={codeColumn(shared.mode, "new")}>
+      <UsageList usage={usage} link={shared.usages.link} />
+    </CommentRow>
+  );
+}
+
+/** What shows under a line: the places of its declaration, and the comments on each of its sides. */
+const LineNotes = memo(function LineNotes({ line, half }: { line: CodeLine; half?: "left" | "right" | undefined }) {
+  const shared = useShared();
+  const places = shared.commenting ? linePlaces(half ?? shared.slot, line) : [];
+  const comments = places.map((place) => <PlaceNotes key={place.side} side={place.side} no={place.no} />);
+  const usage = <UsageRow line={line} half={half} />;
+  // Side by side, the declaration's places come after the comments of both halves.
+  return half === undefined ? (
+    <>
+      {usage}
+      {comments}
+    </>
+  ) : (
+    <>
+      {comments}
+      {half === "right" && usage}
+    </>
+  );
+}, sameRow);
+
+/**
+ * The comments (and the form being written) under one line on one side: conversations on GitHub,
+ * warnings, the reviewer's comments. Each takes its own part of the review, so a change elsewhere
+ * renders nothing here.
+ */
+function PlaceNotes({ side, no }: { side: Side; no: number }) {
+  const { commenting, view, mode, lines, plain } = useShared();
+  const path = commenting?.path;
+  const column = codeColumn(mode, side);
+  const comments = useMaybeReview(
+    useShallow((s) => s.answers.lineComments.filter((c) => c.path === path && c.side === side && c.endLine === no))
+  );
+  const threads = useMaybeReview(
+    useShallow((s) =>
+      s.lineThreads.filter(
+        (t) => t.path === path && typeof t.at === "object" && t.at?.side === side && t.at.endLine === no
+      )
+    )
+  );
+  const warnings = (useCodeWarnings() ?? []).filter(
+    (w) => w.anchor.path === path && w.anchor.side === side && w.anchor.endLine === no
+  );
+  const editing = useStore(view, (s) => (s.target?.phase === "writing" ? s.target.editing : undefined));
+  const writing = useStore(
+    view,
+    useShallow((s) => {
+      const target = s.target;
+      if (!target || target.phase !== "writing" || target.editing || target.side !== side) return null;
+      const range = targetRange(target);
+      return range.endLine === no ? range : null;
+    })
+  );
+  if (!commenting) return null;
+  const form = (startLine: number, endLine: number, isEdit: boolean) => (
+    <LineCommentForm
+      side={side}
+      startLine={startLine}
+      endLine={endLine}
+      original={rangeLines(lines, plain, side, startLine, endLine)}
+      initial={commenting.draft()}
+      editing={isEdit}
+      onDraft={commenting.write}
+      onSave={commenting.save}
+      onCancel={commenting.cancel}
+    />
+  );
+  return (
+    <>
+      {threads?.map((thread) => (
+        <CommentRow key={thread.id} column={column}>
+          <GitHubThreadView thread={thread} />
+        </CommentRow>
+      ))}
+      {warnings.map((warning) => (
+        <WarningRow key={warning.id} warning={warning} column={column} commenting={commenting} />
+      ))}
+      {comments?.map((comment) => (
+        <CommentRow key={comment.id} column={column}>
+          {editing === comment.id ? (
+            form(comment.startLine, comment.endLine, true)
+          ) : (
+            <SavedComment
+              comment={comment}
+              original={rangeLines(lines, plain, side, comment.startLine, comment.endLine)}
+              commenting={commenting}
             />
-            <SignCell line={line} picked={picked} />
-          </>
-        ) : mode === "unified" ? (
-          <>
-            <NumberCell line={line} value={line.oldNo} first picked={picked} />
-            <NumberCell line={line} value={line.newNo} picked={picked} gutter={gutter} />
-            <SignCell line={line} picked={picked} />
-          </>
-        ) : (
-          <NumberCell line={line} value={line.newNo} first picked={picked} gutter={gutter} />
-        )}
-        <CodeCell line={line} tokens={tokens?.[index]} picked={picked} {...lineMarks(line, half)} />
-      </div>
-    );
-  };
+          )}
+        </CommentRow>
+      ))}
+      {writing && (
+        <CommentRow key="new-comment" column={column}>
+          {form(writing.startLine, writing.endLine, false)}
+        </CommentRow>
+      )}
+    </>
+  );
+}
+
+function WarningRow({ warning, column, commenting }: { warning: Warning; column: number; commenting: LineCommenting }) {
+  const open = useWarningState(warning) === "open";
+  return (
+    <CommentRow column={column} warning={open}>
+      <WarningView warning={warning} onComment={() => commenting.commentOn(warning)} />
+    </CommentRow>
+  );
+}
+
+/** A saved comment on lines, with where it is on GitHub and the replies there. */
+function SavedComment({
+  comment,
+  original,
+  commenting,
+}: {
+  comment: LineComment;
+  original: string[] | undefined;
+  commenting: LineCommenting;
+}) {
+  const { record, thread } = useReview(useShallow((s) => s.onGitHub(comment.id)));
+  const available = useReview((s) => s.github.available);
+  const sending = useReview((s) => s.github.sending);
+  return (
+    <>
+      <LineCommentView
+        comment={comment}
+        original={original}
+        status={
+          available && (
+            <OnGitHub
+              url={record?.deleted ? undefined : record?.url}
+              pending={thread?.comments[0]?.pending ?? true}
+              placement={record?.placement}
+              sending={sending}
+            />
+          )
+        }
+        onEdit={() => commenting.edit(comment)}
+        onDelete={() => commenting.remove(comment.id)}
+      />
+      {thread && <GitHubReplies thread={thread} />}
+    </>
+  );
+}
+
+interface RowsProps {
+  items: DiffItem[];
+  /** The items' lines, the same while they show the same. */
+  lines: CodeLine[];
+  tokens: Tokens;
+  mode: CodeViewMode;
+  width: number;
+  scroll: ReturnType<typeof useLinkedScroll>;
+  view: ViewStore;
+  commenting: LineCommenting | null;
+  /** The side of the file plain code comes from. */
+  plainSide: Side;
+  usages: LineUsages | null;
+  facts: FileFacts | null;
+  inlineTypes: boolean;
+}
+
+/** All rows of a view; it renders again only when the code or how it shows changes, not for comments. */
+const Rows = memo(function Rows({
+  items,
+  lines,
+  tokens,
+  mode,
+  width,
+  scroll,
+  view,
+  commenting,
+  plainSide,
+  usages,
+  facts,
+  inlineTypes,
+}: RowsProps) {
+  const layout = LAYOUT[mode];
+  const plain = mode === "plain" ? plainSide : undefined;
+  const shared = useMemo<ViewShared>(() => {
+    const slot: LineSlot = plain ? { plain } : "unified";
+    // The first line's "+" is the one Tab reaches.
+    const head = lines[0];
+    const headPlace = head && linePlaces(mode === "split" ? (head.kind === "add" ? "right" : "left") : slot, head)[0];
+    const entry = head && headPlace ? `${lineKey(head)}:${headPlace.side}` : undefined;
+    return { mode, plain, slot, lines, tokens, view, commenting, usages, facts, inlineTypes, entry };
+  }, [lines, mode, plain, tokens, view, commenting, usages, facts, inlineTypes]);
 
   const rows = runs(items).flatMap((run) => {
     if (run.kind === "row") return [<FullRow key={run.key} row={run} />];
@@ -549,49 +671,44 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
       return toSplitRows(run.lines.map((l) => l.line)).map((row) => {
         const left = row.left === undefined ? undefined : run.lines[row.left];
         const right = row.right === undefined ? undefined : run.lines[row.right];
-        const leftPlaces = left ? linePlaces("left", left.line) : [];
-        const rightPlaces = right ? linePlaces("right", right.line) : [];
         return (
           <Fragment key={`${left ? lineKey(left.line) : ""}/${right ? lineKey(right.line) : ""}`}>
-            {left ? lineCells(left.line, left.index, leftPlaces, "left") : <EmptyHalf divider={false} />}
-            {right ? lineCells(right.line, right.index, rightPlaces, "right") : <EmptyHalf divider />}
-            {commentRows(leftPlaces)}
-            {commentRows(rightPlaces)}
-            {usageRow(right?.line, "right")}
+            {left ? <LineCells line={left.line} index={left.index} half="left" /> : <EmptyHalf divider={false} />}
+            {right ? <LineCells line={right.line} index={right.index} half="right" /> : <EmptyHalf divider />}
+            {left && <LineNotes line={left.line} half="left" />}
+            {right && <LineNotes line={right.line} half="right" />}
           </Fragment>
         );
       });
     }
-    return run.lines.map(({ line, index }) => {
-      const places = linePlaces(slot, line);
-      return (
-        <Fragment key={lineKey(line)}>
-          {lineCells(line, index, places)}
-          {usageRow(line)}
-          {commentRows(places)}
-        </Fragment>
-      );
-    });
+    return run.lines.map(({ line, index }) => (
+      <Fragment key={lineKey(line)}>
+        <LineCells line={line} index={index} />
+        <LineNotes line={line} />
+      </Fragment>
+    ));
   });
 
   // The scrollbars stay outside the blocks of rows, so they stick to the bottom of the whole view.
   return (
-    <div data-comment-grid className="rv:grid rv:w-full" style={{ gridTemplateColumns: layout.columns }}>
-      <RowBlocks rows={rows} columns={layout.columns} />
-      {layout.code.map((column, i) => (
-        <div
-          key={column}
-          ref={i === 0 ? scroll.timeline : scroll.scroller}
-          onScroll={scroll.onScroll}
-          style={{ gridColumn: column }}
-          className={cx(i === 0 && "rv-diff-bar", "rv:sticky rv:bottom-0 rv:z-10 rv:overflow-x-auto rv:bg-surface")}
-        >
-          <div aria-hidden className="rv:h-px" style={{ width: `${width + CODE_PADDING}ch` }} />
-        </div>
-      ))}
-    </div>
+    <SharedContext value={shared}>
+      <div data-comment-grid className="rv:grid rv:w-full" style={{ gridTemplateColumns: layout.columns }}>
+        <RowBlocks rows={rows} columns={layout.columns} />
+        {layout.code.map((column, i) => (
+          <div
+            key={column}
+            ref={i === 0 ? scroll.timeline : scroll.scroller}
+            onScroll={scroll.onScroll}
+            style={{ gridColumn: column }}
+            className={cx(i === 0 && "rv-diff-bar", "rv:sticky rv:bottom-0 rv:z-10 rv:overflow-x-auto rv:bg-surface")}
+          >
+            <div aria-hidden className="rv:h-px" style={{ width: `${width + CODE_PADDING}ch` }} />
+          </div>
+        ))}
+      </div>
+    </SharedContext>
   );
-}
+});
 
 /** Side by side only helps when there are two sides: a new or deleted file reads better in one column. */
 const isOneSided = (lines: CodeLine[]) => lines.every((l) => l.kind === "add") || lines.every((l) => l.kind === "del");
@@ -623,13 +740,14 @@ export function DiffView({
   reveal?: number | undefined;
 }) {
   const scroll = useLinkedScroll();
-  const review = use(ReviewContext);
-  const commenting = useLineCommenting(commentPath);
+  const diffOptions = useMaybeReview((s) => s.diffOptions);
+  const view = useViewStore();
+  const commenting = useLineCommenting(commentPath, view);
   const usages = useLineUsages(commentPath);
   const facts = useFileFacts(commentPath);
-  const inlineTypes = Boolean(facts) && (review?.diffOptions.inlineTypes ?? false);
+  const inlineTypes = Boolean(facts) && (diffOptions?.inlineTypes ?? false);
   // Changes in whitespace alone show as unchanged lines, unless the reviewer wants to see them.
-  const hideWhitespace = (review?.diffOptions.hideWhitespace ?? true) && mode !== "plain";
+  const hideWhitespace = (diffOptions?.hideWhitespace ?? true) && mode !== "plain";
   const items = useMemo(
     () =>
       hideWhitespace
@@ -637,7 +755,9 @@ export function DiffView({
         : given,
     [given, hideWhitespace, commentPath]
   );
-  const lines = useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items]);
+  const lines = useSameLines(
+    useMemo(() => items.flatMap((item) => (item.kind === "line" ? [item.line] : [])), [items])
+  );
   // As wide as the widest line, with the types shown inline in it.
   const width = useMemo(() => {
     let widest = codeWidth(lines);
@@ -723,10 +843,12 @@ export function DiffView({
     <div ref={scroll.view} className="rv-diff-view rv:font-mono rv:text-[12.5px] rv:leading-5">
       <Rows
         items={items}
+        lines={lines}
         tokens={tokens}
         mode={shown}
         width={width}
         scroll={scroll}
+        view={view}
         commenting={commenting}
         plainSide={plainSide}
         usages={usages}

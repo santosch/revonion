@@ -11,8 +11,17 @@ import { useReview } from "../state/context";
  * button, on every page of the group: moving on alone marks nothing.
  */
 export function StepFooter() {
-  const { answers, path, position, step, decision, next, previous, seenHere, markSeenAndNext, stop, goToSummary } =
-    useReview();
+  const answers = useReview((s) => s.answers);
+  const path = useReview((s) => s.path);
+  const position = useReview((s) => s.position);
+  const step = useReview((s) => s.step);
+  const decision = useReview((s) => s.decision);
+  const next = useReview((s) => s.next);
+  const previous = useReview((s) => s.previous);
+  const seenHere = useReview((s) => s.seenHere);
+  const markSeenAndNext = useReview((s) => s.markSeenAndNext);
+  const stop = useReview((s) => s.stop);
+  const goToSummary = useReview((s) => s.goToSummary);
   const [stopping, setStopping] = useState(false);
   const isLast = position.index >= path.length - 1;
   const seenStates = seenHere?.groupIds.map((id) => groupVisit(answers, id)) ?? [];

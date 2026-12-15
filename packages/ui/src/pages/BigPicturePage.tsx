@@ -52,7 +52,10 @@ function ChecksLine({ evidence }: { evidence: Evidence[] }) {
 
 /** The first page: what the PR is, in its author's words, and where the code tells another story. */
 export function BigPicturePage() {
-  const { model, goToGroup, goToQuestion, github } = useReview();
+  const model = useReview((s) => s.model);
+  const goToGroup = useReview((s) => s.goToGroup);
+  const goToQuestion = useReview((s) => s.goToQuestion);
+  const github = useReview((s) => s.github);
   const { bundle } = model;
   const { bigPicture } = bundle.layers;
   const { pr, evidence, feedbackChecks, omitted } = bundle;

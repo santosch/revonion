@@ -1,6 +1,5 @@
 import { MessageSquare } from "lucide-react";
 import { ThreadCards } from "../code/GitHubThread";
-import { useCodeComments } from "../code/comments";
 import { threadsOffCode } from "../model/github-sync";
 import { ownDecisions } from "../model/path";
 import { Fold } from "../primitives/Fold";
@@ -17,12 +16,12 @@ import { plural } from "../util";
  * conversation has its file as its header.
  */
 export function GroupPage({ groupId }: { groupId: string }) {
-  const { model, github } = useReview();
-  const comments = useCodeComments();
+  const model = useReview((s) => s.model);
+  const lineThreads = useReview((s) => s.lineThreads);
   const group = model.groupById.get(groupId);
   if (!group) return null;
   const decisions = ownDecisions(model, group).length;
-  const offCode = threadsOffCode(model, comments?.threads ?? [], group.id);
+  const offCode = threadsOffCode(model, lineThreads, group.id);
   const outdated = offCode.filter((t) => t.outdated).length;
   const resolved = offCode.filter((t) => t.resolved).length;
   const notes = [outdated > 0 && `${outdated} outdated`, resolved > 0 && `${resolved} resolved`].filter(Boolean);
@@ -35,7 +34,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
           icon={<MessageSquare className="rv:size-4 rv:shrink-0" aria-hidden />}
           summary={`${plural(offCode.length, "conversation")} on GitHub about these files, not at the code shown${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`}
         >
-          <ThreadCards threads={offCode} github={github} />
+          <ThreadCards threads={offCode} />
         </Fold>
       )}
     </Page>

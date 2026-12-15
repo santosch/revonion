@@ -8,6 +8,7 @@ import { Button } from "../primitives/Button";
 import { Fold } from "../primitives/Fold";
 import { SectionTitle } from "../primitives/Typography";
 import { Recheck, Reviewers } from "../review/Reviewers";
+import { DraftTextarea } from "../primitives/DraftTextarea";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
 
@@ -51,8 +52,13 @@ const ALREADY: Partial<Record<ReviewEvent, string>> = {
 };
 
 export function SubmitOnGitHub() {
-  const { model, answers, github, setSummary } = useReview();
+  const model = useReview((s) => s.model);
+  const answers = useReview((s) => s.answers);
+  const github = useReview((s) => s.github);
+  const setSummary = useReview((s) => s.setSummary);
   const [picked, setPicked] = useState<ReviewEvent | undefined>();
+  // Whether the review's text field has words while they are typed, until the review keeps them.
+  const [writing, setWriting] = useState<boolean | null>(null);
   const [state, setState] = useState<{ submitting: boolean; error?: string }>({ submitting: false });
   const { review } = github;
   const own = review !== null && review.viewer.login === model.bundle.pr.author;
@@ -65,17 +71,19 @@ export function SubmitOnGitHub() {
   // verdict given starts picked; a stopped review asks for changes, unless the reviewer picks otherwise.
   const event = own ? "COMMENT" : (picked ?? given ?? (answers.stop ? "REQUEST_CHANGES" : "COMMENT"));
   const pending = review?.threads.flatMap((t) => t.comments).filter((c) => c.mine && c.pending).length ?? 0;
-  const text = useMemo(() => reviewText(model, answers), [model, answers]);
   // What the text says besides the reviewer's own words: the stop, comments without a place.
-  const more = text !== (answers.summary?.trim() ?? "");
+  const rest = useMemo(() => reviewText(model, { ...answers, summary: "" }), [model, answers]);
+  const more = rest.trim() !== "";
   // Conversations that don't show at lines of the code walked through: on a file, on code that
   // changed or no hunk shows, or in files only proven-harmless groups have.
   const elsewhere = threadsNotAtCode(model, otherThreads(answers, review)).filter((t) => !t.resolved);
   const outdated = elsewhere.filter((t) => t.outdated).length;
   const ready = review !== null && !github.sending && !state.submitting;
   // The same verdict again, with nothing to add, would only repeat it on GitHub.
-  const repeat = event === given && pending === 0 && text.trim() === "";
-  const something = !repeat && (pending > 0 || text.trim() !== "" || event === "APPROVE");
+  const words = writing ?? (answers.summary?.trim() ?? "") !== "";
+  const hasText = words || more;
+  const repeat = event === given && pending === 0 && !hasText;
+  const something = !repeat && (pending > 0 || hasText || event === "APPROVE");
 
   const submit = () => {
     setState({ submitting: true });
@@ -138,10 +146,14 @@ export function SubmitOnGitHub() {
               );
             })}
           </div>
-          <textarea
+          <DraftTextarea
             rows={4}
             value={answers.summary ?? ""}
-            onChange={(e) => setSummary(e.target.value)}
+            onCommit={(summary) => {
+              setSummary(summary);
+              setWriting(null);
+            }}
+            onText={(typed) => setWriting(typed.trim() !== "")}
             placeholder="Your words on the PR as a whole. Optional."
             aria-label="The review's text"
             className="rv:block rv:w-full rv:resize-y rv:bg-transparent rv:px-4 rv:py-3 rv:text-sm rv:placeholder:text-subtle rv:focus:outline-none"
@@ -180,7 +192,7 @@ export function SubmitOnGitHub() {
           icon={<MessageSquare className="rv:size-4 rv:shrink-0" aria-hidden />}
           summary={`${plural(elsewhere.length, "open conversation")} on GitHub not at the code shown${outdated > 0 ? `, ${outdated} of them outdated` : ""}`}
         >
-          <ThreadCards threads={elsewhere} github={github} />
+          <ThreadCards threads={elsewhere} />
         </Fold>
       )}
     </>

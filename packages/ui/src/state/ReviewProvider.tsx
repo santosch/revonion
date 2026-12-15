@@ -1,5 +1,15 @@
 import type { ReviewAnswers, ReviewBundle } from "@revonion/schema";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createStore } from "zustand";
 import {
   answersMatchBundle,
   emptyAnswers,
@@ -54,9 +64,9 @@ import {
   type AnswerStore,
 } from "../model/stores";
 import { seenState, toMarkViewed, type ViewedSync } from "../model/viewed";
-import { CodeCommentsContext, type CodeComments } from "../code/comments";
+import type { LineCommentInput } from "../code/comments";
 import { ReviewContext, type NewRound, type Position, type ReviewContextValue, type SyncStatus } from "./context";
-import { useGitHubReview } from "./useGitHubReview";
+import { useGitHubReview, type GitHubStatus } from "./useGitHubReview";
 import { useShortcuts } from "./useShortcuts";
 import { useWhileVisible } from "./useWhileVisible";
 
@@ -353,12 +363,6 @@ export function ReviewProvider({
       });
   }, [viewedSync, viewedOnGitHub, changedSince, answers, model]);
 
-  const sync: SyncStatus = !viewedSync
-    ? { state: "off" }
-    : markError || readError
-      ? { state: "failed", error: (markError ?? readError)!, changedSince: [...changedSince] }
-      : { state: "ok", changedSince: [...changedSince] };
-
   // A shorter path (a new bundle) can leave the position past its end.
   const here = Math.min(position.index, path.length - 1);
   const step = path[here]!;
@@ -423,48 +427,56 @@ export function ReviewProvider({
   };
 
   /** The groups the current page lets you mark as seen: its group, or all on the harmless page. */
-  const seenHere = (): { groupIds: string[]; state: "reviewed" | "skimmed" } | undefined => {
+  const seenHere = useMemo((): { groupIds: string[]; state: "reviewed" | "skimmed" } | undefined => {
     if (step.kind === "harmless") {
       return { groupIds: model.groups.filter((g) => waitsAsHarmless(model, g)).map((g) => g.id), state: "skimmed" };
     }
     const group = model.groupById.get(groupOf(step) ?? "");
     if (!group) return undefined;
     return { groupIds: [group.id], state: group.triage.level === "needs-you" ? "reviewed" : "skimmed" };
-  };
+  }, [model, step]);
 
   /** The top-level rows of the sidebar, as places in the path. */
   const topLevel = path.flatMap((_, index) => (parentOf(path, index) === undefined ? [index] : []));
 
-  const value: ReviewContextValue = {
-    model,
-    answers,
-    path,
-    position: here === position.index ? position : { ...position, index: here },
-    step,
-    decision: decisionOn(model, step),
+  const seen = useCallback(
+    (groupId: string) => {
+      const group = model.groupById.get(groupId);
+      return group ? seenState(model, answers, viewedOnGitHub ?? new Set(), group) : undefined;
+    },
+    [model, answers, viewedOnGitHub]
+  );
+  const shownPosition = here === position.index ? position : { ...position, index: here };
+  const lineThreads = useMemo(() => otherThreads(answers, github.review), [answers, github.review]);
+  const onGitHub = useCallback(
+    (id: string) => ({
+      record: answers.github.comments.find((r) => r.key === `line:${id}`),
+      thread: threadOf(answers, github.review, `line:${id}`),
+    }),
+    [answers, github.review]
+  );
 
+  // What the actions do, as of this render; the store's actions call these, so they never change.
+  const act = {
     go,
     next: () => go(here + 1),
     previous: () => go(here - 1),
-    goToGroup: (groupId) => go(stepForGroup(path, groupId)),
-    goToQuestion: (questionId) => go(stepForQuestion(path, questionId)),
+    goToGroup: (groupId: string) => go(stepForGroup(path, groupId)),
+    goToQuestion: (questionId: string) => go(stepForQuestion(path, questionId)),
     goToSummary: () => go(stepForKind(path, "summary")),
-    goToLines: (at, id, groupId) => {
+    goToLines: (at: { path: string; side: "old" | "new"; startLine: number }, id?: string, groupId?: string) => {
       const index = groupId ? stepForGroupCode(path, groupId) : stepForLines(model, path, at);
       if (index < 0) return;
       setSentTo({ path: at.path, ...(id ? { id } : {}) });
       go(index);
     },
-    target: sentTo,
     clearTarget,
-    seenHere: seenHere(),
     markSeenAndNext: () => {
-      const target = seenHere();
-      if (!target) return;
-      update((a) => target.groupIds.reduce((acc, id) => visitGroup(acc, id, target.state, new Date()), a));
+      if (!seenHere) return;
+      update((a) => seenHere.groupIds.reduce((acc, id) => visitGroup(acc, id, seenHere.state, new Date()), a));
       go(here + 1);
     },
-    stop: (note) => {
+    stop: (note?: string) => {
       const where = trail(model, path, here)
         .map((crumb) => crumb.label)
         .join(" › ");
@@ -472,37 +484,21 @@ export function ReviewProvider({
       go(stepForKind(path, "summary"));
     },
     resume: () => update((a) => setStop(a, null, new Date())),
-
-    answer: (questionId, patch) => update((a) => setAnswer(a, questionId, patch, new Date())),
-    visit: (groupId, state) => update((a) => visitGroup(a, groupId, state, new Date())),
-    seen: (groupId) => {
-      const group = model.groupById.get(groupId);
-      return group ? seenState(model, answers, viewedOnGitHub ?? new Set(), group) : undefined;
-    },
-    sync,
-    unsaved,
-    github,
-    setSummary: (text) =>
+    answer: (questionId: string, patch: { optionId?: string | undefined; comment?: string | undefined }) =>
+      update((a) => setAnswer(a, questionId, patch, new Date())),
+    visit: (groupId: string, state: "skimmed" | "reviewed" | null) =>
+      update((a) => visitGroup(a, groupId, state, new Date())),
+    setSummary: (text: string) =>
       update((a) => {
         const next: ReviewAnswers = { ...a, summary: text };
         if (!text) delete next.summary;
         return next;
       }),
-    respondToWarning: (warningId, response) => update((a) => respondToWarning(a, warningId, response, new Date())),
-
-    newRound,
-
-    diffMode,
-    setDiffMode: changeDiffMode,
-    diffOptions,
-    setDiffOptions: changeDiffOptions,
-    settingsShown,
-    openSettings,
-  };
-
-  const codeComments: CodeComments = {
-    comments: answers.lineComments,
-    save: ({ id: given, ...comment }) => {
+    respondToWarning: (
+      warningId: string,
+      response: { state: "dismissed" } | { state: "commented"; lineCommentId: string } | null
+    ) => update((a) => respondToWarning(a, warningId, response, new Date())),
+    saveLineComment: ({ id: given, ...comment }: LineCommentInput) => {
       const id = given ?? newCommentId();
       update((a) => {
         const existing = a.lineComments.find((c) => c.id === id);
@@ -515,14 +511,71 @@ export function ReviewProvider({
       });
       return id;
     },
-    remove: (id) => update((a) => removeLineComment(a, id)),
-    threads: otherThreads(answers, github.review),
-    onGitHub: (id) => ({
-      record: answers.github.comments.find((r) => r.key === `line:${id}`),
-      thread: threadOf(answers, github.review, `line:${id}`),
-    }),
-    github,
+    removeLineComment: (id: string) => update((a) => removeLineComment(a, id)),
+    setDiffMode: changeDiffMode,
+    setDiffOptions: changeDiffOptions,
+    openSettings,
   };
+  const latestAct = useRef(act);
+  useLayoutEffect(() => {
+    latestAct.current = act;
+  });
+  const [actions] = useState(() => stableActions(Object.keys(act) as (keyof typeof act)[], () => latestAct.current));
+  const latestGitHub = useRef(github);
+  useLayoutEffect(() => {
+    latestGitHub.current = github;
+  });
+  const [githubActions] = useState(() =>
+    stableActions(["reply", "resolve", "deleteReply", "submit", "commentOnPr"], () => latestGitHub.current)
+  );
+
+  const githubStatus = useMemo<GitHubStatus>(
+    () => ({
+      available: github.available,
+      review: github.review,
+      sending: github.sending,
+      error: github.error,
+      canCommentOnPr: github.canCommentOnPr,
+      ...githubActions,
+    }),
+    [github.available, github.review, github.sending, github.error, github.canCommentOnPr, githubActions]
+  );
+  const sync = useMemo<SyncStatus>(
+    () =>
+      !viewedSync
+        ? { state: "off" }
+        : markError || readError
+          ? { state: "failed", error: (markError ?? readError)!, changedSince: [...changedSince] }
+          : { state: "ok", changedSince: [...changedSince] },
+    [viewedSync, markError, readError, changedSince]
+  );
+
+  const value: ReviewContextValue = {
+    model,
+    answers,
+    path,
+    position: shownPosition,
+    step,
+    decision: decisionOn(model, step),
+    target: sentTo,
+    seenHere,
+    seen,
+    sync,
+    unsaved,
+    github: githubStatus,
+    lineThreads,
+    onGitHub,
+    newRound,
+    diffMode,
+    diffOptions,
+    settingsShown,
+    ...actions,
+  };
+  // The store takes each new state once it is rendered; only what changed renders again.
+  const [reviewStore] = useState(() => createStore<ReviewContextValue>(() => value));
+  useLayoutEffect(() => {
+    reviewStore.setState(value, true);
+  });
 
   /** Carries out a shortcut; false when it doesn't apply here, so the key does what it normally does. */
   const onShortcut = (action: ShortcutAction): boolean => {
@@ -579,9 +632,15 @@ export function ReviewProvider({
 
   useShortcuts(root, shortcuts, onShortcut);
 
-  return (
-    <ReviewContext value={value}>
-      <CodeCommentsContext value={codeComments}>{children}</CodeCommentsContext>
-    </ReviewContext>
-  );
+  return <ReviewContext value={reviewStore}>{children}</ReviewContext>;
+}
+
+/**
+ * Functions under `names` that call the latest of `latest()`'s, so they stay the same from render
+ * to render and a component that takes one never renders again for it.
+ */
+function stableActions<T extends object, K extends keyof T & string>(names: readonly K[], latest: () => T): Pick<T, K> {
+  return Object.fromEntries(
+    names.map((name) => [name, (...args: unknown[]) => (latest()[name] as (...args: unknown[]) => unknown)(...args)])
+  ) as Pick<T, K>;
 }

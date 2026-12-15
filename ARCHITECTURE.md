@@ -163,6 +163,10 @@ PR #123
 - **New, unrequested code** added since the last round surfaces as new groups.
 - **Convergence** (planned). Round counter visible; after round 3 the UI suggests rethinking the approach (cf. Anthropic's three-round cap).
 
+### State in the UI
+
+The review's state (the model, the answers, GitHub's state, the actions) is a zustand store that `ReviewProvider` keeps current; components take their part of it with a selector (`useReview((s) => s.answers.summary)`) and render only when that part changes. Actions keep their identity for the review's life. Each code view has a store of its own for what shows besides its code (the lines being commented on, the open usages, the comment being written), so its lines are memoized components that each take their own part: choosing lines renders the lines whose colour changes, saving a comment renders that line's comments. Text fields hold their text while it is typed and hand it to the review after a short pause, when left and when they go away (`useDraftText`), so a keystroke renders the field alone.
+
 ### State
 
 - Revonion's own storage, outside any repository: `REVONION_HOME`, else `~/.local/share/revonion/` (`XDG_DATA_HOME`; Application Support on macOS, `%APPDATA%` on Windows); `reviews/` holds each PR's rounds. `--state-dir` points elsewhere.
@@ -264,7 +268,7 @@ A host (weltmaschine is one) renders the review with `revonion/ui` and passes st
 
 ## 10. Tech stack
 
-TypeScript 5.9 (strict), pnpm workspaces, Node ≥ 22.18, zod v4, Vitest, React 19, Vite, Tailwind v4.
+TypeScript 5.9 (strict), pnpm workspaces, Node ≥ 22.18, zod v4, Vitest, React 19, zustand, Vite, Tailwind v4.
 
 - **Lint/format:** oxlint (type-aware via tsgolint) and oxfmt, with the rule set taken over from weltmaschine (claubsidian) so both projects read the same.
 - **Why not TypeScript 7 yet:** the React lint plugins (`@eslint-react/*`, `@typescript-eslint/*`) use TypeScript's JS API, which TS 7 no longer provides. Revisit when they support it.

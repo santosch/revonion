@@ -3,6 +3,7 @@ import { warningState } from "../model/answers";
 import { groupStats } from "../model/review-model";
 import { Markdown } from "../primitives/Markdown";
 import { PageHeader } from "../primitives/Typography";
+import { useShallow } from "zustand/react/shallow";
 import { useReview } from "../state/context";
 import { plural } from "../util";
 import { SinceTag, TriageTag } from "./tags";
@@ -19,10 +20,11 @@ const REASON_PREFIX: Record<Group["triage"]["level"], string> = {
  * out when the group's decisions follow, since their titles say it.
  */
 export function GroupHeader({ group, showReason }: { group: Group; showReason: boolean }) {
-  const { model, answers, goToLines } = useReview();
+  const model = useReview((s) => s.model);
+  const goToLines = useReview((s) => s.goToLines);
   const stats = groupStats(model, group);
   const warnings = model.warningsByGroup.get(group.id) ?? [];
-  const openOnes = warnings.filter((w) => warningState(answers, w) === "open");
+  const openOnes = useReview(useShallow((s) => warnings.filter((w) => warningState(s.answers, w) === "open")));
   const open = openOnes.length;
   // Only an open warning shows in full, where the page can scroll to it.
   const first = openOnes[0];

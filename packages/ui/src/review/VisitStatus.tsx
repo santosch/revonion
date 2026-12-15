@@ -3,8 +3,7 @@ import { useReview } from "../state/context";
 
 /** Whether a group was reviewed or skimmed here, viewed on GitHub, or not seen yet. */
 export function VisitStatus({ groupId }: { groupId: string }) {
-  const { seen } = useReview();
-  const state = seen(groupId);
+  const state = useReview((s) => s.seen(groupId));
   if (state === "reviewed")
     return <CircleCheck className="rv:size-4 rv:shrink-0 rv:text-approve-text" aria-label="reviewed" />;
   if (state === "skimmed") return <Eye className="rv:size-4 rv:shrink-0 rv:text-approve-text" aria-label="skimmed" />;

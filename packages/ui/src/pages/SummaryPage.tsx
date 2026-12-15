@@ -42,7 +42,14 @@ function Stat({ label, value, total }: { label: string; value: number; total: nu
 
 /** The end of the review: what goes to the author, what's still open, and how to send it. */
 export function SummaryPage() {
-  const { model, answers, goToQuestion, goToGroup, goToLines, seen, github, resume } = useReview();
+  const model = useReview((s) => s.model);
+  const answers = useReview((s) => s.answers);
+  const goToQuestion = useReview((s) => s.goToQuestion);
+  const goToGroup = useReview((s) => s.goToGroup);
+  const goToLines = useReview((s) => s.goToLines);
+  const seen = useReview((s) => s.seen);
+  const github = useReview((s) => s.github);
+  const resume = useReview((s) => s.resume);
 
   const counts = progress(model, answers, (id) => seen(id) !== undefined);
   const draft = buildReviewDraft(model, answers);
@@ -201,7 +208,8 @@ export function SummaryPage() {
 
 /** Where one of the review's comments is on GitHub. */
 function CommentOnGitHub({ comment }: { comment: ReviewComment }) {
-  const { answers, github } = useReview();
+  const answers = useReview((s) => s.answers);
+  const github = useReview((s) => s.github);
   const key = comment.questionId ? `decision:${comment.questionId}` : `line:${comment.id}`;
   const record = answers.github.comments.find((r) => r.key === key);
   const thread = threadOf(answers, github.review, key);
@@ -273,7 +281,7 @@ function CopyAsComment({ markdown }: { markdown: string }) {
 
 /** How the review was made: the model, and what its runs cost as the runtime estimated it. */
 function GeneratedBy() {
-  const { model } = useReview();
+  const model = useReview((s) => s.model);
   const { generator } = model.bundle;
   const cost = generator.runs.reduce((sum, run) => sum + run.costUsd, 0);
   return (

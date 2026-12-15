@@ -1,11 +1,11 @@
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { use, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { wholeFileLines } from "../model/file-view";
 import { languageFor } from "../model/language";
 import type { CodeLine } from "../model/diff";
 import { Button } from "../primitives/Button";
 import { Dialog } from "../primitives/Dialog";
-import { ReviewContext } from "../state/context";
+import { useMaybeReview } from "../state/context";
 import { definitionFile, type Definition } from "./code-facts";
 import { CodeNavContext } from "./code-nav";
 import { DiffView } from "./DiffView";
@@ -54,8 +54,8 @@ export function CodeNavigation({ children }: { children: ReactNode }) {
 }
 
 function DefinitionView({ definition }: { definition: Definition }) {
-  const review = use(ReviewContext);
-  const bundle = review?.model.bundle;
+  const bundle = useMaybeReview((s) => s.model.bundle);
+  const diffMode = useMaybeReview((s) => s.diffMode);
   const found = bundle ? definitionFile(bundle, definition.path) : null;
   const lang = languageFor(definition.path);
   if (!found) {
@@ -70,7 +70,7 @@ function DefinitionView({ definition }: { definition: Definition }) {
       <DiffView
         items={asItems(wholeFileLines(found.file))}
         lang={languageFor(found.file.path, found.file.language)}
-        mode={review?.diffMode ?? "split"}
+        mode={diffMode ?? "split"}
         file={found.file}
         commentPath={found.file.path}
         reveal={definition.line}
@@ -85,7 +85,7 @@ function DefinitionView({ definition }: { definition: Definition }) {
 }
 
 function GitHubLink({ definition, text }: { definition: Definition; text?: string }) {
-  const pr = use(ReviewContext)?.model.bundle.pr;
+  const pr = useMaybeReview((s) => s.model.bundle.pr);
   if (!pr) return null;
   const repository = pr.url.replace(/\/pull\/\d+.*$/, "");
   const href = `${repository}/blob/${pr.headSha}/${definition.path.split("/").map(encodeURIComponent).join("/")}#L${definition.line}`;

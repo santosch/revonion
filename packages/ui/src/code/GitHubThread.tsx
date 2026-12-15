@@ -7,6 +7,7 @@ import { CardBody, CardHeader, CardItem, CardList } from "../primitives/Card";
 import { Comment } from "../primitives/Comment";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
+import { useReview } from "../state/context";
 import type { GitHubStatus } from "../state/useGitHubReview";
 import { cx, plural } from "../util";
 
@@ -201,7 +202,8 @@ const threadMark = (first: GitHubComment, resolved: boolean) => ({
   ...(resolved ? { "data-rv-resolved": "" } : {}),
 });
 
-export function GitHubThreadView({ thread, github }: { thread: GitHubThread; github: GitHubStatus }) {
+export function GitHubThreadView({ thread }: { thread: GitHubThread }) {
+  const github = useReview((s) => s.github);
   const [open, setOpen] = useState(!thread.resolved);
   const first = thread.comments[0];
   if (!first) return null;
@@ -244,7 +246,8 @@ export function GitHubThreadView({ thread, github }: { thread: GitHubThread; git
 }
 
 /** The replies to one of the review's own comments, from its conversation on GitHub. */
-export function GitHubReplies({ thread, github }: { thread: GitHubThread; github: GitHubStatus }) {
+export function GitHubReplies({ thread }: { thread: GitHubThread }) {
+  const github = useReview((s) => s.github);
   const replies = thread.comments.slice(1);
   return (
     <div className="rv:space-y-3 rv:border-t rv:border-line rv:pt-3.5">
@@ -289,7 +292,7 @@ export function OnGitHub({
  * Conversations that no code on show carries, as the entries of a card (a fold): each with its file
  * as the header, then the conversation.
  */
-export function ThreadCards({ threads, github }: { threads: GitHubThread[]; github: GitHubStatus }) {
+export function ThreadCards({ threads }: { threads: GitHubThread[] }) {
   return (
     <CardList>
       {threads.map((thread) => (
@@ -299,7 +302,7 @@ export function ThreadCards({ threads, github }: { threads: GitHubThread[]; gith
             {thread.at === "file" && <GitHubTag>On the file</GitHubTag>}
           </CardHeader>
           <CardBody>
-            <GitHubThreadView thread={thread} github={github} />
+            <GitHubThreadView thread={thread} />
           </CardBody>
         </CardItem>
       ))}

@@ -1,6 +1,7 @@
 import type { Warning } from "@revonion/schema";
 import { EyeOff, MessageSquare, TriangleAlert } from "lucide-react";
-import type { WarningState } from "../model/answers";
+import { useReview } from "../state/context";
+import { useWarningState } from "./warnings";
 import { Button } from "../primitives/Button";
 import { Markdown } from "../primitives/Markdown";
 import { lineLabel } from "../model/line-comments";
@@ -10,14 +11,16 @@ import { lineLabel } from "../model/line-comments";
 
 interface Props {
   warning: Warning;
-  state: WarningState;
   /** Writing a comment from it; not offered where its lines aren't on show. */
   onComment?: (() => void) | undefined;
-  onDismiss: () => void;
-  onReopen: () => void;
 }
 
-export function WarningView({ warning, state, onComment, onDismiss, onReopen }: Props) {
+/** A warning of the review, with what the reviewer did with it (its own part of the review's state). */
+export function WarningView({ warning, onComment }: Props) {
+  const state = useWarningState(warning);
+  const respond = useReview((s) => s.respondToWarning);
+  const onDismiss = () => respond(warning.id, { state: "dismissed" });
+  const onReopen = () => respond(warning.id, null);
   const { side, startLine, endLine } = warning.anchor;
   if (state !== "open") {
     const Icon = state === "dismissed" ? EyeOff : MessageSquare;

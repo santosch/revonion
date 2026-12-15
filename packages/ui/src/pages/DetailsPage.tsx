@@ -1,4 +1,4 @@
-import { warningState } from "../model/answers";
+import { useOpenWarnings } from "../code/warnings";
 import { Page } from "../primitives/Page";
 import { PageHeader } from "../primitives/Typography";
 import { FileList } from "../review/FileList";
@@ -7,11 +7,11 @@ import { plural } from "../util";
 
 /** A group's code, every file open, with the warnings at their lines. */
 export function DetailsPage({ groupId }: { groupId: string }) {
-  const { model, answers } = useReview();
+  const model = useReview((s) => s.model);
+  const warnings = model.warningsByGroup.get(groupId) ?? [];
+  const open = useOpenWarnings(warnings);
   const group = model.groupById.get(groupId);
   if (!group) return null;
-  const warnings = model.warningsByGroup.get(group.id) ?? [];
-  const open = warnings.filter((w) => warningState(answers, w) === "open").length;
   return (
     <Page>
       <PageHeader title="Code">

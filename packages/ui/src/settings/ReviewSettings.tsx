@@ -8,7 +8,13 @@ import { SettingsWindow, type SettingsPane } from "./SettingsWindow";
  * as (when it reaches GitHub), the diff, the keyboard. The same window as the app's settings.
  */
 export function ReviewSettings() {
-  const { settingsShown, openSettings, diffMode, setDiffMode, diffOptions, setDiffOptions, github } = useReview();
+  const settingsShown = useReview((s) => s.settingsShown);
+  const openSettings = useReview((s) => s.openSettings);
+  const diffMode = useReview((s) => s.diffMode);
+  const setDiffMode = useReview((s) => s.setDiffMode);
+  const diffOptions = useReview((s) => s.diffOptions);
+  const setDiffOptions = useReview((s) => s.setDiffOptions);
+  const github = useReview((s) => s.github);
   const viewer = github.review?.viewer;
   const panes: SettingsPane<ReviewPane>[] = [
     ...(github.available

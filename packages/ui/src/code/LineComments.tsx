@@ -5,6 +5,7 @@ import { bodyParts, lineLabel, suggestionBlock, type Side } from "../model/line-
 import { Button } from "../primitives/Button";
 import { Comment } from "../primitives/Comment";
 import { Markdown } from "../primitives/Markdown";
+import { useDraftText } from "../primitives/useDraftText";
 import { useReview } from "../state/context";
 import { cx } from "../util";
 
@@ -66,7 +67,7 @@ export function LineCommentView({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const { github } = useReview();
+  const github = useReview((s) => s.github);
   return (
     <Comment
       data-rv-mark="mine"
@@ -106,16 +107,17 @@ export function LineCommentView({
 
 /**
  * Writing a comment on lines: Markdown, and on the new code a suggestion that starts out as the
- * selected lines. Ctrl+Enter saves, Escape cancels.
+ * selected lines. Ctrl+Enter saves, Escape cancels. The form holds the text while it is written, so
+ * a keystroke renders the form only, not the code view around it.
  */
 export function LineCommentForm({
   side,
   startLine,
   endLine,
   original,
-  body,
+  initial,
   editing,
-  onChange,
+  onDraft,
   onSave,
   onCancel,
 }: {
@@ -123,14 +125,17 @@ export function LineCommentForm({
   startLine: number;
   endLine: number;
   original: string[] | undefined;
-  body: string;
+  /** The text it starts with (a comment being edited, a draft from before the form moved). */
+  initial: string;
   /** Changing a saved comment rather than writing a new one. */
   editing: boolean;
-  onChange: (body: string) => void;
-  onSave: () => void;
+  /** Each change of the text, kept where it outlives the form; nothing renders for it. */
+  onDraft: (body: string) => void;
+  onSave: (body: string) => void;
   onCancel: () => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const { text: body, change } = useDraftText(initial, onDraft, 0);
 
   const suggest = () => {
     const element = field.current;
@@ -138,7 +143,7 @@ export function LineCommentForm({
     const at = element?.selectionStart ?? body.length;
     const before = body.slice(0, at);
     const next = `${before}${before && !before.endsWith("\n") ? "\n" : ""}${block}\n${body.slice(at)}`;
-    onChange(next);
+    change(next);
     requestAnimationFrame(() => {
       element?.focus();
       // Put the cursor on the first suggested line, ready to change it.
@@ -148,7 +153,7 @@ export function LineCommentForm({
   };
 
   const save = () => {
-    if (body.trim()) onSave();
+    if (body.trim()) onSave(body);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -189,7 +194,7 @@ export function LineCommentForm({
         autoFocus
         rows={3}
         value={body}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => change(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder="Markdown. Ctrl+Enter saves, Escape cancels."
         className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:font-sans rv:text-[13.5px] rv:leading-relaxed rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"

@@ -59,7 +59,9 @@ function Notice({
  * GitHub, and files that changed after the review.
  */
 export function SyncNotice() {
-  const { sync, github, unsaved } = useReview();
+  const sync = useReview((s) => s.sync);
+  const github = useReview((s) => s.github);
+  const unsaved = useReview((s) => s.unsaved);
   const changed = sync.state === "off" ? [] : sync.changedSince;
   return (
     <AnimatePresence initial={false}>

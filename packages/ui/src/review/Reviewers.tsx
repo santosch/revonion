@@ -37,7 +37,7 @@ const WAITING = { label: "Waiting for a review", icon: Clock, tone: "rv:bg-sunke
  * then how it goes.
  */
 export function Recheck() {
-  const { newRound } = useReview();
+  const newRound = useReview((s) => s.newRound);
   if (!newRound) return null;
   const { state } = newRound;
   if (state.kind === "running") {

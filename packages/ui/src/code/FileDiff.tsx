@@ -1,4 +1,4 @@
-import { isFormattingOnly, type FileChange, type Hunk } from "@revonion/schema";
+import { isFormattingOnly, type FileChange, type Hunk, type Warning } from "@revonion/schema";
 import { ChevronDown, ChevronsUpDown, ChevronUp, Maximize2, MoveRight, WrapText } from "lucide-react";
 import { startTransition, useState, type ReactNode } from "react";
 import { parsePatch, type CodeLine } from "../model/diff";
@@ -17,12 +17,12 @@ import { languageFor } from "../model/language";
 import { withMoves } from "../model/moved";
 import type { DiffMode } from "../model/preferences";
 import { Dialog } from "../primitives/Dialog";
+import { useShallow } from "zustand/react/shallow";
 import { useReview } from "../state/context";
 import { plural } from "../util";
 import { CodeBlock } from "./CodeBlock";
 import { DiffView } from "./DiffView";
-import { useCodeComments } from "./comments";
-import { useCodeWarnings } from "./warnings";
+import { useCodeWarnings, useWarningState } from "./warnings";
 import { WarningView } from "./WarningView";
 import { asItems, type DiffItem } from "./items";
 
@@ -131,9 +131,19 @@ export function FileDiff({
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
   // Moved code the reviewer opened, or folded where it starts open.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
-  const { model, diffOptions } = useReview();
-  const codeComments = useCodeComments();
-  const codeWarnings = useCodeWarnings();
+  const model = useReview((s) => s.model);
+  const diffOptions = useReview((s) => s.diffOptions);
+  // Where comments and conversations are on this file, as "side:start:end": the file renders again
+  // only when they move, not for a comment's text or for other files.
+  const notes = useReview(
+    useShallow((s) =>
+      [
+        ...s.answers.lineComments.filter((c) => c.path === file.path),
+        ...s.lineThreads.flatMap((t) => (t.path === file.path && t.at && t.at !== "file" ? [t.at] : [])),
+      ].map((at) => `${at.side}:${at.startLine}:${at.endLine}`)
+    )
+  );
+  const warnings = useCodeWarnings();
   const lang = languageFor(file.path, file.language);
   const revealable = canReveal(file);
 
@@ -142,9 +152,11 @@ export function FileDiff({
     const on = (at: { side: "old" | "new"; startLine: number; endLine: number }) =>
       at.side === side && at.startLine <= end && at.endLine >= start;
     return (
-      (codeComments?.comments.some((c) => c.path === file.path && on(c)) ?? false) ||
-      (codeComments?.threads.some((t) => t.path === file.path && t.at && t.at !== "file" && on(t.at)) ?? false) ||
-      (codeWarnings?.warnings.some((w) => w.anchor.path === file.path && on(w.anchor)) ?? false)
+      notes.some((note) => {
+        const [noteSide, from, to] = note.split(":");
+        return on({ side: noteSide as "old" | "new", startLine: Number(from), endLine: Number(to) });
+      }) ||
+      (warnings?.some((w) => w.anchor.path === file.path && on(w.anchor)) ?? false)
     );
   };
 
@@ -277,9 +289,8 @@ export function FileDiff({
     )
   );
   const elsewhere =
-    codeWarnings?.warnings.filter(
-      (w) => w.anchor.path === file.path && !shownLines.has(`${w.anchor.side}:${w.anchor.endLine}`)
-    ) ?? [];
+    warnings?.filter((w) => w.anchor.path === file.path && !shownLines.has(`${w.anchor.side}:${w.anchor.endLine}`)) ??
+    [];
 
   const title = file.previousPath ? `${file.previousPath} → ${file.path}` : file.path;
   return (
@@ -308,26 +319,14 @@ export function FileDiff({
         </>
       }
     >
-      {codeWarnings && elsewhere.length > 0 && (
+      {elsewhere.length > 0 && (
         <ul className="rv:space-y-3 rv:border-b rv:border-line rv:px-(--rv-code-inset) rv:py-3">
           {elsewhere.map((warning) => (
-            <li key={warning.id} className="rv:space-y-2">
-              <WarningView
-                warning={warning}
-                state={codeWarnings.state(warning)}
-                onDismiss={() => codeWarnings.dismiss(warning)}
-                onReopen={() => codeWarnings.reopen(warning)}
-              />
-              {revealable && codeWarnings.state(warning) === "open" && (
-                <button
-                  type="button"
-                  onClick={() => setWhole(true)}
-                  className="rv:text-xs rv:text-accent rv:underline-offset-2 rv:hover:underline"
-                >
-                  Its lines are outside the shown code: open the whole file to comment
-                </button>
-              )}
-            </li>
+            <ElsewhereWarning
+              key={warning.id}
+              warning={warning}
+              onOpenFile={revealable ? () => setWhole(true) : undefined}
+            />
           ))}
         </ul>
       )}
@@ -353,5 +352,24 @@ export function FileDiff({
         </Dialog>
       )}
     </CodeBlock>
+  );
+}
+
+/** A warning on lines the shown code doesn't have: open, it offers the whole file to comment there. */
+function ElsewhereWarning({ warning, onOpenFile }: { warning: Warning; onOpenFile: (() => void) | undefined }) {
+  const open = useWarningState(warning) === "open";
+  return (
+    <li className="rv:space-y-2">
+      <WarningView warning={warning} />
+      {onOpenFile && open && (
+        <button
+          type="button"
+          onClick={onOpenFile}
+          className="rv:text-xs rv:text-accent rv:underline-offset-2 rv:hover:underline"
+        >
+          Its lines are outside the shown code: open the whole file to comment
+        </button>
+      )}
+    </li>
   );
 }

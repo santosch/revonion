@@ -1,9 +1,8 @@
 import type { Group, Hunk, OutlineEntry, Warning } from "@revonion/schema";
 import { ChevronRight, FileCode } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FileDiff } from "../code/FileDiff";
-import { CodeWarningsContext, warningsOn, type CodeWarnings } from "../code/warnings";
-import { warningState } from "../model/answers";
+import { CodeWarningsContext, warningsOn } from "../code/warnings";
 import { asideOf } from "../model/aside";
 import { groupFiles, type GroupFile } from "../model/review-model";
 import { CODE_FRAME, CODE_INSET } from "../primitives/layout";
@@ -113,9 +112,12 @@ function FileRow({
   outline: OutlineEntry[];
   startOpen: boolean;
   /** The warnings of the groups shown. */
-  warnings: CodeWarnings["warnings"];
+  warnings: Warning[];
 }) {
-  const { model, diffMode, diffOptions, target } = useReview();
+  const model = useReview((s) => s.model);
+  const diffMode = useReview((s) => s.diffMode);
+  const diffOptions = useReview((s) => s.diffOptions);
+  const target = useReview((s) => s.target);
   const { file, hunks } = groupFile;
   const label = asideOf(file, hunks);
   // Formatting only waits folded only while the reviewer folds formatting.
@@ -193,14 +195,10 @@ function FileRow({
 
 /** The files of one or more groups, across the full width, one hairline between files. */
 export function FileList({ groups, open = false }: { groups: Group[]; open?: boolean }) {
-  const { model, answers, respondToWarning } = useReview();
-  const warnings: CodeWarnings = {
-    warnings: groups.flatMap((g) => model.warningsByGroup.get(g.id) ?? []),
-    state: (warning) => warningState(answers, warning),
-    dismiss: (warning) => respondToWarning(warning.id, { state: "dismissed" }),
-    reopen: (warning) => respondToWarning(warning.id, null),
-    commented: (warning, lineCommentId) => respondToWarning(warning.id, { state: "commented", lineCommentId }),
-  };
+  const model = useReview((s) => s.model);
+  // The same list while the groups are the same, so the code views don't render again for it.
+  const ids = groups.map((g) => g.id).join("\n");
+  const warnings = useMemo(() => ids.split("\n").flatMap((id) => model.warningsByGroup.get(id) ?? []), [ids, model]);
   const files = groups.flatMap((group) =>
     groupFiles(model, group).map((groupFile) => ({
       groupFile,
@@ -212,7 +210,7 @@ export function FileList({ groups, open = false }: { groups: Group[]; open?: boo
     <CodeWarningsContext value={warnings}>
       <div className={cx(CODE_FRAME, "rv:divide-y rv:divide-line")}>
         {files.map(({ groupFile, outline, key }) => (
-          <FileRow key={key} groupFile={groupFile} outline={outline} startOpen={open} warnings={warnings.warnings} />
+          <FileRow key={key} groupFile={groupFile} outline={outline} startOpen={open} warnings={warnings} />
         ))}
       </div>
     </CodeWarningsContext>

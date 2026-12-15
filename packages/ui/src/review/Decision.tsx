@@ -9,6 +9,8 @@ import { needsComment } from "../model/output";
 import { Kbd } from "../primitives/Kbd";
 import { Markdown } from "../primitives/Markdown";
 import { PageHeader } from "../primitives/Typography";
+import { useShallow } from "zustand/react/shallow";
+import { DraftTextarea } from "../primitives/DraftTextarea";
 import { useReview } from "../state/context";
 import { AnchorExcerpt } from "./AnchorExcerpt";
 import { EvidenceList, FeedbackCheckView } from "./Evidence";
@@ -19,7 +21,7 @@ const anchorKey = (a: Question["anchors"][number]) => `${a.path}:${a.startLine}-
 
 /** What a question brings beyond its context: the established way, the typical code, evidence. */
 function Background({ question }: { question: Question }) {
-  const { model } = useReview();
+  const model = useReview((s) => s.model);
   switch (question.kind) {
     case "pattern":
     case "atypical": {
@@ -59,11 +61,17 @@ function Background({ question }: { question: Question }) {
 
 /** Where the decision's comment is on GitHub, and the replies to it there. */
 function DecisionOnGitHub({ question }: { question: Question }) {
-  const { answers, github } = useReview();
-  if (!github.available || !needsComment(question, findAnswer(answers, question.id))) return null;
+  const needed = useReview((s) => needsComment(question, findAnswer(s.answers, question.id)));
+  const available = useReview((s) => s.github.available);
+  const sending = useReview((s) => s.github.sending);
   const key = `decision:${question.id}`;
-  const record = answers.github.comments.find((r) => r.key === key);
-  const thread = threadOf(answers, github.review, key);
+  const { record, thread } = useReview(
+    useShallow((s) => ({
+      record: s.answers.github.comments.find((r) => r.key === key),
+      thread: threadOf(s.answers, s.github.review, key),
+    }))
+  );
+  if (!available || !needed) return null;
   return (
     <div className="rv:space-y-3">
       <p className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
@@ -72,10 +80,10 @@ function DecisionOnGitHub({ question }: { question: Question }) {
           url={record?.deleted ? undefined : record?.url}
           pending={thread?.comments[0]?.pending ?? true}
           placement={record?.placement}
-          sending={github.sending}
+          sending={sending}
         />
       </p>
-      {thread && thread.comments.length > 1 && <GitHubReplies thread={thread} github={github} />}
+      {thread && thread.comments.length > 1 && <GitHubReplies thread={thread} />}
     </div>
   );
 }
@@ -85,8 +93,8 @@ function DecisionOnGitHub({ question }: { question: Question }) {
  * in the page's column, code takes the full width, and a hairline sets off the question.
  */
 export function Decision({ question }: { question: Question }) {
-  const { answers, answer } = useReview();
-  const current = findAnswer(answers, question.id);
+  const answer = useReview((s) => s.answer);
+  const current = useReview((s) => findAnswer(s.answers, question.id));
   const previousOption = question.options.find((o) => o.id === question.previousAnswer?.optionId);
   // A feedback check shows the code inside the check itself.
   const anchors = question.kind === "feedback" ? [] : question.anchors;
@@ -122,10 +130,10 @@ export function Decision({ question }: { question: Question }) {
           <span className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
             Comment for the author <Kbd>c</Kbd>
           </span>
-          <textarea
+          <DraftTextarea
             rows={2}
             value={current?.comment ?? ""}
-            onChange={(event) => answer(question.id, { comment: event.target.value })}
+            onCommit={(comment) => answer(question.id, { comment })}
             placeholder="Optional. Leave it empty when there's nothing to add."
             className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:text-sm rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
           />

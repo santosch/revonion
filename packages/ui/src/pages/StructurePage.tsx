@@ -12,7 +12,8 @@ import { plural } from "../util";
 
 /** How the change is built: what spans its groups, its dependencies, and the groups in order. */
 export function StructurePage() {
-  const { model, goToGroup } = useReview();
+  const model = useReview((s) => s.model);
+  const goToGroup = useReview((s) => s.goToGroup);
   const { architecture } = model.bundle.layers;
   const groups = walkedGroups(model);
   // The groups in runs under their section's heading; one run without a heading below six groups.

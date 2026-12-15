@@ -9,7 +9,7 @@ import { SummaryPage } from "./SummaryPage";
 
 /** The page for the step the reviewer is on. */
 export function StepPage() {
-  const { step } = useReview();
+  const step = useReview((s) => s.step);
   switch (step.kind) {
     case "big-picture":
       return <BigPicturePage />;

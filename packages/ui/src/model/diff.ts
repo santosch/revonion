@@ -220,3 +220,16 @@ function pairUp(removed: CodeLine[], added: CodeLine[], indentation: boolean): C
   flush();
   return out;
 }
+
+/** Whether two lines show the same: rebuilt lines of the same code are equal. */
+export const sameLine = (a: CodeLine, b: CodeLine) =>
+  a === b ||
+  (a.kind === b.kind &&
+    a.oldNo === b.oldNo &&
+    a.newNo === b.newNo &&
+    a.text === b.text &&
+    a.key === b.key &&
+    a.marked === b.marked);
+
+export const sameLines = (a: CodeLine[], b: CodeLine[]) =>
+  a === b || (a.length === b.length && a.every((line, i) => sameLine(line, b[i]!)));

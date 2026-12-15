@@ -24,7 +24,10 @@ const range = (anchor: Anchor) =>
  * and the lines around it open that file.
  */
 export function AnchorExcerpt({ anchor, openFile }: { anchor: Anchor; openFile?: () => void }) {
-  const { model, step, diffMode, goToGroup } = useReview();
+  const model = useReview((s) => s.model);
+  const step = useReview((s) => s.step);
+  const diffMode = useReview((s) => s.diffMode);
+  const goToGroup = useReview((s) => s.goToGroup);
   const [wide, setWide] = useState(false);
   const ref = anchor.hunkId ? model.hunkById.get(anchor.hunkId) : undefined;
   const group = anchor.hunkId ? model.groupByHunk.get(anchor.hunkId) : undefined;

@@ -17,7 +17,10 @@ import { TopBar, type Home } from "./TopBar";
 
 /** Top bar, the layer's pages on the left, breadcrumbs over the current page, and back/next at the bottom. */
 export function ReviewLayout({ actions, home }: { actions?: ReactNode; home?: Home | undefined }) {
-  const { position, step, target, clearTarget } = useReview();
+  const position = useReview((s) => s.position);
+  const step = useReview((s) => s.step);
+  const target = useReview((s) => s.target);
+  const clearTarget = useReview((s) => s.clearTarget);
   const main = useRef<HTMLElement>(null);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
 

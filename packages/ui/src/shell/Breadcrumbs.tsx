@@ -7,7 +7,11 @@ import { cx } from "../util";
 
 /** Where the current page sits: its section, its group, the group's details, and the page itself. */
 export function Breadcrumbs() {
-  const { model, path, position, step, go } = useReview();
+  const model = useReview((s) => s.model);
+  const path = useReview((s) => s.path);
+  const position = useReview((s) => s.position);
+  const step = useReview((s) => s.step);
+  const go = useReview((s) => s.go);
   const crumbs = trail(model, path, position.index);
   return (
     <nav

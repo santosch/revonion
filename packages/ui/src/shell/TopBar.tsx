@@ -21,7 +21,12 @@ export interface Home {
  * GitHub, what the review knows.
  */
 export function TopBar({ actions, home }: { actions?: ReactNode; home?: Home | undefined }) {
-  const { model, answers, openSettings, seen, step, github } = useReview();
+  const model = useReview((s) => s.model);
+  const answers = useReview((s) => s.answers);
+  const openSettings = useReview((s) => s.openSettings);
+  const seen = useReview((s) => s.seen);
+  const step = useReview((s) => s.step);
+  const github = useReview((s) => s.github);
   const { pr, round } = model.bundle;
   const listing = github.review?.pr;
   const author = listing?.author ?? { login: pr.author, avatarUrl: "" };

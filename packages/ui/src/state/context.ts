@@ -1,5 +1,7 @@
-import type { Question, ReviewAnswers } from "@revonion/schema";
+import type { GitHubThread, Question, ReviewAnswers, SentComment } from "@revonion/schema";
 import { createContext, use } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
+import type { LineCommentInput } from "../code/comments";
 import type { Step } from "../model/path";
 import type { DiffMode, DiffOptions } from "../model/preferences";
 import type { ReviewPane } from "../settings/review-panes";
@@ -75,6 +77,13 @@ export interface ReviewContextValue {
    * again until it works); null when everything is saved.
    */
   unsaved: { error: string; kept: boolean } | null;
+  /** Conversations on GitHub other than the review's own comments, for the lines of code they are on. */
+  lineThreads: GitHubThread[];
+  /** Where a comment on lines is on GitHub, and the conversation it started there. */
+  onGitHub: (lineCommentId: string) => { record: SentComment | undefined; thread: GitHubThread | undefined };
+  /** Saves a comment on lines and returns its id. */
+  saveLineComment: (comment: LineCommentInput) => string;
+  removeLineComment: (id: string) => void;
   /** The review on GitHub: the PR's conversations, the pending review, and submitting it. */
   github: GitHubStatus;
   /** Sets the reviewer's own words on the PR as a whole, for the review's text. */
@@ -98,10 +107,34 @@ export interface ReviewContextValue {
   openSettings: (pane: ReviewPane | null) => void;
 }
 
-export const ReviewContext = createContext<ReviewContextValue | null>(null);
+/**
+ * The review's state as a store: a component takes the part it shows (`useReview`) and renders
+ * again only when that part changes, not on every change of the review (a keystroke in a comment,
+ * a move to another page). The actions are stable: taking one never renders anything again.
+ */
+export type ReviewStore = StoreApi<ReviewContextValue>;
 
-export function useReview(): ReviewContextValue {
-  const value = use(ReviewContext);
-  if (!value) throw new Error("useReview must be used inside <Revonion>");
-  return value;
+export const ReviewContext = createContext<ReviewStore | null>(null);
+
+/**
+ * A part of the review's state. A selector that builds a new object or array each time needs
+ * `useShallow` around it, or the component renders on every change.
+ */
+export function useReview<T>(select: (state: ReviewContextValue) => T): T {
+  const store = use(ReviewContext);
+  if (!store) throw new Error("useReview must be used inside <Revonion>");
+  return useStore(store, select);
+}
+
+const NO_REVIEW: ReviewStore = createStore<ReviewContextValue>(() => ({}) as ReviewContextValue);
+
+/** Like `useReview`, for code that also shows outside a review (a snippet on its own): undefined there. */
+export function useMaybeReview<T>(select: (state: ReviewContextValue) => T): T | undefined {
+  const store = use(ReviewContext);
+  return useStore(store ?? NO_REVIEW, (state) => (store ? select(state) : undefined));
+}
+
+/** The review's store itself, to read its latest state in an event handler without rendering for it. */
+export function useReviewStore(): ReviewStore | null {
+  return use(ReviewContext);
 }

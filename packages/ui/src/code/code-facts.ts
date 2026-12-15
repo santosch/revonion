@@ -1,6 +1,6 @@
 import type { CodeFacts, ReviewBundle } from "@revonion/schema";
-import { use, useMemo } from "react";
-import { ReviewContext } from "../state/context";
+import { useMemo } from "react";
+import { useMaybeReview } from "../state/context";
 
 // What language servers knew about a file's code (see `CodeFacts` in the schema), by line: names
 // with their hover and declaration, and inferred types.
@@ -54,7 +54,7 @@ export function fileFacts(facts: CodeFacts | undefined, path: string | undefined
 }
 
 export function useFileFacts(path: string | undefined): FileFacts | null {
-  const facts = use(ReviewContext)?.model.bundle.codeFacts;
+  const facts = useMaybeReview((s) => s.model.bundle.codeFacts);
   return useMemo(() => fileFacts(facts, path), [facts, path]);
 }
 
@@ -74,4 +74,4 @@ export function definitionFile(
 
 /** The name a fact is about must stand where it says on the line: facts of other text are left out. */
 export const factFits = (text: string, fact: { column: number; length: number }) =>
-  /^[A-Za-z_$][\w$]*$/.test(text.slice(fact.column, fact.column + fact.length));
+  /^[\p{ID_Start}_$][\p{ID_Continue}$\u200c\u200d]*$/u.test(text.slice(fact.column, fact.column + fact.length));

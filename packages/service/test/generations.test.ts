@@ -84,6 +84,7 @@ describe("generating on this machine", () => {
     return { cache, generations };
   };
 
+  // A real clone, checkout and review: seconds of git, more while the other test files run.
   it("checks the PR out from the cache, reviews it, keeps the round and removes the checkout", async () => {
     const { generations } = setUp();
     const started = generations.start({ pr: { owner: "acme", repo: "shop", number: 7 }, runner: "local", ai: false });
@@ -107,7 +108,7 @@ describe("generating on this machine", () => {
     const helpers = (await clone.run(["config", "--get-all", "credential.helper"])).split("\n");
     expect(helpers).toContain(CREDENTIAL_HELPER);
     expect(helpers.join("\n")).not.toContain("OLD_TOKEN_ENV");
-  });
+  }, 20_000);
 
   it("lets several processes use one cache: work on a clone takes turns, clean leaves running ones' checkouts", async () => {
     // Two caches on one folder stand for two processes: they share nothing but the folder.

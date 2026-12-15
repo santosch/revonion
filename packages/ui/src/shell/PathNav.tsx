@@ -30,7 +30,8 @@ const TRIAGE_BORDER = {
 const INDENT = ["rv:pl-5", "rv:pl-11", "rv:pl-[4.25rem]"] as const;
 
 function StepIcon({ step }: { step: Step }) {
-  const { model, answers } = useReview();
+  const model = useReview((s) => s.model);
+  const answers = useReview((s) => s.answers);
   const size = "rv:size-4";
   // The review's own pages weigh like the groups: a larger icon, as dark as their text.
   const page = "rv:size-[18px] rv:text-muted";
@@ -66,7 +67,7 @@ function Selection() {
 
 /** The size of groups, in fixed columns so the numbers line up from row to row. */
 function Size({ groups }: { groups: Group[] }) {
-  const { model } = useReview();
+  const model = useReview((s) => s.model);
   const stats = groups.map((g) => groupStats(model, g));
   const sum = (key: "files" | "additions" | "deletions") => stats.reduce((n, s) => n + s[key], 0);
   return (
@@ -80,7 +81,9 @@ function Size({ groups }: { groups: Group[] }) {
 
 /** What waits on one of the review's own pages, under its title: so it weighs like a group. */
 function PageSummary({ step }: { step: Step }) {
-  const { model, answers, github } = useReview();
+  const model = useReview((s) => s.model);
+  const answers = useReview((s) => s.answers);
+  const github = useReview((s) => s.github);
   const line = (...parts: (string | false)[]) => (
     <span className="rv:block rv:truncate rv:text-[11.5px] rv:text-subtle">{parts.filter(Boolean).join(" · ")}</span>
   );
@@ -129,7 +132,9 @@ function Heading({ children }: { children: string }) {
 }
 
 function Row({ step, index, depth }: { step: Step; index: number; depth: number }) {
-  const { model, position, go } = useReview();
+  const model = useReview((s) => s.model);
+  const position = useReview((s) => s.position);
+  const go = useReview((s) => s.go);
   const current = index === position.index;
   const group = step.kind === "group" ? model.groupById.get(step.groupId) : undefined;
   const page = PAGES.has(step.kind);
@@ -169,7 +174,9 @@ function Row({ step, index, depth }: { step: Step; index: number; depth: number 
 
 /** The review's pages, in order, with their status: a map of where you are. */
 export function PathNav({ width }: { width: number }) {
-  const { model, path, position } = useReview();
+  const model = useReview((s) => s.model);
+  const path = useReview((s) => s.path);
+  const position = useReview((s) => s.position);
   const id = useId();
   const nav = useRef<HTMLElement>(null);
 
