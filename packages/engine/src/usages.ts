@@ -1,4 +1,4 @@
-import { USAGE_PLACES, type FileChange, type Usage } from "@revonion/schema";
+import { hunkLines, USAGE_PLACES, type FileChange, type Usage } from "@revonion/schema";
 import { GitError, type Git } from "./git.ts";
 
 // Where what a PR declares is used: functions, classes and exported constants it adds, and the
@@ -67,21 +67,14 @@ export function newDeclarations(files: FileChange[]): Declaration[] {
   for (const file of files) {
     for (const hunk of file.hunks) {
       if (hunk.role !== "code") continue;
-      let newNo = hunk.newStart;
-      for (const raw of hunk.patch.split("\n")) {
-        if (raw.startsWith("\\")) continue;
-        const sign = raw[0];
-        const text = raw.slice(1);
-        if (sign === "-") {
-          const found = declared(file.previousPath ?? file.path, text);
+      for (const line of hunkLines(hunk)) {
+        if (line.kind === "del") {
+          const found = declared(file.previousPath ?? file.path, line.text);
           if (found) removed.add(found.name);
-          continue;
+        } else if (line.kind === "add") {
+          const found = declared(file.path, line.text);
+          if (found) added.push({ ...found, path: file.path, line: line.newNo! });
         }
-        if (sign === "+") {
-          const found = declared(file.path, text);
-          if (found) added.push({ ...found, path: file.path, line: newNo });
-        }
-        newNo++;
       }
     }
   }

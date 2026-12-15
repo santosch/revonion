@@ -50,9 +50,10 @@ export interface ReviewContextValue {
   goToSummary: () => void;
   /**
    * Goes to the page with the code of these lines; their file opens there, and the element with
-   * `id` (a comment) scrolls into view.
+   * `id` (a comment, a warning) scrolls into view. With `groupId`, the page is that group's code page
+   * (or its page), wherever the lines are.
    */
-  goToLines: (at: { path: string; side: "old" | "new"; startLine: number }, id?: string) => void;
+  goToLines: (at: { path: string; side: "old" | "new"; startLine: number }, id?: string, groupId?: string) => void;
   /** Where `goToLines` leads, until the page shows it. */
   target: { path: string; id?: string } | null;
   clearTarget: () => void;

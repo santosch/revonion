@@ -117,9 +117,18 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
   if (style !== undefined && !isWritingStyle(style)) {
     throw new UsageError(`--style must be one of ${WRITING_STYLES.join(", ")}, got "${style}"`);
   }
+  // Ctrl-C stops the generation the way the app's Stop does, so what it set up in the checkout is
+  // undone; a second Ctrl-C ends it at once.
+  const stop = new AbortController();
+  const onInterrupt = () => {
+    io.stderr("Stopping…");
+    stop.abort();
+  };
+  process.once("SIGINT", onInterrupt);
   // The agents' review. If the agent can't start, the PR is still sorted, with a warning that says why.
   const analyzer = aiAnalyzer({
     runtime: agentRuntime(agent, { billing }),
+    signal: stop.signal,
     ...(values.model ? { model: values.model } : {}),
     ...(maxCost !== undefined ? { maxCostUsd: maxCost } : {}),
     ...(style !== undefined ? { style } : {}),
@@ -127,10 +136,16 @@ async function runGenerate(args: string[], io: Io): Promise<number> {
   const { bundle, path, warnings } = await generate({
     cwd: io.cwd,
     analyzer,
+    signal: stop.signal,
     ...(pr !== undefined ? { pr } : {}),
     ...(values["state-dir"] ? { stateDir: values["state-dir"] } : {}),
     onProgress: (message) => io.stderr(message),
-  });
+  })
+    .catch((error: unknown) => {
+      if (stop.signal.aborted) throw new GenerateError("Stopped.");
+      throw error;
+    })
+    .finally(() => process.off("SIGINT", onInterrupt));
   for (const warning of warnings) io.stderr(`warning: ${warning}`);
   if (values.html) {
     await writeFile(values.html, await renderReviewHtml(bundle));

@@ -1,7 +1,8 @@
-import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { readFile, readlink, realpath, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { USAGE_PLACES, type CodeFacts, type FileChange, type Usage } from "@revonion/schema";
+import { Git } from "../git.ts";
 import { startLanguageServer, type LanguageServer } from "./lsp.ts";
 import { LANGUAGE_PLUGINS, type LanguagePlugin } from "./plugins.ts";
 import { identifiersOf, shownLines } from "./scan.ts";
@@ -15,6 +16,10 @@ export interface CodeFactsOptions {
   /** The checkout, at the PR's head. */
   root: string;
   files: FileChange[];
+  /** Files whose content on disk isn't the PR's (uncommitted changes): neither asked about nor read. */
+  skip?: ReadonlySet<string>;
+  /** Stops it; what's found by then is kept, and the checkout is left as it was. */
+  signal?: AbortSignal;
   /** The name search's usages, made exact where a server finds every file the search found. */
   usages: Usage[];
   plugins?: LanguagePlugin[];
@@ -45,8 +50,10 @@ const MAX_SOURCE = 300_000;
 const MAX_SOURCES = 4_000_000;
 
 export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeFactsResult> {
-  const { root, files, plugins = LANGUAGE_PLUGINS, progress = () => {} } = options;
+  const { root, files, plugins = LANGUAGE_PLUGINS, progress = () => {}, skip = new Set<string>() } = options;
   const deadline = Date.now() + (options.budgetMs ?? 120_000);
+  const late = () => Date.now() > deadline;
+  const stopped = () => late() || options.signal?.aborted === true;
   let namesLeft = options.maxNames ?? 30_000;
   const notes: string[] = [];
   const servers: string[] = [];
@@ -56,13 +63,32 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
   const factFiles: CodeFacts["files"] = [];
   let usages = options.usages;
 
-  for (const plugin of plugins) {
-    const covered = files.filter(
-      (f) => f.status !== "deleted" && plugin.covers(f.path) && f.hunks.some((h) => ROLES.has(h.role))
+  const coveredBy = (plugin: LanguagePlugin) =>
+    files.filter(
+      (f) =>
+        f.status !== "deleted" && !skip.has(f.path) && plugin.covers(f.path) && f.hunks.some((h) => ROLES.has(h.role))
     );
-    if (covered.length === 0 || Date.now() > deadline) continue;
+  if (!plugins.some((plugin) => coveredBy(plugin).length > 0)) return { facts: undefined, usages, notes };
+  // A server follows links, and so would the files read here: one out of the repository could
+  // bring other files of this machine into the bundle, or a device that never ends.
+  const outward = await linkOutOf(root);
+  if (outward !== null) {
+    notes.push(
+      `${outward} links out of the repository, so no language server reads the checkout; the review shows the code without types and declarations.`
+    );
+    return { facts: undefined, usages, notes };
+  }
+
+  for (const plugin of plugins) {
+    const covered = coveredBy(plugin);
+    if (covered.length === 0 || stopped()) continue;
     const found = await plugin.find().catch(() => null);
-    if (!found) continue;
+    if (!found) {
+      notes.push(
+        `No language server for ${plugin.language} was found; the review shows its code without types and declarations.`
+      );
+      continue;
+    }
     progress(`Reading types and declarations (${plugin.language}, ${found.server})…`);
     let server: LanguageServer | undefined;
     let undo = async () => {};
@@ -88,7 +114,7 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
 
       const texts = new Map<string, string[]>();
       for (const file of covered) {
-        if (Date.now() > deadline || namesLeft <= 0) break;
+        if (stopped() || namesLeft <= 0) break;
         const text = await readFile(join(root, file.path), "utf8").catch(() => null);
         if (text === null) continue;
         const lines = text.split("\n");
@@ -113,7 +139,7 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
         namesLeft -= asked.length;
 
         const names: CodeFacts["files"][number]["names"] = [];
-        await eachLimited(asked, IN_FLIGHT, deadline, async ({ line, column, length }) => {
+        await eachLimited(asked, IN_FLIGHT, stopped, async ({ line, column, length }) => {
           const position = { line: line - 1, character: column };
           const [hover, definition] = await Promise.all([
             server!.request("textDocument/hover", { textDocument: { uri }, position }).catch(() => null),
@@ -135,7 +161,7 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
         // Inferred types, on the lines the diff shows.
         const shown = new Set(shownLines(file));
         const inlays: CodeFacts["files"][number]["inlays"] = [];
-        if (Date.now() < deadline && shown.size > 0) {
+        if (!stopped() && shown.size > 0) {
           const first = Math.min(...shown);
           const last = Math.max(...shown);
           const hints = await server
@@ -161,7 +187,7 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
       await eachLimited(
         exact.map((usage, index) => ({ usage, index })),
         8,
-        deadline,
+        stopped,
         async ({ usage, index }) => {
           const lines = texts.get(usage.path);
           if (!lines || !plugin.covers(usage.path)) return;
@@ -188,8 +214,7 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
       await undo().catch(() => {});
     }
   }
-  if (Date.now() > deadline)
-    notes.push("Reading types and declarations took too long; the review has those found until then.");
+  if (late()) notes.push("Reading types and declarations took too long; the review has those found until then.");
 
   if (factFiles.length === 0) return { facts: undefined, usages, notes };
   return {
@@ -197,7 +222,7 @@ export async function collectCodeFacts(options: CodeFactsOptions): Promise<CodeF
       servers,
       hovers: hovers.values,
       definitions: definitionList,
-      sources: await sourcesFor(definitionList, files, root),
+      sources: await sourcesFor(definitionList, files, root, skip),
       files: factFiles,
     },
     usages,
@@ -220,11 +245,11 @@ class Table {
   }
 }
 
-/** Runs `work` on each item, at most `limit` at once, and starts none after `deadline`. */
-async function eachLimited<T>(items: T[], limit: number, deadline: number, work: (item: T) => Promise<void>) {
+/** Runs `work` on each item, at most `limit` at once, and starts none once `stop` says so. */
+async function eachLimited<T>(items: T[], limit: number, stop: () => boolean, work: (item: T) => Promise<void>) {
   let next = 0;
   const worker = async () => {
-    while (next < items.length && Date.now() < deadline) await work(items[next++]!);
+    while (next < items.length && !stop()) await work(items[next++]!);
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
@@ -322,29 +347,36 @@ export function exactUsage(usage: Usage, references: unknown[], root: string): U
     if (!path || (path === usage.path && line === usage.line)) continue;
     places.set(`${path}:${line}`, { path, line });
   }
+  // The declaration's own file the server has open: it misses nothing there, so it counts on neither side.
   const files = new Set([...places.values()].map((p) => p.path));
-  // The declaration's own file the server has open: it misses nothing there.
+  const otherFiles = [...files].filter((path) => path !== usage.path).length;
   const searched = new Set(usage.places.map((p) => p.path).filter((path) => path !== usage.path));
   const searchedFiles = usage.files - (usage.places.some((p) => p.path === usage.path) ? 1 : 0);
-  if (files.size < searchedFiles || [...searched].some((path) => !files.has(path))) return usage;
+  if (otherFiles < searchedFiles || [...searched].some((path) => !files.has(path))) return usage;
   const sorted = [...places.values()].toSorted((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
   return { ...usage, count: sorted.length, files: files.size, places: sorted.slice(0, USAGE_PLACES), exact: true };
 }
 
-/** The content of files declarations are in that the bundle has none of, within limits. */
+/**
+ * The content of files declarations are in that the bundle has none of, within limits: regular
+ * files in the repository only, none with uncommitted changes.
+ */
 async function sourcesFor(
   definitions: CodeFacts["definitions"],
   files: FileChange[],
-  root: string
+  root: string,
+  skip: ReadonlySet<string>
 ): Promise<CodeFacts["sources"]> {
   const withContent = new Set(files.filter((f) => f.headContent !== undefined).map((f) => f.path));
+  const inside = await realpath(root);
   const sources: CodeFacts["sources"] = [];
   let total = 0;
   for (const path of [...new Set(definitions.map((d) => d.path))].toSorted()) {
-    if (withContent.has(path)) continue;
-    const full = join(root, path);
+    if (withContent.has(path) || skip.has(path)) continue;
+    const full = await realpath(join(root, path)).catch(() => null);
+    if (full === null || !within(inside, full)) continue;
     const size = await stat(full).then(
-      (s) => s.size,
+      (s) => (s.isFile() ? s.size : Infinity),
       () => Infinity
     );
     if (size > MAX_SOURCE || total + size > MAX_SOURCES) continue;
@@ -354,4 +386,28 @@ async function sourcesFor(
     sources.push({ path, content });
   }
   return sources;
+}
+
+/** Whether `path` is `folder` or in it; both absolute. */
+function within(folder: string, path: string): boolean {
+  const rest = relative(folder, path);
+  return rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest);
+}
+
+/** The first symbolic link the checkout's git tracks that leads out of it, or null. */
+async function linkOutOf(root: string): Promise<string | null> {
+  const listed = await new Git(root).run(["ls-files", "-s", "-z"]);
+  const inside = await realpath(root);
+  for (const entry of listed.split("\0")) {
+    if (!entry.startsWith("120000 ")) continue;
+    const path = entry.slice(entry.indexOf("\t") + 1);
+    const link = join(inside, path);
+    // Where it leads in the end; for a link to nothing (yet), where it points.
+    const target = await realpath(link).catch(async () => {
+      const folder = await realpath(dirname(link)).catch(() => dirname(link));
+      return resolve(folder, await readlink(link).catch(() => "."));
+    });
+    if (!within(inside, target)) return path;
+  }
+  return null;
 }

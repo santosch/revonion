@@ -42,9 +42,17 @@ export function useTooltips(
     };
     const onOver = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>(selector) : null;
-      if (!target || !element.contains(target) || target === current.current) return;
+      // Its anchor gone (the page changed under the pointer): no tooltip for nothing.
+      if (current.current && !current.current.isConnected) close();
+      if (!target || !element.contains(target)) return;
+      // Back on the one open: it stays.
+      if (target === current.current) {
+        window.clearTimeout(timers.current.close);
+        return;
+      }
       clear();
       const open = () => {
+        if (!target.isConnected) return;
         const node = latest.current(target);
         current.current = node === null ? null : target;
         setShown(node === null ? null : { anchor: target, node });

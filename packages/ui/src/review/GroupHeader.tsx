@@ -4,7 +4,7 @@ import { groupStats } from "../model/review-model";
 import { Markdown } from "../primitives/Markdown";
 import { PageHeader } from "../primitives/Typography";
 import { useReview } from "../state/context";
-import { cx, plural } from "../util";
+import { plural } from "../util";
 import { SinceTag, TriageTag } from "./tags";
 
 const REASON_PREFIX: Record<Group["triage"]["level"], string> = {
@@ -24,7 +24,8 @@ export function GroupHeader({ group, showReason }: { group: Group; showReason: b
   const warnings = model.warningsByGroup.get(group.id) ?? [];
   const openOnes = warnings.filter((w) => warningState(answers, w) === "open");
   const open = openOnes.length;
-  const first = openOnes[0] ?? warnings[0];
+  // Only an open warning shows in full, where the page can scroll to it.
+  const first = openOnes[0];
   return (
     <PageHeader
       title={group.title}
@@ -43,17 +44,15 @@ export function GroupHeader({ group, showReason }: { group: Group; showReason: b
             {" · "}
             <button
               type="button"
-              onClick={() => goToLines(first.anchor, first.id)}
-              data-rv-tip={open > 0 ? "Show the first open one in its code" : "Show the first one in its code"}
-              className={cx(
-                "rv:underline-offset-2 rv:hover:underline",
-                open > 0 ? "rv:text-routine-text" : "rv:text-muted"
-              )}
+              onClick={() => goToLines(first.anchor, first.id, group.id)}
+              data-rv-tip="Show the first open one in its code"
+              className="rv:text-routine-text rv:underline-offset-2 rv:hover:underline"
             >
               {plural(warnings.length, "warning")} in the code{open < warnings.length && `, ${open} open`}
             </button>
           </>
         )}
+        {!first && warnings.length > 0 && <> · {plural(warnings.length, "warning")} in the code, all handled</>}
       </p>
       <Markdown className="rv:text-[15px] rv:leading-relaxed">{group.summary}</Markdown>
       {showReason && group.triage.reason && (

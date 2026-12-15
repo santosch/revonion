@@ -11,9 +11,9 @@ export function VisitStatus({ groupId }: { groupId: string }) {
   // Seen elsewhere, not judged in this review: neutral, not green.
   if (state === "viewed-on-github")
     return (
-      <CheckCheck className="rv:size-4 rv:shrink-0 rv:text-muted" role="img" aria-label="viewed on GitHub">
-        <title>Viewed on GitHub</title>
-      </CheckCheck>
+      <span data-rv-tip="Viewed on GitHub" className="rv:inline-flex rv:shrink-0">
+        <CheckCheck className="rv:size-4 rv:text-muted" role="img" aria-label="viewed on GitHub" />
+      </span>
     );
   return (
     <span

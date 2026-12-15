@@ -153,9 +153,13 @@ export function stepForLines(
     return at.startLine >= start && at.startLine < start + Math.max(count, 1);
   });
   const group = hunk && model.groupByHunk.get(hunk.id);
-  if (!group) return -1;
-  const details = path.findIndex((step) => step.kind === "details" && step.groupId === group.id);
-  return details >= 0 ? details : stepForGroup(path, group.id);
+  return group ? stepForGroupCode(path, group.id) : -1;
+}
+
+/** A group's code page, or its page where it has none. */
+export function stepForGroupCode(path: Step[], groupId: string): number {
+  const details = path.findIndex((step) => step.kind === "details" && step.groupId === groupId);
+  return details >= 0 ? details : stepForGroup(path, groupId);
 }
 
 export function stepForKind(path: Step[], kind: "big-picture" | "structure" | "harmless" | "summary"): number {

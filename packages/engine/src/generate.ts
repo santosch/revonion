@@ -121,12 +121,13 @@ export async function generate(options: GenerateOptions): Promise<GenerateResult
   });
   // Language servers read the checkout, so only when it is the PR's head; files with uncommitted
   // changes aren't the PR's.
-  const changed = new Set(dirty);
   const { facts: codeFacts, usages } =
     head === pr.headSha
       ? await collectCodeFacts({
           root,
-          files: files.filter((f) => !changed.has(f.path)),
+          files,
+          skip: new Set(dirty),
+          ...(options.signal ? { signal: options.signal } : {}),
           usages: searched,
           ...(options.languages ? { plugins: options.languages } : {}),
           progress,

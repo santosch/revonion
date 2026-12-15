@@ -7,6 +7,7 @@ export * from "./bundle.ts";
 export * from "./answers.ts";
 export * from "./api.ts";
 export * from "./formatting.ts";
+export * from "./hunk-lines.ts";
 export * from "./moves.ts";
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };

@@ -1,19 +1,13 @@
-import type { FileChange } from "@revonion/schema";
+import { hunkLines, type FileChange } from "@revonion/schema";
 
 // Where the diff shows names: the lines of the new file its hunks show (added and unchanged), and
 // the identifiers on them that aren't in a string or a comment.
 
 /** The new file's lines the hunks show, by number (1-based). */
 export function shownLines(file: FileChange): number[] {
-  const lines: number[] = [];
-  for (const hunk of file.hunks) {
-    let newNo = hunk.newStart;
-    for (const raw of hunk.patch.split("\n")) {
-      const sign = raw[0];
-      if (sign === "+" || sign === " ") lines.push(newNo++);
-    }
-  }
-  return lines;
+  return file.hunks.flatMap((hunk) =>
+    hunkLines(hunk).flatMap((line) => (line.newNo === undefined ? [] : [line.newNo]))
+  );
 }
 
 /** An identifier on a line: where it starts (0-based, UTF-16) and how long it is. */
@@ -52,9 +46,9 @@ export function identifiersOf(line: string, inComment = false): { spots: Spot[];
       i++;
       continue;
     }
-    if (/[A-Za-z_$]/.test(char) && (i === 0 || !/[\w$]/.test(line[i - 1]!))) {
+    if (START.test(char) && (i === 0 || !PART.test(line[i - 1]!))) {
       let end = i + 1;
-      while (end < line.length && /[\w$]/.test(line[end]!)) end++;
+      while (end < line.length && PART.test(line[end]!)) end++;
       // A number's letters (1e5, 0x1f) aren't names: those start after a digit, which the check above rules out.
       if (!KEYWORDS.has(line.slice(i, end))) spots.push({ column: i, length: end - i });
       i = end;
@@ -64,6 +58,10 @@ export function identifiersOf(line: string, inComment = false): { spots: Spot[];
   }
   return { spots, inComment: comment };
 }
+
+/** What a name starts with and goes on with: letters of any script, `_` and `$`. */
+const START = /[\p{ID_Start}_$]/u;
+const PART = /[\p{ID_Continue}$\u200c\u200d]/u;
 
 const KEYWORDS = new Set(
   (

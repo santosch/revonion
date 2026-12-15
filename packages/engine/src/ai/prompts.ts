@@ -1,4 +1,11 @@
-import { isFormattingOnly, type Evidence, type FileChange, type Hunk, type WritingStyle } from "@revonion/schema";
+import {
+  hunkLines,
+  isFormattingOnly,
+  type Evidence,
+  type FileChange,
+  type Hunk,
+  type WritingStyle,
+} from "@revonion/schema";
 import type { AnalysisInput } from "../analyzer.ts";
 import { budgetNote, STYLES, type Budgets } from "./style.ts";
 
@@ -166,22 +173,13 @@ export function renderHunk(hunk: Hunk, path: string): string {
 
 /** A hunk's lines, numbered: old number, new number, sign, text. */
 function numberedLines(hunk: Pick<Hunk, "oldStart" | "newStart" | "patch">): string[] {
-  const out: string[] = [];
-  let oldNo = hunk.oldStart;
-  let newNo = hunk.newStart;
-  const lines = hunk.patch.split("\n").filter((line) => !line.startsWith("\\"));
-  for (const [index, line] of lines.entries()) {
-    if (index === MAX_HUNK_LINES) {
-      out.push(`… ${lines.length - MAX_HUNK_LINES} more lines not shown`);
-      break;
-    }
-    const sign = line[0];
-    const text = line.slice(1);
-    const pad = (n: number | "") => String(n).padStart(5);
-    if (sign === "+") out.push(`${pad("")} ${pad(newNo++)} + ${text}`);
-    else if (sign === "-") out.push(`${pad(oldNo++)} ${pad("")} - ${text}`);
-    else out.push(`${pad(oldNo++)} ${pad(newNo++)}   ${text}`);
-  }
+  const lines = hunkLines(hunk);
+  const pad = (n: number | undefined) => String(n ?? "").padStart(5);
+  const sign = { add: "+", del: "-", ctx: " " };
+  const out = lines
+    .slice(0, MAX_HUNK_LINES)
+    .map((line) => `${pad(line.oldNo)} ${pad(line.newNo)} ${sign[line.kind]} ${line.text}`);
+  if (lines.length > MAX_HUNK_LINES) out.push(`… ${lines.length - MAX_HUNK_LINES} more lines not shown`);
   return out;
 }
 

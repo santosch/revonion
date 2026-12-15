@@ -20,8 +20,11 @@ export function Tooltip({
     const element = box.current;
     if (!element) return;
     // Shown anew for each anchor, so it comes above a dialog opened since it was last shown.
-    if (element.matches(":popover-open")) element.hidePopover();
-    element.showPopover?.();
+    // Browsers without popovers know neither the methods nor `:popover-open`.
+    if (typeof element.showPopover === "function") {
+      if (element.matches(":popover-open")) element.hidePopover();
+      element.showPopover();
+    }
     const place = () => {
       const at = anchor.getBoundingClientRect();
       const size = element.getBoundingClientRect();

@@ -18,7 +18,8 @@ export function CodeHover({ markdown, children }: { markdown: string | null; chi
     <div className="rv:divide-y rv:divide-line rv:text-[13px]">
       {split ? (
         <>
-          <Signature code={split.code} lang={split.lang} />
+          {/* Keyed by its code: moving to the next name starts it anew, not with the last one's colours. */}
+          <Signature key={`${split.lang}\n${split.code}`} code={split.code} lang={split.lang} />
           {split.rest && <Markdown className="rv:px-3 rv:py-2 rv:text-muted">{split.rest}</Markdown>}
         </>
       ) : (

@@ -32,6 +32,7 @@ export function ZoomableImage({
           event.preventDefault();
           setOpen(true);
         }}
+        aria-label={alt ? `${alt}: open full screen` : "Open the image full screen"}
         data-rv-tip="Open full screen"
         className="rv:block rv:max-w-full rv:cursor-zoom-in"
       >

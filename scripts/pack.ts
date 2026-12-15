@@ -83,6 +83,9 @@ const versions = Object.assign(
 const specs = Object.values(bundled.metafile.outputs).flatMap((out) =>
   out.imports.filter((i) => i.external).map((i) => i.path)
 );
+// Packages found at run time (`require.resolve`), which esbuild doesn't see as imports: the
+// language servers (engine/src/code-facts/plugins.ts).
+specs.push("tsrs");
 for (const file of [...files(join(DIST, "ui")), ...files(join(DIST, "schema"))]) {
   if (!file.endsWith(".js")) continue;
   const source = readFileSync(file, "utf8");

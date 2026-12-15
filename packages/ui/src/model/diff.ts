@@ -1,10 +1,6 @@
-import type { Anchor, CodeSnippet, Hunk } from "@revonion/schema";
+import { hunkLines, type Anchor, type CodeSnippet, type Hunk, type HunkLine } from "@revonion/schema";
 
-export interface CodeLine {
-  kind: "add" | "del" | "ctx";
-  oldNo?: number;
-  newNo?: number;
-  text: string;
+export interface CodeLine extends HunkLine {
   /** Tells the line apart where its numbers don't (a removed line of code that moved here). */
   key?: string;
   /** Highlighted because an anchor points here. */
@@ -13,18 +9,7 @@ export interface CodeLine {
 
 /** Turns a hunk's unified-diff body into numbered lines. */
 export function parsePatch(hunk: Hunk): CodeLine[] {
-  const lines: CodeLine[] = [];
-  let oldNo = hunk.oldStart;
-  let newNo = hunk.newStart;
-  for (const raw of hunk.patch.split("\n")) {
-    if (raw.startsWith("\\")) continue; // "\ No newline at end of file"
-    const sign = raw[0];
-    const text = raw.slice(1);
-    if (sign === "+") lines.push({ kind: "add", newNo: newNo++, text });
-    else if (sign === "-") lines.push({ kind: "del", oldNo: oldNo++, text });
-    else lines.push({ kind: "ctx", oldNo: oldNo++, newNo: newNo++, text: sign === " " ? text : raw });
-  }
-  return lines;
+  return hunkLines(hunk);
 }
 
 export function snippetLines(snippet: CodeSnippet): CodeLine[] {

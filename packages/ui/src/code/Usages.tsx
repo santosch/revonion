@@ -36,6 +36,8 @@ export function UsageName({
     return (
       <span {...data} className={cx(underline, "rv:decoration-routine rv:decoration-wavy")}>
         {children}
+        {/* What the wavy line says, for screen readers; left out of a copied selection. */}
+        <span className="rv:sr-only rv:select-none"> ({usageSummary(usage)})</span>
       </span>
     );
   }

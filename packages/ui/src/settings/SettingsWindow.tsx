@@ -99,7 +99,7 @@ export function SettingsWindow<Id extends string>({
                 type="button"
                 aria-current={id === pane.id ? "page" : undefined}
                 onClick={() => onShow(id)}
-                aria-label={label}
+                aria-label={dot ? `${label}: ${dot}` : label}
                 data-rv-tip={label}
                 className={cx(
                   "rv:flex rv:h-9 rv:items-center rv:gap-2.5 rv:rounded-md rv:px-2.5 rv:text-[13.5px] rv:transition-colors",
@@ -126,7 +126,7 @@ export function SettingsWindow<Id extends string>({
           <div
             ref={content}
             tabIndex={-1}
-            className="rv:relative rv:min-w-0 rv:flex-1 rv:overflow-y-auto rv:outline-none"
+            className="rv:relative rv:min-w-0 rv:flex-1 rv:[scrollbar-gutter:stable] rv:overflow-y-auto rv:outline-none"
           >
             {/* Every section is there, so its height is known; only the one shown takes room. */}
             {panes.map((each) => (

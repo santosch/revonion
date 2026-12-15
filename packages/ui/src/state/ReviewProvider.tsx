@@ -20,6 +20,7 @@ import {
   parentOf,
   stepForGroup,
   stepForKind,
+  stepForGroupCode,
   stepForLines,
   stepForQuestion,
   stepKey,
@@ -448,8 +449,8 @@ export function ReviewProvider({
     goToGroup: (groupId) => go(stepForGroup(path, groupId)),
     goToQuestion: (questionId) => go(stepForQuestion(path, questionId)),
     goToSummary: () => go(stepForKind(path, "summary")),
-    goToLines: (at, id) => {
-      const index = stepForLines(model, path, at);
+    goToLines: (at, id, groupId) => {
+      const index = groupId ? stepForGroupCode(path, groupId) : stepForLines(model, path, at);
       if (index < 0) return;
       setSentTo({ path: at.path, ...(id ? { id } : {}) });
       go(index);

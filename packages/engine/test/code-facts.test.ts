@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { collectCodeFacts, definitionOf, exactUsage, hoverText, inlayOf } from "../src/code-facts/collect.ts";
@@ -24,6 +25,16 @@ describe("the names on a line", () => {
     expect(first.inComment).toBe(true);
     const second = identifiersOf("still b */ done(c);", first.inComment);
     expect(second.spots.map((s) => s.column)).toEqual([11, 16]);
+  });
+
+  it("may have letters of any script", () => {
+    const line = "const prix = café(ñame) + 😀x;";
+    expect(identifiersOf(line).spots.map((s) => line.slice(s.column, s.column + s.length))).toEqual([
+      "prix",
+      "café",
+      "ñame",
+      "x",
+    ]);
   });
 });
 
@@ -95,6 +106,10 @@ describe("a language server's answers", () => {
     });
     // A file the server didn't see (another project): the search's count stays.
     expect(exactUsage(usage, [ref("src/app.ts", 2)], "/repo")).toBe(usage);
+    // A file found past the listed places that the server misses: its uses in the declaration's own
+    // file don't make up for it.
+    const many = { ...usage, files: 4, places: [{ path: "src/cart.ts", line: 9 }, ...usage.places] };
+    expect(exactUsage(many, [ref("src/cart.ts", 9), ref("src/app.ts", 2), ref("src/view.ts", 1)], "/repo")).toBe(many);
   });
 });
 
@@ -190,5 +205,34 @@ describe("types and declarations from TypeScript's language server", () => {
       expect(result.facts).toBeUndefined();
       expect(result.usages).toEqual(searched);
     }
+  });
+});
+
+describe("a checkout with a link out of the repository", () => {
+  const repo = new TestRepo();
+  const outside = mkdtempSync(join(tmpdir(), "revonion-outside-"));
+  let base = "";
+  let head = "";
+
+  beforeAll(() => {
+    writeFileSync(join(outside, "secret.ts"), 'export const token = "outside";\n');
+    repo.write({ "src/app.ts": "export const ready = true;\n" });
+    base = repo.commit("base");
+    symlinkSync(outside, join(repo.dir, "lib"));
+    repo.write({ "src/app.ts": 'import { token } from "../lib/secret";\n\nexport const ready = token;\n' });
+    head = repo.commit("head");
+  });
+
+  afterAll(() => {
+    repo.remove();
+    rmSync(outside, { recursive: true, force: true });
+  });
+
+  it("is read by no language server", async () => {
+    const git = new Git(repo.dir);
+    const { files } = await collectDiff(git, base, head);
+    const result = await collectCodeFacts({ root: repo.dir, files, usages: [] });
+    expect(result.facts).toBeUndefined();
+    expect(result.notes).toEqual([expect.stringMatching(/^lib links out of the repository/)]);
   });
 });

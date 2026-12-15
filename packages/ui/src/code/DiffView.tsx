@@ -336,14 +336,17 @@ function Rows({ items, tokens, mode, width, scroll, commenting, plainSide, usage
 
   /** A declaration's usage on its new line (not on the old half of a side-by-side row). */
   const usageAt = (line: CodeLine, half?: "left" | "right") =>
-    half === "left" || line.kind === "del" || line.newNo === undefined ? undefined : usages?.byLine.get(line.newNo);
+    half === "left" || plain === "old" || line.kind === "del" || line.newNo === undefined
+      ? undefined
+      : usages?.byLine.get(line.newNo);
   /**
    * What a new line shows besides its code: the names a language server knew (what they are on
    * hover, their declaration on Ctrl/Cmd-click), a new declaration's name (how often it is used,
    * the places on a click), and inferred types if wanted.
    */
   const lineMarks = (line: CodeLine, half?: "left" | "right") => {
-    if (half === "left" || line.kind === "del" || line.newNo === undefined) return {};
+    // A plain view of the old file numbers its lines as `newNo` too, but the facts are the new file's.
+    if (half === "left" || plain === "old" || line.kind === "del" || line.newNo === undefined) return {};
     const no = line.newNo;
     const usage = usages?.byLine.get(no);
     const stretch = usage && nameOnLine(line.text, usage.name);
@@ -700,13 +703,14 @@ export function DiffView({
     return () => element.removeEventListener("click", onClick, true);
   });
 
-  // A declaration's line: scrolled to once its block of rows is there, and pointed out.
+  // A declaration's line: scrolled to once its block of rows is there (in a long file, rows fill in
+  // blocks for a few seconds), and pointed out.
   useEffect(() => {
     if (reveal === undefined) return;
     let tries = 0;
     const timer = setInterval(() => {
       const code = scroll.view.current?.querySelector(`[data-rv-line="${reveal}"]`);
-      if (code || ++tries > 40) {
+      if (code || ++tries > 200) {
         clearInterval(timer);
         code?.scrollIntoView({ block: "center" });
         code?.parentElement?.classList.add("rv-revealed");

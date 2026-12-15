@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,5 +67,25 @@ describe("a checkout's own packages", () => {
     const plain = checkout({ "package.json": JSON.stringify({ name: "plain" }) });
     await linkWorkspacePackages(plain);
     expect(existsSync(join(plain, "node_modules"))).toBe(false);
+  });
+
+  it("remove only the links made here, and a stopped run's on the next one", async () => {
+    const root = checkout({
+      "package.json": JSON.stringify({ workspaces: ["a", "b"] }),
+      "a/package.json": JSON.stringify({ name: "a" }),
+      "b/package.json": JSON.stringify({ name: "@x/b" }),
+    });
+    // A run that was stopped: its links stay, and the next run takes them for its own.
+    await linkWorkspacePackages(root);
+    const undo = await linkWorkspacePackages(root);
+    expect(readlinkSync(join(root, "node_modules/a"))).toBe(join(root, "a"));
+    // An install meanwhile: its files and the link it replaced stay.
+    writeFileSync(join(root, "node_modules/installed.txt"), "");
+    unlinkSync(join(root, "node_modules/a"));
+    symlinkSync(join(root, "b"), join(root, "node_modules/a"));
+    await undo();
+    expect(existsSync(join(root, "node_modules/installed.txt"))).toBe(true);
+    expect(readlinkSync(join(root, "node_modules/a"))).toBe(join(root, "b"));
+    expect(existsSync(join(root, "node_modules/@x"))).toBe(false);
   });
 });

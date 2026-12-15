@@ -1,4 +1,5 @@
 import type { FileChange } from "./bundle.ts";
+import { hunkLines } from "./hunk-lines.ts";
 import { isWhitespaceSensitive } from "./formatting.ts";
 
 // Code a PR moves: removed in one place and added in another, as it was or nearly. Found from the
@@ -81,35 +82,28 @@ function runsOf(files: FileChange[]): { removed: Run[]; added: Run[] } {
   let change = 0;
   for (const file of files) {
     for (const hunk of file.hunks) {
-      let oldNo = hunk.oldStart;
-      let newNo = hunk.newStart;
       let del: Run | null = null;
       let add: Run | null = null;
-      for (const raw of hunk.patch.split("\n")) {
-        if (raw.startsWith("\\")) continue;
-        const sign = raw[0];
-        const text = raw.slice(1);
-        if (sign === "-") {
+      for (const { kind, oldNo, newNo, text } of hunkLines(hunk)) {
+        if (kind === "del") {
           if (!del) {
             if (!add) change++;
             del = { path: file.previousPath ?? file.path, hunkId: hunk.id, change, numbers: [], keys: [], texts: [] };
             removed.push(del);
           }
-          del.numbers.push(oldNo++);
+          del.numbers.push(oldNo!);
           del.keys.push(evened(text));
           del.texts.push(text);
-        } else if (sign === "+") {
+        } else if (kind === "add") {
           if (!add) {
             if (!del) change++;
             add = { path: file.path, hunkId: hunk.id, change, numbers: [], keys: [], texts: [] };
             added.push(add);
           }
-          add.numbers.push(newNo++);
+          add.numbers.push(newNo!);
           add.keys.push(evened(text));
           add.texts.push(text);
         } else {
-          oldNo++;
-          newNo++;
           del = null;
           add = null;
         }
