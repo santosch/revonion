@@ -216,7 +216,7 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             </>
           )}
         </p>
-        <div className="mt-1.5 flex min-w-0 items-center gap-3 text-[13px]">
+        <div className="mt-2 flex min-w-0 items-center gap-6 text-[13px]">
           {/* Screen readers hear where generating stands, not every line of its log. */}
           <span className="sr-only" aria-live="polite">
             {view.generation ? STATE_SPOKEN[view.generation.state] : ""}

@@ -50,7 +50,7 @@ function FilterBar({
           type="search"
           value={filter.text}
           onChange={(event) => onChange({ ...filter, text: event.target.value })}
-          placeholder="Search by title, repository, number or author, or paste a PR's link"
+          placeholder="Search your PRs, or paste any PR's link"
           className={`${textInput} w-full pl-9`}
         />
       </label>

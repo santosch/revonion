@@ -24,7 +24,7 @@ export function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
   const name = (r: Reviewer) => ("login" in r.who ? r.who.login : r.who.team);
   const label = reviewers.map((r) => `${name(r)} ${STATE[r.state].label}`).join(", ");
   return (
-    <span className="rv:flex rv:items-center rv:gap-1.5" data-rv-tip={label} aria-label={`Reviewers: ${label}`}>
+    <span className="rv:flex rv:items-center rv:gap-2" data-rv-tip={label} aria-label={`Reviewers: ${label}`}>
       {reviewers.slice(0, SHOWN).map((reviewer) => {
         const { icon: Icon, badge } = STATE[reviewer.state];
         return (
@@ -55,7 +55,7 @@ const CHECKS = {
 export function PrSignals({ listing }: { listing: Pick<PrListing, "checks" | "mergeable"> }) {
   const checks = listing.checks ? CHECKS[listing.checks] : null;
   return (
-    <span className="rv:flex rv:shrink-0 rv:items-center rv:gap-2.5">
+    <span className="rv:flex rv:shrink-0 rv:items-center rv:gap-4">
       {listing.mergeable === "conflicting" && (
         <span
           className="rv:inline-flex rv:items-center rv:gap-1 rv:text-[12px] rv:text-needs-text"
