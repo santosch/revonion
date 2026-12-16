@@ -31,7 +31,10 @@ export interface GitHubReviewSync {
   deleteComment(commentId: string): Promise<void>;
   reply(threadId: string, body: string): Promise<GitHubComment>;
   resolve(threadId: string, resolved: boolean): Promise<void>;
-  submit(event: ReviewEvent, body: string): Promise<{ url: string }>;
+  /** Submits the review; its page, and its id where the host has it (to edit its text later). */
+  submit(event: ReviewEvent, body: string): Promise<{ url: string; id?: string }>;
+  /** Changes the text of a review submitted before. Without it, submitted text stays as it went. */
+  editReview?(reviewId: string, body: string): Promise<void>;
   /**
    * Comments on the PR as a whole, in its conversation: public at once, not part of the pending
    * review. Without it, the conversation can be read but not answered.

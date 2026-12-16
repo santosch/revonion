@@ -57,6 +57,8 @@ const github: GitHubStatus = {
   deleteReply: nothing,
   submit: () => Promise.resolve(""),
   commentOnPr: nothing,
+  canEditReview: false,
+  editReview: nothing,
 };
 // The conversation takes only GitHub's state from the review.
 const review = createStore(() => ({ github }) as unknown as ReviewContextValue);

@@ -526,7 +526,10 @@ export function ReviewProvider({
     latestGitHub.current = github;
   });
   const [githubActions] = useState(() =>
-    stableActions(["reply", "resolve", "deleteReply", "submit", "commentOnPr"], () => latestGitHub.current)
+    stableActions(
+      ["reply", "resolve", "deleteReply", "submit", "commentOnPr", "editReview"],
+      () => latestGitHub.current
+    )
   );
 
   const githubStatus = useMemo<GitHubStatus>(
@@ -536,9 +539,18 @@ export function ReviewProvider({
       sending: github.sending,
       error: github.error,
       canCommentOnPr: github.canCommentOnPr,
+      canEditReview: github.canEditReview,
       ...githubActions,
     }),
-    [github.available, github.review, github.sending, github.error, github.canCommentOnPr, githubActions]
+    [
+      github.available,
+      github.review,
+      github.sending,
+      github.error,
+      github.canCommentOnPr,
+      github.canEditReview,
+      githubActions,
+    ]
   );
   const sync = useMemo<SyncStatus>(
     () =>

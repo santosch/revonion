@@ -169,6 +169,9 @@ export function serverGitHubReview(pr: PrRef, headSha: string): GitHubReviewSync
       await send("PUT", `/threads/${id(threadId)}/resolved`, { resolved });
     },
     submit: (event, text) => send("POST", "/submit", { event, body: text }),
+    editReview: async (reviewId, text) => {
+      await send("PATCH", `/reviews/${id(reviewId)}`, { body: text });
+    },
     commentOnPr: (text) => send("POST", "/conversation", { body: text }),
   };
 }

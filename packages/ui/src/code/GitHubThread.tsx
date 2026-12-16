@@ -64,22 +64,33 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
   );
 }
 
-/** Writing a reply (or another answer on GitHub): Ctrl+Enter sends, Escape closes. */
+/**
+ * Writing a reply (or another answer on GitHub, or new text for one): Ctrl+Enter sends, Escape
+ * closes while nothing is written (or changed).
+ */
 export function ReplyForm({
   onSend,
   onClose,
   placeholder = "Reply. It goes into your pending review. Ctrl+Enter sends.",
   label = "Reply",
+  initial = "",
 }: {
   onSend: (body: string) => Promise<void>;
   onClose: () => void;
   placeholder?: string;
   label?: string;
+  /** The text it starts with, when it changes one. */
+  initial?: string;
 }) {
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(initial);
+  const changed = body.trim() !== initial.trim();
   const [state, setState] = useState<{ sending: boolean; error?: string }>({ sending: false });
   const send = () => {
     if (!body.trim() || state.sending) return;
+    if (!changed) {
+      onClose();
+      return;
+    }
     setState({ sending: true });
     onSend(body.trim()).then(onClose, (error: unknown) =>
       setState({ sending: false, error: (error as Error).message })
@@ -89,7 +100,7 @@ export function ReplyForm({
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       send();
-    } else if (event.key === "Escape" && !body.trim()) {
+    } else if (event.key === "Escape" && (!body.trim() || !changed)) {
       event.preventDefault();
       onClose();
     }

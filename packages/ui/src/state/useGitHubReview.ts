@@ -16,6 +16,7 @@ import {
 } from "../model/github-sync";
 import type { ReviewModel } from "../model/review-model";
 import { dismissToast, toastError } from "../model/toasts";
+import { NO_WRITES, stillOwn, submittedReview, withOwnWrites, type OwnWrites } from "../model/own-writes";
 import { useWhileVisible } from "./useWhileVisible";
 
 /** How long the review waits after a change before sending it (typing goes out once it pauses). */
@@ -42,6 +43,10 @@ export interface GitHubStatus {
   canCommentOnPr: boolean;
   /** Comments on the PR as a whole: public at once, not part of the pending review. */
   commentOnPr: (body: string) => Promise<void>;
+  /** Whether the host can change the text of a review submitted before. */
+  canEditReview: boolean;
+  /** Changes the text of a review submitted before (by its id). */
+  editReview: (reviewId: string, body: string) => Promise<void>;
 }
 
 const describe = (step: SyncStep) => ("item" in step ? step.item.key : step.record.key);
@@ -73,6 +78,8 @@ export function useGitHubReview({
   const writes = useRef(0);
   const reads = useRef(0);
   const wrote = useRef(false);
+  // What was written here that GitHub's reads may not show yet (see own-writes.ts).
+  const own = useRef<OwnWrites>(NO_WRITES);
 
   const load = () => {
     if (!sync) return;
@@ -84,7 +91,8 @@ export function useGitHubReview({
         // What changed on GitHub joins the review: only from a fresh read, never from the copy
         // the review changes itself (a reply, a resolve), which lacks comments sent since.
         update((current) => adoptRemote(model, current, loaded));
-        setReview(loaded);
+        own.current = stillOwn(own.current, loaded);
+        setReview(withOwnWrites(loaded, own.current));
         setError(null);
         dismissToast("github-load");
       },
@@ -181,6 +189,12 @@ export function useGitHubReview({
       current ? { ...current, threads: current.threads.map((t) => (t.id === threadId ? change(t) : t)) } : current
     );
 
+  /** Something written here: it shows at once, and until a read of GitHub has it. */
+  const wroteHere = (change: (mine: OwnWrites) => OwnWrites) => {
+    own.current = change(own.current);
+    setReview((current) => (current ? withOwnWrites(current, own.current) : current));
+  };
+
   const needSync = () => {
     if (!sync) throw new Error("GitHub isn't available here.");
     return sync;
@@ -213,16 +227,42 @@ export function useGitHubReview({
         if (!host.commentOnPr) throw new Error("Commenting on the PR isn't available here.");
         return host.commentOnPr(body);
       });
-      setReview((current) =>
-        current ? { ...current, conversation: [...(current.conversation ?? []), post] } : current
-      );
+      wroteHere((mine) => ({ ...mine, posts: [...mine.posts, post] }));
     },
     submit: async (event) => {
       const body = reviewText(model, answers);
-      const { url } = await act("The review wasn't submitted", () => needSync().submit(event, body));
-      update((current) => recordSubmitted(current, { url, event, body }, new Date()));
+      const submitted = await act("The review wasn't submitted", () => needSync().submit(event, body));
+      const at = new Date();
+      update((current) => recordSubmitted(current, { url: submitted.url, event, body }, at));
+      if (review) {
+        const comments = review.threads.flatMap((t) => t.comments).filter((c) => c.mine && c.pending).length;
+        const { post, entry } = submittedReview({
+          id: submitted.id,
+          url: submitted.url,
+          event,
+          body,
+          viewer: review.viewer,
+          commit: model.bundle.pr.headSha,
+          comments,
+          at,
+        });
+        wroteHere((mine) => ({
+          ...mine,
+          posts: post ? [...mine.posts, post] : mine.posts,
+          reviews: [...mine.reviews, entry],
+        }));
+      }
       load();
-      return url;
+      return submitted.url;
+    },
+    canEditReview: typeof sync?.editReview === "function",
+    editReview: async (reviewId, body) => {
+      await act("The review's text didn't change on GitHub", () => {
+        const host = needSync();
+        if (!host.editReview) throw new Error("Editing a review isn't available here.");
+        return host.editReview(reviewId, body);
+      });
+      wroteHere((mine) => ({ ...mine, edits: new Map(mine.edits).set(reviewId, body) }));
     },
   };
 }

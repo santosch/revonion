@@ -6,13 +6,16 @@ import {
   FileDiff,
   LoaderCircle,
   MessageSquare,
+  Pencil,
   RefreshCw,
   type LucideIcon,
 } from "lucide-react";
-import { GitHubTag } from "../code/GitHubThread";
+import { useState } from "react";
+import { GitHubTag, ReplyForm } from "../code/GitHubThread";
 import { reviewerTiles, type ReviewerTile } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
+import { Collapsible } from "../primitives/Collapsible";
 import { CARD } from "../primitives/layout";
 import { LongText } from "../primitives/LongText";
 import { Markdown } from "../primitives/Markdown";
@@ -62,6 +65,11 @@ function Tile({ tile }: { tile: ReviewerTile }) {
   const { review, who } = tile;
   const name = "login" in who ? who.login : who.team;
   const verdict = tile.verdict ? VERDICT[tile.verdict] : WAITING;
+  const canEdit = useReview((s) => s.github.canEditReview);
+  const editReview = useReview((s) => s.github.editReview);
+  const [editing, setEditing] = useState(false);
+  // Your own review's text can change on GitHub; one just submitted, once GitHub knows its id.
+  const editable = tile.mine && canEdit && Boolean(review?.id);
   const Icon = verdict.icon;
   return (
     <li className={cx(CARD, "rv:grid rv:grid-cols-[auto_minmax(0,1fr)] rv:gap-x-3 rv:px-4 rv:py-3")}>
@@ -107,15 +115,34 @@ function Tile({ tile }: { tile: ReviewerTile }) {
           ) : null}
         </p>
       </div>
-      {review?.body && (
+      {review && (review.body || editable) && (
         <div className="rv:col-start-2">
-          <div className="rv:pt-2">
+          <Collapsible open={!editing && Boolean(review.body)} className="rv:pt-2">
             <LongText>
               <Markdown from="others" className="rv:text-[13px]">
                 {review.body}
               </Markdown>
             </LongText>
-          </div>
+          </Collapsible>
+          <Collapsible open={editing} className="rv:pt-2">
+            <ReplyForm
+              initial={review.body}
+              label="Save"
+              placeholder="Your review's text on GitHub. Ctrl+Enter saves."
+              onSend={(body) => editReview(review.id, body)}
+              onClose={() => setEditing(false)}
+            />
+          </Collapsible>
+          {editable && !editing && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="rv:mt-1.5 rv:inline-flex rv:items-center rv:gap-1.5 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
+            >
+              <Pencil className="rv:size-3.5" aria-hidden />
+              {review.body ? "Edit the text" : "Add a text"}
+            </button>
+          )}
         </div>
       )}
     </li>

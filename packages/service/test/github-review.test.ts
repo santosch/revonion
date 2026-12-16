@@ -122,7 +122,7 @@ function fakeGitHub(fake: Fake) {
       };
     }
     if (query.includes("submitPullRequestReview")) {
-      return { submitPullRequestReview: { pullRequestReview: { url: "https://github.com/submitted" } } };
+      return { submitPullRequestReview: { pullRequestReview: { id: "R1", url: "https://github.com/submitted" } } };
     }
     return {};
   };
@@ -323,6 +323,20 @@ describe("what was said on the PR as a whole", () => {
     expect(posted).toMatchObject({ id: "IC9", kind: "comment", body: "Thanks!", mine: true });
   });
 
+  it("gives a submitted review's id and page, and changes its text later", async () => {
+    const { client, sent } = fakeGitHub({});
+    const reviews = githubReviews("t", client);
+    expect(await reviews.submit(pr, REVIEWED, "COMMENT", "Looks good.")).toEqual({
+      id: "R1",
+      url: "https://github.com/review",
+    });
+    await reviews.editReview("R1", "Looks good, one nit.");
+    expect(sent.find((s) => s.query.includes("updatePullRequestReview("))?.variables).toEqual({
+      id: "R1",
+      body: "Looks good, one nit.",
+    });
+  });
+
   it("is its comments and submitted reviews in order, bots marked, reviews with only code comments left out", () => {
     const posts = conversationOf(
       [
@@ -479,6 +493,7 @@ describe("the GitHub review on the local server", () => {
       };
     },
     resolve: async (...args) => void calls.push(["resolve", ...args]),
+    editReview: async (...args) => void calls.push(["edit review", ...args]),
     commentOnPr: async (...args) => {
       calls.push(["converse", ...args]);
       return {
@@ -493,7 +508,7 @@ describe("the GitHub review on the local server", () => {
     },
     submit: async (...args) => {
       calls.push(["submit", ...args]);
-      return { url: "https://github.com/review" };
+      return { id: "PRR_new", url: "https://github.com/review" };
     },
   };
   const server = createServer(createReviewHandler({ reviews: new Reviews(dir), viewed: new Error("none"), github }));
@@ -524,6 +539,8 @@ describe("the GitHub review on the local server", () => {
     expect((await call("DELETE", "/comments/PRRC_x1")).status).toBe(200);
     expect((await call("POST", "/threads/PRRT_1/replies", { headSha: REVIEWED, body: "Done." })).status).toBe(201);
     expect((await call("PUT", "/threads/PRRT_1/resolved", { resolved: true })).status).toBe(200);
+    expect((await call("PATCH", "/reviews/PRR_1", { body: "Changed my mind." })).status).toBe(200);
+    expect((await call("PATCH", "/reviews/PRR_1", { body: "" })).status).toBe(400);
     expect((await call("POST", "/conversation", { body: "Thanks!" })).status).toBe(201);
     expect((await call("POST", "/conversation", { body: "" })).status).toBe(400);
     expect((await call("POST", "/submit", { headSha: REVIEWED, event: "APPROVE", body: "" })).status).toBe(201);
@@ -536,10 +553,12 @@ describe("the GitHub review on the local server", () => {
       "delete",
       "reply",
       "resolve",
+      "edit review",
       "converse",
       "submit",
     ]);
-    expect(calls[6]).toEqual(["converse", pr, "Thanks!"]);
-    expect(calls[7]).toEqual(["submit", pr, REVIEWED, "APPROVE", ""]);
+    expect(calls[6]).toEqual(["edit review", "PRR_1", "Changed my mind."]);
+    expect(calls[7]).toEqual(["converse", pr, "Thanks!"]);
+    expect(calls[8]).toEqual(["submit", pr, REVIEWED, "APPROVE", ""]);
   });
 });

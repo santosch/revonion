@@ -35,8 +35,10 @@ export interface GitHubReviews {
   /** Answers in a conversation, as part of the pending review. */
   reply(pr: PrRef, headSha: string, threadId: string, body: string): Promise<GitHubComment>;
   resolve(threadId: string, resolved: boolean): Promise<void>;
-  /** Submits the pending review (or a review without comments when there is none). */
-  submit(pr: PrRef, headSha: string, event: ReviewEvent, body: string): Promise<{ url: string }>;
+  /** Submits the pending review (or a review without comments when there is none); its id and page. */
+  submit(pr: PrRef, headSha: string, event: ReviewEvent, body: string): Promise<{ id: string; url: string }>;
+  /** Changes the text of a review submitted before. */
+  editReview(reviewId: string, body: string): Promise<void>;
   /** Comments on the PR as a whole, in its conversation: public at once, not part of a review. */
   commentOnPr(pr: PrRef, body: string): Promise<GitHubPost>;
 }
@@ -507,6 +509,15 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
       });
     },
 
+    async editReview(reviewId, body) {
+      await github.request(
+        `mutation($id: ID!, $body: String!) {
+          updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId }
+        }`,
+        { id: reviewId, body }
+      );
+    },
+
     async commentOnPr(pr, body) {
       const { id } = await now(pr);
       const result = await github.request<{ addComment: { commentEdge: { node: PostNode } } }>(
@@ -523,20 +534,22 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
     async submit(pr, headSha, event, body) {
       const { id, pending } = await now(pr);
       if (pending) {
-        const result = await github.request<{ submitPullRequestReview: { pullRequestReview: { url: string } } }>(
+        const result = await github.request<{
+          submitPullRequestReview: { pullRequestReview: { id: string; url: string } };
+        }>(
           `mutation($id: ID!, $event: PullRequestReviewEvent!, $body: String) {
             submitPullRequestReview(input: { pullRequestReviewId: $id, event: $event, body: $body }) {
-              pullRequestReview { url }
+              pullRequestReview { id url }
             }
           }`,
           { id: pending, event, body }
         );
         return result.submitPullRequestReview.pullRequestReview;
       }
-      const result = await github.request<{ addPullRequestReview: { pullRequestReview: { url: string } } }>(
+      const result = await github.request<{ addPullRequestReview: { pullRequestReview: { id: string; url: string } } }>(
         `mutation($pr: ID!, $commit: GitObjectID!, $event: PullRequestReviewEvent!, $body: String) {
           addPullRequestReview(input: { pullRequestId: $pr, commitOID: $commit, event: $event, body: $body }) {
-            pullRequestReview { url }
+            pullRequestReview { id url }
           }
         }`,
         { pr: id, commit: headSha, event, body }
