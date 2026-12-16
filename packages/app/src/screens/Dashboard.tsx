@@ -1,6 +1,6 @@
 import type { Person, PrRef, ReviewSummary } from "@revonion/schema";
 import { Avatar, showToast, Tips, Toasts } from "@revonion/ui";
-import { RefreshCw, Search, Settings, UserRound } from "lucide-react";
+import { FunnelX, RefreshCw, Search, Settings, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   authorsOf,
@@ -87,15 +87,17 @@ function FilterBar({
           </button>
         ))}
       </div>
-      {isFiltering(filter) && (
-        <button
-          type="button"
-          onClick={() => onChange(NO_FILTER)}
-          className="px-1 text-[13px] text-(--rv-muted) underline-offset-2 hover:text-(--rv-fg) hover:underline"
-        >
-          Clear
-        </button>
-      )}
+      {/* Its place is kept while nothing is filtered, so nothing moves when it shows. */}
+      <button
+        type="button"
+        onClick={() => onChange(NO_FILTER)}
+        disabled={!isFiltering(filter)}
+        aria-label="Clear the filters"
+        data-rv-tip="Clear the filters"
+        className={`flex size-9 shrink-0 items-center justify-center rounded-md text-(--rv-muted) transition-[color,background-color,opacity] hover:bg-(--rv-sunken) hover:text-(--rv-fg) ${isFiltering(filter) ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      >
+        <FunnelX className="size-4" aria-hidden />
+      </button>
     </div>
   );
 }

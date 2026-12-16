@@ -1,5 +1,6 @@
 import type { PrListing, Reviewer, ReviewerState } from "@revonion/schema";
-import { Check, CircleCheck, CircleDashed, CircleX, GitMerge, MessageSquare, Minus, X } from "lucide-react";
+import { Check, CircleCheck, CircleX, GitMerge, LoaderCircle, MessageSquare, Minus, X } from "lucide-react";
+import { cx } from "../util";
 import { Avatar } from "./Avatar";
 
 // What GitHub shows about a PR at a glance, the same in the app's lists and the review's top bar:
@@ -47,27 +48,44 @@ export function Reviewers({ reviewers }: { reviewers: Reviewer[] }) {
 const CHECKS = {
   success: { icon: CircleCheck, label: "Checks pass", tone: "rv:text-approve-text" },
   failure: { icon: CircleX, label: "Checks fail", tone: "rv:text-needs-text" },
-  pending: { icon: CircleDashed, label: "Checks running", tone: "rv:text-routine-text" },
+  pending: { icon: LoaderCircle, label: "Checks running", tone: "rv:text-routine-text rv:animate-spin" },
 } as const;
 
-/** The PR's state on GitHub at a glance: CI, and whether it merges. */
-export function PrSignals({ listing }: { listing: Pick<PrListing, "checks" | "mergeable"> }) {
+/**
+ * The PR's state on GitHub at a glance: whether it merges, and CI. `aligned`, in a list, each has
+ * its place whether it shows or not, so they line up from row to row.
+ */
+export function PrSignals({
+  listing,
+  aligned = false,
+}: {
+  listing: Pick<PrListing, "checks" | "mergeable">;
+  aligned?: boolean;
+}) {
   const checks = listing.checks ? CHECKS[listing.checks] : null;
+  const conflicts = listing.mergeable === "conflicting";
   return (
-    <span className="rv:flex rv:shrink-0 rv:items-center rv:gap-2">
-      {listing.mergeable === "conflicting" && (
+    <span className="rv:flex rv:shrink-0 rv:items-center rv:gap-2.5">
+      {(conflicts || aligned) && (
         <span
-          className="rv:inline-flex rv:items-center rv:gap-1 rv:text-[12px] rv:text-needs-text"
-          data-rv-tip="It has merge conflicts"
+          className={cx(
+            "rv:inline-flex rv:items-center rv:gap-1 rv:text-[12px] rv:text-needs-text",
+            aligned && "rv:w-[4.75rem] rv:justify-end",
+            !conflicts && "rv:invisible"
+          )}
+          data-rv-tip={conflicts ? "It has merge conflicts" : undefined}
+          aria-hidden={!conflicts}
         >
           <GitMerge className="rv:size-3.5" aria-hidden />
           Conflicts
         </span>
       )}
-      {checks && (
-        <span role="img" data-rv-tip={checks.label} aria-label={checks.label}>
-          <checks.icon className={`rv:size-4 ${checks.tone}`} aria-hidden />
+      {checks ? (
+        <span role="img" data-rv-tip={checks.label} aria-label={checks.label} className="rv:flex">
+          <checks.icon className={cx("rv:size-4", checks.tone)} aria-hidden />
         </span>
+      ) : (
+        aligned && <span className="rv:size-4" aria-hidden />
       )}
     </span>
   );

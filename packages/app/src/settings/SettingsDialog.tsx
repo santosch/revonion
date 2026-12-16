@@ -17,7 +17,6 @@ import {
   Check,
   CircleArrowUp,
   CircleHelp,
-  ExternalLink,
   LoaderCircle,
   Monitor,
   Moon,
@@ -286,7 +285,6 @@ function UpdatesSection({ updates }: { updates: Updates }) {
                 <span>
                   <Build build={status.latest} />
                 </span>
-                <ExternalLink className="size-3" aria-hidden />
               </a>
             </Fact>
           )}

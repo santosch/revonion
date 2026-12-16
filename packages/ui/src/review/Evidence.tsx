@@ -1,5 +1,5 @@
 import type { Evidence, FeedbackCheck } from "@revonion/schema";
-import { CircleCheck, CircleDashed, CircleDot, CircleX, ExternalLink } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleDot, CircleX } from "lucide-react";
 import { SnippetBlock } from "../code/SnippetBlock";
 import { Card, CardBody, CardItem } from "../primitives/Card";
 import { CodeSection } from "../primitives/CodeSection";
@@ -28,16 +28,18 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
             <Icon className={cx("rv:mt-0.5 rv:size-4 rv:shrink-0", status.className)} aria-label={status.label} />
             <div className="rv:min-w-0">
               <div className="rv:flex rv:flex-wrap rv:items-baseline rv:gap-x-2">
-                <span className="rv:font-medium">{item.title}</span>
-                {item.url && (
+                {item.url ? (
                   <a
                     href={item.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="rv:inline-flex rv:items-center rv:gap-0.5 rv:text-xs rv:text-accent rv:transition-colors rv:hover:underline"
+                    data-rv-tip="On GitHub"
+                    className="rv:font-medium rv:transition-colors rv:hover:text-accent"
                   >
-                    open <ExternalLink className="rv:size-3" aria-hidden />
+                    {item.title}
                   </a>
+                ) : (
+                  <span className="rv:font-medium">{item.title}</span>
                 )}
               </div>
               {item.summary && <Markdown className="rv:text-[13px] rv:text-muted">{item.summary}</Markdown>}

@@ -1,5 +1,5 @@
 import type { Person } from "@revonion/schema";
-import { ExternalLink, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DiffMode, DiffOptions } from "../model/preferences";
 import { SHORTCUT_HELP } from "../model/shortcuts";
@@ -71,7 +71,7 @@ export function Account({
               rel="noreferrer"
               className="rv:inline-flex rv:items-center rv:gap-1 rv:text-[13px] rv:text-accent rv:hover:underline"
             >
-              @{who.login} <ExternalLink className="rv:size-3" aria-hidden />
+              @{who.login}
             </a>
           )}
           {note && <div className="rv:text-[12px] rv:leading-snug rv:text-subtle">{note}</div>}

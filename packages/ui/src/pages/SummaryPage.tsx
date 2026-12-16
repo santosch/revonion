@@ -1,13 +1,4 @@
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  MessageSquare,
-  OctagonX,
-  TriangleAlert,
-} from "lucide-react";
+import { Check, ChevronRight, Copy, MessageSquare, OctagonX, Pencil, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { findAnswer, isAnswered, progress } from "../model/answers";
 import { threadOf } from "../model/github-sync";
@@ -28,6 +19,9 @@ import { useReview } from "../state/context";
 import { cx, plural } from "../util";
 import { Collapsible } from "../primitives/Collapsible";
 import { RowButton, RowList } from "../primitives/RowList";
+import { GitHubMark } from "../primitives/GitHubMark";
+import { IconAction } from "../primitives/IconAction";
+import { EditableText } from "../primitives/ReplyForm";
 
 function Stat({ label, value, total }: { label: string; value: number; total: number }) {
   return (
@@ -47,7 +41,6 @@ export function SummaryPage() {
   const answers = useReview((s) => s.answers);
   const goToQuestion = useReview((s) => s.goToQuestion);
   const goToGroup = useReview((s) => s.goToGroup);
-  const goToLines = useReview((s) => s.goToLines);
   const seen = useReview((s) => s.seen);
   const github = useReview((s) => s.github);
   const resume = useReview((s) => s.resume);
@@ -74,19 +67,15 @@ export function SummaryPage() {
       </div>
 
       {draft.stopped && (
-        <p className="rv:flex rv:gap-2.5">
+        <div className="rv:flex rv:items-start rv:gap-2.5">
           <OctagonX className="rv:mt-0.5 rv:size-4 rv:shrink-0 rv:text-needs-text" aria-hidden />
-          <span>
-            <span className="rv:font-medium">Stopped at {draft.stopped.where}.</span> {draft.stopped.note}{" "}
-            <button
-              type="button"
-              onClick={resume}
-              className="rv:text-accent rv:underline-offset-2 rv:transition-colors rv:hover:underline"
-            >
-              Resume the review
-            </button>
-          </span>
-        </p>
+          <p className="rv:min-w-0 rv:flex-1">
+            <span className="rv:font-medium">Stopped at {draft.stopped.where}.</span> {draft.stopped.note}
+          </p>
+          <Button size="sm" onClick={resume}>
+            Resume
+          </Button>
+        </div>
       )}
 
       <section className="rv:space-y-3">
@@ -98,77 +87,7 @@ export function SummaryPage() {
           // or the PR as a whole), then who writes it and where it was written.
           <Card as="ol" label="Comments for the author">
             {draft.comments.map((comment) => (
-              <CardItem key={comment.id}>
-                <CardHeader
-                  end={
-                    <>
-                      {github.available && <CommentOnGitHub comment={comment} />}
-                      {/* Without GitHub there, the lines on GitHub; with it, the comment links there. */}
-                      {comment.quote && !github.available && (
-                        <a
-                          href={comment.quote.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label="The lines on GitHub"
-                          data-rv-tip="The lines on GitHub"
-                          className="rv:text-muted rv:transition-colors rv:hover:text-accent"
-                        >
-                          <ExternalLink className="rv:size-3.5" aria-hidden />
-                        </a>
-                      )}
-                    </>
-                  }
-                >
-                  {comment.quote ? (
-                    <>
-                      <FileName path={comment.quote.path} />
-                      <span className="rv:shrink-0 rv:text-xs rv:text-muted">
-                        {lineLabel(comment.quote.side, comment.quote.startLine, comment.quote.endLine)}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <MessageSquare className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
-                      <span className="rv:text-muted">On the PR as a whole</span>
-                    </>
-                  )}
-                </CardHeader>
-                <CardBody>
-                  <Comment
-                    author={github.review?.viewer}
-                    name="You"
-                    context={
-                      // Where it was written: its decision, or its lines in the review's code.
-                      comment.questionId && comment.title ? (
-                        <button
-                          type="button"
-                          onClick={() => goToQuestion(comment.questionId!)}
-                          className="rv:inline-flex rv:min-w-0 rv:items-center rv:gap-1 rv:transition-colors rv:hover:text-accent"
-                        >
-                          <span className="rv:truncate">on “{comment.title}”</span>
-                          <ArrowRight className="rv:size-3 rv:shrink-0" aria-hidden />
-                        </button>
-                      ) : (
-                        comment.quote && (
-                          <button
-                            type="button"
-                            onClick={() => goToLines(comment.quote!, comment.id)}
-                            className="rv:inline-flex rv:items-center rv:gap-1 rv:transition-colors rv:hover:text-accent"
-                          >
-                            in the code
-                            <ArrowRight className="rv:size-3" aria-hidden />
-                          </button>
-                        )
-                      )
-                    }
-                  >
-                    <CommentBody
-                      body={comment.body}
-                      original={comment.quote?.code ? comment.quote.code.split("\n") : undefined}
-                    />
-                  </Comment>
-                </CardBody>
-              </CardItem>
+              <AuthorComment key={comment.id} comment={comment} />
             ))}
           </Card>
         )}
@@ -208,6 +127,116 @@ export function SummaryPage() {
 }
 
 /** Where one of the review's comments is on GitHub. */
+/**
+ * One comment for the author, as it will be on GitHub: where it goes as its header (its file and
+ * lines lead to them in the review's code; or the PR as a whole), then who writes it and the
+ * decision it answers. The reviewer's own words change in place: a line comment's text, or what
+ * they added to a decision's answer.
+ */
+function AuthorComment({ comment }: { comment: ReviewComment }) {
+  const github = useReview((s) => s.github);
+  const goToQuestion = useReview((s) => s.goToQuestion);
+  const goToLines = useReview((s) => s.goToLines);
+  const answer = useReview((s) => s.answer);
+  const saveLineComment = useReview((s) => s.saveLineComment);
+  const own = useReview((s) =>
+    comment.questionId
+      ? (findAnswer(s.answers, comment.questionId)?.comment ?? "")
+      : s.answers.lineComments.find((c) => c.id === comment.id)
+  );
+  const [editing, setEditing] = useState(false);
+  const save = (text: string) => {
+    if (comment.questionId) answer(comment.questionId, { comment: text });
+    else if (typeof own === "object" && own) saveLineComment({ ...own, body: text });
+  };
+  const text = typeof own === "string" ? own : (own?.body ?? comment.body);
+  return (
+    <CardItem>
+      <CardHeader
+        end={
+          github.available ? (
+            <CommentOnGitHub comment={comment} />
+          ) : (
+            // Without GitHub there, its lines on GitHub.
+            comment.quote && (
+              <IconAction href={comment.quote.url} label="The lines on GitHub">
+                <GitHubMark className="rv:size-3.5" />
+              </IconAction>
+            )
+          )
+        }
+      >
+        {comment.quote ? (
+          <button
+            type="button"
+            onClick={() => goToLines(comment.quote!, comment.id)}
+            data-rv-tip="Show them in the review's code"
+            className="rv:flex rv:min-w-0 rv:items-baseline rv:gap-2 rv:text-left rv:transition-colors rv:hover:text-accent"
+          >
+            <FileName path={comment.quote.path} />
+            <span className="rv:shrink-0 rv:text-xs rv:text-muted">
+              {lineLabel(comment.quote.side, comment.quote.startLine, comment.quote.endLine)}
+            </span>
+          </button>
+        ) : (
+          <>
+            <MessageSquare className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
+            <span className="rv:text-muted">On the PR as a whole</span>
+          </>
+        )}
+      </CardHeader>
+      <CardBody>
+        <Comment
+          author={github.review?.viewer}
+          name="You"
+          context={
+            // The decision it answers.
+            comment.questionId &&
+            comment.title && (
+              <button
+                type="button"
+                onClick={() => goToQuestion(comment.questionId!)}
+                data-rv-tip="Go to the decision"
+                className="rv:min-w-0 rv:truncate rv:transition-colors rv:hover:text-accent"
+              >
+                on “{comment.title}”
+              </button>
+            )
+          }
+          actions={
+            !editing && (
+              <IconAction
+                label={comment.questionId ? (text ? "Edit your words" : "Add your words") : "Edit"}
+                onClick={() => setEditing(true)}
+                reveal
+              >
+                <Pencil className="rv:size-3.5" aria-hidden />
+              </IconAction>
+            )
+          }
+        >
+          <EditableText
+            editing={editing}
+            text={text}
+            placeholder={
+              comment.questionId
+                ? "Your words, under the decision's answer. Ctrl+Enter saves."
+                : "Your comment. Ctrl+Enter saves."
+            }
+            onSave={save}
+            onClose={() => setEditing(false)}
+          >
+            <CommentBody
+              body={comment.body}
+              original={comment.quote?.code ? comment.quote.code.split("\n") : undefined}
+            />
+          </EditableText>
+        </Comment>
+      </CardBody>
+    </CardItem>
+  );
+}
+
 function CommentOnGitHub({ comment }: { comment: ReviewComment }) {
   const answers = useReview((s) => s.answers);
   const github = useReview((s) => s.github);

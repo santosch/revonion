@@ -279,6 +279,11 @@ async function githubApi(
     await github.editReview(submitted[1]!, text());
     return [200, { ok: true }];
   }
+  const posted = /^\/conversation\/([\w=-]+)$/.exec(rest);
+  if (posted && method === "PATCH") {
+    await github.editPrComment(posted[1]!, text());
+    return [200, { ok: true }];
+  }
   if (rest === "/conversation" && method === "POST") {
     return [201, await github.commentOnPr(pr, text())];
   }

@@ -1,8 +1,9 @@
 import type { Warning } from "@revonion/schema";
-import { EyeOff, MessageSquare, TriangleAlert } from "lucide-react";
+import { EyeOff, MessageSquare, TriangleAlert, Undo2 } from "lucide-react";
 import { useReview } from "../state/context";
 import { useWarningState } from "./warnings";
 import { Button } from "../primitives/Button";
+import { IconAction } from "../primitives/IconAction";
 import { Markdown } from "../primitives/Markdown";
 import { lineLabel } from "../model/line-comments";
 
@@ -13,10 +14,12 @@ interface Props {
   warning: Warning;
   /** Writing a comment from it; not offered where its lines aren't on show. */
   onComment?: (() => void) | undefined;
+  /** Where its lines aren't on show: opening its whole file, to comment there. */
+  onOpenFile?: (() => void) | undefined;
 }
 
 /** A warning of the review, with what the reviewer did with it (its own part of the review's state). */
-export function WarningView({ warning, onComment }: Props) {
+export function WarningView({ warning, onComment, onOpenFile }: Props) {
   const state = useWarningState(warning);
   const respond = useReview((s) => s.respondToWarning);
   const onDismiss = () => respond(warning.id, { state: "dismissed" });
@@ -30,13 +33,9 @@ export function WarningView({ warning, onComment }: Props) {
         <span className="rv:shrink-0">{state === "dismissed" ? "Dismissed:" : "You commented on this warning:"}</span>
         <span className="rv:min-w-0 rv:truncate">{warning.text.replace(/[`*_]/g, "")}</span>
         {state === "dismissed" && (
-          <button
-            type="button"
-            onClick={onReopen}
-            className="rv:shrink-0 rv:text-accent rv:underline-offset-2 rv:hover:underline"
-          >
-            Undo
-          </button>
+          <IconAction label="Undo: open it again" onClick={onReopen}>
+            <Undo2 className="rv:size-3.5" aria-hidden />
+          </IconAction>
         )}
       </p>
     );
@@ -58,6 +57,15 @@ export function WarningView({ warning, onComment }: Props) {
       <div className="rv:flex rv:gap-2">
         {onComment && (
           <Button size="sm" onClick={onComment}>
+            Comment…
+          </Button>
+        )}
+        {!onComment && onOpenFile && (
+          <Button
+            size="sm"
+            onClick={onOpenFile}
+            data-rv-tip="Its lines are outside the shown code: this opens the whole file, to comment there"
+          >
             Comment…
           </Button>
         )}

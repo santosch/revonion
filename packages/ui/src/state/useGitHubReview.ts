@@ -1,4 +1,11 @@
-import type { GitHubComment, GitHubReview, GitHubThread, ReviewAnswers, ReviewEvent } from "@revonion/schema";
+import type {
+  GitHubComment,
+  GitHubPost,
+  GitHubReview,
+  GitHubThread,
+  ReviewAnswers,
+  ReviewEvent,
+} from "@revonion/schema";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   adoptRemote,
@@ -43,10 +50,10 @@ export interface GitHubStatus {
   canCommentOnPr: boolean;
   /** Comments on the PR as a whole: public at once, not part of the pending review. */
   commentOnPr: (body: string) => Promise<void>;
-  /** Whether the host can change the text of a review submitted before. */
-  canEditReview: boolean;
-  /** Changes the text of a review submitted before (by its id). */
-  editReview: (reviewId: string, body: string) => Promise<void>;
+  /** Which of the reviewer's own texts on the PR the host can change: a review's, a comment's. */
+  canEdit: Record<GitHubPost["kind"], boolean>;
+  /** Changes the text of the reviewer's submitted review or comment on the PR (by its id). */
+  editPost: (kind: GitHubPost["kind"], id: string, body: string) => Promise<void>;
 }
 
 const describe = (step: SyncStep) => ("item" in step ? step.item.key : step.record.key);
@@ -195,6 +202,11 @@ export function useGitHubReview({
     setReview((current) => (current ? withOwnWrites(current, own.current) : current));
   };
 
+  const canEdit = useMemo(
+    () => ({ review: typeof sync?.editReview === "function", comment: typeof sync?.editPrComment === "function" }),
+    [sync]
+  );
+
   const needSync = () => {
     if (!sync) throw new Error("GitHub isn't available here.");
     return sync;
@@ -255,14 +267,16 @@ export function useGitHubReview({
       load();
       return submitted.url;
     },
-    canEditReview: typeof sync?.editReview === "function",
-    editReview: async (reviewId, body) => {
-      await act("The review's text didn't change on GitHub", () => {
+    canEdit,
+    editPost: async (kind, id, body) => {
+      await act("Your text didn't change on GitHub", () => {
+        // Called on the host's object, which may be a class with its own state.
         const host = needSync();
-        if (!host.editReview) throw new Error("Editing a review isn't available here.");
-        return host.editReview(reviewId, body);
+        if (kind === "review" && host.editReview) return host.editReview(id, body);
+        if (kind === "comment" && host.editPrComment) return host.editPrComment(id, body);
+        throw new Error("Changing it isn't available here.");
       });
-      wroteHere((mine) => ({ ...mine, edits: new Map(mine.edits).set(reviewId, body) }));
+      wroteHere((mine) => ({ ...mine, edits: new Map(mine.edits).set(id, body) }));
     },
   };
 }

@@ -11,11 +11,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { GitHubTag, ReplyForm } from "../code/GitHubThread";
+import { GitHubTag } from "../code/GitHubThread";
+import { IconAction } from "../primitives/IconAction";
+import { EditableText } from "../primitives/ReplyForm";
 import { reviewerTiles, type ReviewerTile } from "../model/history";
 import { Avatar } from "../primitives/Avatar";
 import { Button } from "../primitives/Button";
-import { Collapsible } from "../primitives/Collapsible";
 import { CARD } from "../primitives/layout";
 import { LongText } from "../primitives/LongText";
 import { Markdown } from "../primitives/Markdown";
@@ -65,14 +66,14 @@ function Tile({ tile }: { tile: ReviewerTile }) {
   const { review, who } = tile;
   const name = "login" in who ? who.login : who.team;
   const verdict = tile.verdict ? VERDICT[tile.verdict] : WAITING;
-  const canEdit = useReview((s) => s.github.canEditReview);
-  const editReview = useReview((s) => s.github.editReview);
+  const canEdit = useReview((s) => s.github.canEdit.review);
+  const editPost = useReview((s) => s.github.editPost);
   const [editing, setEditing] = useState(false);
   // Your own review's text can change on GitHub; one just submitted, once GitHub knows its id.
   const editable = tile.mine && canEdit && Boolean(review?.id);
   const Icon = verdict.icon;
   return (
-    <li className={cx(CARD, "rv:grid rv:grid-cols-[auto_minmax(0,1fr)] rv:gap-x-3 rv:px-4 rv:py-3")}>
+    <li className={cx(CARD, "rv:group/item rv:grid rv:grid-cols-[auto_minmax(0,1fr)] rv:gap-x-3 rv:px-4 rv:py-3")}>
       {/* The verdict, carried by its colour, and who gave it. */}
       <span className="rv:flex rv:items-center rv:self-center">
         <span
@@ -92,6 +93,17 @@ function Tile({ tile }: { tile: ReviewerTile }) {
           <span className="rv:truncate rv:text-sm rv:font-medium rv:text-fg">{name}</span>
           <span className="rv:text-sm rv:text-muted">{verdict.label}</span>
           {tile.verdict && tile.asked !== null && <GitHubTag tone="needs">Asked again</GitHubTag>}
+          {editable && !editing && (
+            <span className="rv:ml-auto">
+              <IconAction
+                label={review?.body ? "Edit your review's text" : "Add a text to your review"}
+                onClick={() => setEditing(true)}
+                reveal
+              >
+                <Pencil className="rv:size-3.5" aria-hidden />
+              </IconAction>
+            </span>
+          )}
         </div>
         <p className="rv:text-xs rv:text-muted">
           {review ? (
@@ -117,32 +129,22 @@ function Tile({ tile }: { tile: ReviewerTile }) {
       </div>
       {review && (review.body || editable) && (
         <div className="rv:col-start-2">
-          <Collapsible open={!editing && Boolean(review.body)} className="rv:pt-2">
-            <LongText>
-              <Markdown from="others" className="rv:text-[13px]">
-                {review.body}
-              </Markdown>
-            </LongText>
-          </Collapsible>
-          <Collapsible open={editing} className="rv:pt-2">
-            <ReplyForm
-              initial={review.body}
-              label="Save"
-              placeholder="Your review's text on GitHub. Ctrl+Enter saves."
-              onSend={(body) => editReview(review.id, body)}
-              onClose={() => setEditing(false)}
-            />
-          </Collapsible>
-          {editable && !editing && (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="rv:mt-1.5 rv:inline-flex rv:items-center rv:gap-1.5 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
-            >
-              <Pencil className="rv:size-3.5" aria-hidden />
-              {review.body ? "Edit the text" : "Add a text"}
-            </button>
-          )}
+          <EditableText
+            editing={editing}
+            text={review.body}
+            placeholder="Your review's text on GitHub. Ctrl+Enter saves."
+            className="rv:pt-2"
+            onSave={(body) => editPost("review", review.id, body)}
+            onClose={() => setEditing(false)}
+          >
+            {review.body && (
+              <LongText>
+                <Markdown from="others" className="rv:text-[13px]">
+                  {review.body}
+                </Markdown>
+              </LongText>
+            )}
+          </EditableText>
         </div>
       )}
     </li>

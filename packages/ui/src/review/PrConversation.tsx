@@ -1,7 +1,9 @@
 import type { GitHubPost, ReviewVerdict } from "@revonion/schema";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Pencil } from "lucide-react";
 import { useState } from "react";
-import { GitHubTag, ReplyForm } from "../code/GitHubThread";
+import { GitHubTag } from "../code/GitHubThread";
+import { IconAction } from "../primitives/IconAction";
+import { EditableText, ReplyForm } from "../primitives/ReplyForm";
 import { Button } from "../primitives/Button";
 import { Card, CardBody, CardItem } from "../primitives/Card";
 import { Comment } from "../primitives/Comment";
@@ -11,7 +13,8 @@ import { SectionTitle } from "../primitives/Typography";
 import type { GitHubStatus } from "../state/useGitHubReview";
 
 // What was said on the PR as a whole, as on GitHub's conversation tab: people's and bots'
-// comments, and the reviews submitted with their verdict, each its own card. Long texts (bots'
+// comments, and the reviews submitted with their verdict, each its own card; one's own text can
+// change in place. Long texts (bots'
 // reports, mostly) start cut short. A comment from here goes on the PR at once; it isn't part of
 // the pending review.
 
@@ -22,8 +25,12 @@ const VERDICT: Record<ReviewVerdict, { label: string; tone: "approve" | "needs" 
   DISMISSED: { label: "Dismissed", tone: "muted" },
 };
 
-function Post({ post }: { post: GitHubPost }) {
+function Post({ post, github }: { post: GitHubPost; github: GitHubStatus }) {
   const verdict = post.verdict ? VERDICT[post.verdict] : undefined;
+  const [editing, setEditing] = useState(false);
+  // One's own text can change, where the host can; a review once GitHub knows its id.
+  const editable = post.mine && github.canEdit[post.kind] && post.id !== post.url;
+  const what = post.kind === "review" ? "review's text" : "comment";
   return (
     <Comment
       author={post.author}
@@ -36,14 +43,34 @@ function Post({ post }: { post: GitHubPost }) {
           {verdict && <GitHubTag tone={verdict.tone}>{verdict.label}</GitHubTag>}
         </>
       }
+      actions={
+        editable &&
+        !editing && (
+          <IconAction
+            label={post.body.trim() ? `Edit your ${what}` : `Add a text to your review`}
+            onClick={() => setEditing(true)}
+            reveal
+          >
+            <Pencil className="rv:size-3.5" aria-hidden />
+          </IconAction>
+        )
+      }
     >
-      {post.body.trim() && (
-        <LongText>
-          <Markdown from="others" className="rv:text-[13.5px] rv:leading-relaxed">
-            {post.body}
-          </Markdown>
-        </LongText>
-      )}
+      <EditableText
+        editing={editing}
+        text={post.body}
+        placeholder={`Your ${what} on GitHub. Ctrl+Enter saves.`}
+        onSave={(body) => github.editPost(post.kind, post.id, body)}
+        onClose={() => setEditing(false)}
+      >
+        {post.body.trim() && (
+          <LongText>
+            <Markdown from="others" className="rv:text-[13.5px] rv:leading-relaxed">
+              {post.body}
+            </Markdown>
+          </LongText>
+        )}
+      </EditableText>
     </Comment>
   );
 }
@@ -96,7 +123,7 @@ export function PrConversation({ github }: { github: GitHubStatus }) {
                 <Card>
                   <CardItem as="div">
                     <CardBody>
-                      <Post post={post} />
+                      <Post post={post} github={github} />
                     </CardBody>
                   </CardItem>
                 </Card>

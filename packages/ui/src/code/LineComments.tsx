@@ -1,3 +1,4 @@
+import { IconAction } from "../primitives/IconAction";
 import type { LineComment } from "@revonion/schema";
 import { Pencil, Trash2 } from "lucide-react";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
@@ -79,24 +80,12 @@ export function LineCommentView({
       context={<span>{lineLabel(comment.side, comment.startLine, comment.endLine)}</span>}
       actions={
         <>
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label="Edit comment"
-            data-rv-tip="Edit"
-            className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
-          >
+          <IconAction label="Edit" onClick={onEdit} reveal>
             <Pencil className="rv:size-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label="Delete comment"
-            data-rv-tip="Delete"
-            className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
-          >
+          </IconAction>
+          <IconAction label="Delete" onClick={onDelete} reveal danger>
             <Trash2 className="rv:size-3.5" aria-hidden />
-          </button>
+          </IconAction>
         </>
       }
     >

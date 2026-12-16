@@ -1,10 +1,12 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { wholeFileLines } from "../model/file-view";
 import { languageFor } from "../model/language";
 import type { CodeLine } from "../model/diff";
 import { Button } from "../primitives/Button";
 import { Dialog } from "../primitives/Dialog";
+import { GitHubMark } from "../primitives/GitHubMark";
+import { IconAction } from "../primitives/IconAction";
 import { useMaybeReview } from "../state/context";
 import { definitionFile, type Definition } from "./code-facts";
 import { CodeNavContext } from "./code-nav";
@@ -61,7 +63,7 @@ function DefinitionView({ definition }: { definition: Definition }) {
   if (!found) {
     return (
       <p className="rv:p-8 rv:text-[13px] rv:text-muted">
-        This file isn't in the review. <GitHubLink definition={definition} text="Open it on GitHub" />
+        This file isn't in the review: <GitHubLink definition={definition} named />
       </p>
     );
   }
@@ -84,24 +86,25 @@ function DefinitionView({ definition }: { definition: Definition }) {
   return <DiffView items={asItems(lines)} lang={lang} mode="plain" reveal={definition.line} />;
 }
 
-function GitHubLink({ definition, text }: { definition: Definition; text?: string }) {
+/** The declaration's file on GitHub: the GitHub mark, or with `named` its path as the link. */
+function GitHubLink({ definition, named = false }: { definition: Definition; named?: boolean }) {
   const pr = useMaybeReview((s) => s.model.bundle.pr);
   if (!pr) return null;
   const repository = pr.url.replace(/\/pull\/\d+.*$/, "");
   const href = `${repository}/blob/${pr.headSha}/${definition.path.split("/").map(encodeURIComponent).join("/")}#L${definition.line}`;
-  return text ? (
-    <a href={href} target="_blank" rel="noreferrer" className="rv:text-accent rv:hover:underline">
-      {text}
-    </a>
-  ) : (
+  return named ? (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="rv:inline-flex rv:items-center rv:gap-1.5 rv:px-2 rv:text-[13px] rv:text-muted rv:transition-colors rv:hover:text-accent"
+      data-rv-tip="On GitHub"
+      className="rv:font-mono rv:text-fg rv:transition-colors rv:hover:text-accent"
     >
-      <ExternalLink className="rv:size-4" aria-hidden />
-      GitHub
+      {definition.path}
     </a>
+  ) : (
+    <IconAction href={href} label="The file on GitHub">
+      <GitHubMark className="rv:size-4" />
+    </IconAction>
   );
 }

@@ -1,5 +1,5 @@
 import type { Visual } from "@revonion/schema";
-import { ExternalLink, ImageOff, Maximize2 } from "lucide-react";
+import { ImageOff, Maximize2 } from "lucide-react";
 import { useState } from "react";
 import { DiagramLegend } from "../diagrams/DiagramLegend";
 import { FlowDiagram } from "../diagrams/FlowDiagram";
@@ -21,14 +21,13 @@ function ScreenshotFigure({ screenshot }: { screenshot: Screenshot }) {
         // An image that isn't embedded, from a private repository, only loads when signed in to GitHub.
         <a
           href={screenshot.source ?? screenshot.url}
+          data-rv-tip="On GitHub, where it loads when you're signed in"
           target="_blank"
           rel="noreferrer"
           className="rv:flex rv:h-40 rv:flex-col rv:items-center rv:justify-center rv:gap-2 rv:rounded-lg rv:border rv:border-dashed rv:border-line-strong rv:text-muted rv:transition-colors rv:hover:text-accent"
         >
           <ImageOff className="rv:size-5" aria-hidden />
-          <span className="rv:inline-flex rv:items-center rv:gap-1 rv:text-xs">
-            Couldn't load the image. Open it on GitHub <ExternalLink className="rv:size-3" aria-hidden />
-          </span>
+          <span className="rv:inline-flex rv:items-center rv:gap-1 rv:text-xs">Couldn't load the image</span>
         </a>
       ) : (
         <ZoomableImage

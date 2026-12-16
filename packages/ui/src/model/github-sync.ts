@@ -40,6 +40,8 @@ export interface GitHubReviewSync {
    * review. Without it, the conversation can be read but not answered.
    */
   commentOnPr?(body: string): Promise<GitHubPost>;
+  /** Changes the text of a comment on the PR as a whole. Without it, it stays as it went. */
+  editPrComment?(commentId: string, body: string): Promise<void>;
 }
 
 /** A comment of the review on its way to GitHub. */

@@ -1,9 +1,9 @@
 import type { Generation, PrRef } from "@revonion/schema";
-import { LoaderCircle } from "lucide-react";
+import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { rowView, type DashboardRow } from "../dashboard";
-import { button } from "../styles";
-import { Avatar, PrSignals, PrStateTag, Reviewers, ago, when } from "@revonion/ui";
+import { button, iconButton } from "../styles";
+import { Avatar, Collapsible, PrSignals, PrStateTag, Reviewers, ago, when } from "@revonion/ui";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { timeStyle: "medium" });
 
@@ -45,16 +45,21 @@ function GenerationStatus({
       ) : generation.state === "cancelled" ? (
         <span className="truncate text-(--rv-muted)">Generating was cancelled.</span>
       ) : (
-        <span className="truncate text-(--rv-needs-text)">Generating failed. See the log.</span>
+        <span className="truncate text-(--rv-needs-text)">Generating failed.</span>
       )}
       {generation.log.length > 0 && (
         <button
           type="button"
           onClick={onToggleLog}
           aria-expanded={showLog}
-          className="shrink-0 text-(--rv-muted) underline-offset-2 hover:text-(--rv-fg) hover:underline"
+          aria-label={showLog ? "Hide the log" : "Show the log"}
+          data-rv-tip={showLog ? "Hide the log" : "Show the log"}
+          className={`${iconButton} shrink-0`}
         >
-          {showLog ? "Hide log" : "Log"}
+          <ChevronRight
+            className={`size-3.5 transition-transform duration-200 ${showLog ? "rotate-90" : ""}`}
+            aria-hidden
+          />
         </button>
       )}
     </p>
@@ -114,40 +119,45 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
   const draft = listing?.isDraft ?? review?.pr.isDraft;
   const [showLog, setShowLog] = useState(false);
 
+  // Two places, the same in every row: opening the review, then making one (or a new round).
   const actions = (
-    <div className="flex shrink-0 items-center gap-2">
-      {review && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onOpen(pr)}
-          aria-label={`Open the review of ${row.key}`}
-          className={button("primary", "sm")}
-        >
-          {opening ? "Opening…" : "Open"}
-        </button>
-      )}
-      {view.generating && view.generation ? (
-        <button
-          type="button"
-          onClick={() => onCancel(view.generation!)}
-          aria-label={`Cancel generating ${row.key}`}
-          className={button("secondary", "sm")}
-        >
-          Cancel
-        </button>
-      ) : (
-        view.generate && (
+    <div className="grid shrink-0 grid-cols-[4.75rem_6.5rem] items-center gap-2">
+      <span className="flex">
+        {review && (
           <button
             type="button"
-            onClick={() => onGenerate(pr, view.generate === "new-round")}
-            aria-label={`${GENERATE[view.generate]}: ${row.key}`}
-            className={button("secondary", "sm")}
+            disabled={busy}
+            onClick={() => onOpen(pr)}
+            aria-label={`Open the review of ${row.key}`}
+            className={`${button("primary", "sm")} w-full justify-center`}
           >
-            {GENERATE[view.generate]}
+            {opening ? "Opening…" : "Open"}
           </button>
-        )
-      )}
+        )}
+      </span>
+      <span className="flex">
+        {view.generating && view.generation ? (
+          <button
+            type="button"
+            onClick={() => onCancel(view.generation!)}
+            aria-label={`Cancel generating ${row.key}`}
+            className={`${button("secondary", "sm")} w-full justify-center`}
+          >
+            Cancel
+          </button>
+        ) : (
+          view.generate && (
+            <button
+              type="button"
+              onClick={() => onGenerate(pr, view.generate === "new-round")}
+              aria-label={`${GENERATE[view.generate]}: ${row.key}`}
+              className={`${button("secondary", "sm")} w-full justify-center`}
+            >
+              {GENERATE[view.generate]}
+            </button>
+          )
+        )}
+      </span>
     </div>
   );
 
@@ -167,7 +177,7 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
           </a>
           <PrStateTag state={listing?.state} draft={draft} />
           <span className="ml-auto" />
-          {listing && <PrSignals listing={listing} />}
+          {listing && <PrSignals listing={listing} aligned />}
           {actions}
         </div>
         <p className="truncate text-[13px] text-(--rv-muted)">
@@ -186,23 +196,27 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             </>
           )}
         </p>
-        <div className="flex min-w-0 items-center gap-3 text-[13px]">
-          {/* Screen readers hear where generating stands, not every line of its log. */}
-          <span className="sr-only" aria-live="polite">
-            {view.generation ? STATE_SPOKEN[view.generation.state] : ""}
-          </span>
-          {listing && <Reviewers reviewers={listing.reviewers} />}
-          {view.generation ? (
-            <GenerationStatus
-              generation={view.generation}
-              showLog={showLog}
-              onToggleLog={() => setShowLog((shown) => !shown)}
-            />
-          ) : (
-            <ReviewStatus row={row} />
-          )}
+        <div>
+          <div className="flex min-w-0 items-center gap-3 text-[13px]">
+            {/* Screen readers hear where generating stands, not every line of its log. */}
+            <span className="sr-only" aria-live="polite">
+              {view.generation ? STATE_SPOKEN[view.generation.state] : ""}
+            </span>
+            {listing && <Reviewers reviewers={listing.reviewers} />}
+            {view.generation ? (
+              <GenerationStatus
+                generation={view.generation}
+                showLog={showLog}
+                onToggleLog={() => setShowLog((shown) => !shown)}
+              />
+            ) : (
+              <ReviewStatus row={row} />
+            )}
+          </div>
+          <Collapsible open={showLog && Boolean(view.generation)} className="pt-1.5">
+            {view.generation && <GenerationLog generation={view.generation} />}
+          </Collapsible>
         </div>
-        {showLog && view.generation && <GenerationLog generation={view.generation} />}
       </div>
     </li>
   );

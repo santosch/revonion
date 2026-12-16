@@ -22,7 +22,7 @@ import { useReview } from "../state/context";
 import { plural } from "../util";
 import { CodeBlock } from "./CodeBlock";
 import { DiffView } from "./DiffView";
-import { useCodeWarnings, useWarningState } from "./warnings";
+import { useCodeWarnings } from "./warnings";
 import { WarningView } from "./WarningView";
 import { asItems, type DiffItem } from "./items";
 
@@ -355,21 +355,11 @@ export function FileDiff({
   );
 }
 
-/** A warning on lines the shown code doesn't have: open, it offers the whole file to comment there. */
+/** A warning on lines the shown code doesn't have: commenting on it opens the whole file. */
 function ElsewhereWarning({ warning, onOpenFile }: { warning: Warning; onOpenFile: (() => void) | undefined }) {
-  const open = useWarningState(warning) === "open";
   return (
-    <li className="rv:space-y-2">
-      <WarningView warning={warning} />
-      {onOpenFile && open && (
-        <button
-          type="button"
-          onClick={onOpenFile}
-          className="rv:text-xs rv:text-accent rv:underline-offset-2 rv:hover:underline"
-        >
-          Its lines are outside the shown code: open the whole file to comment
-        </button>
-      )}
+    <li>
+      <WarningView warning={warning} onOpenFile={onOpenFile} />
     </li>
   );
 }

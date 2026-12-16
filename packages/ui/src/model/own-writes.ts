@@ -3,7 +3,7 @@ import type { GitHubPost, GitHubReview, HistoryEntry, Person, ReviewEvent, Revie
 // GitHub's reads lag a moment behind its writes: right after submitting, the PR's conversation and
 // history can still be without the review. What this front end wrote shows at once, and stays
 // until a read of GitHub has it. Posts and reviews are known by their page (`url`), which GitHub
-// gives at once; edits by the review's id.
+// gives at once; edits by the review's or comment's id.
 
 export type ReviewEntry = Extract<HistoryEntry, { kind: "review" }>;
 
@@ -12,7 +12,7 @@ export interface OwnWrites {
   posts: GitHubPost[];
   /** Submitted reviews, as its history shows them. */
   reviews: ReviewEntry[];
-  /** New text for submitted reviews, by their id. */
+  /** New text for submitted reviews and comments on the PR, by their id. */
   edits: ReadonlyMap<string, string>;
 }
 
@@ -69,7 +69,7 @@ export function withOwnWrites(review: GitHubReview, own: OwnWrites): GitHubRevie
   const posted = new Set(conversation.map((post) => post.url));
   const listed = new Set(history.flatMap((entry) => (entry.kind === "review" ? [entry.url] : [])));
   const edited = <T extends { kind: string; id: string; body: string }>(item: T): T => {
-    const body = item.kind === "review" ? own.edits.get(item.id) : undefined;
+    const body = own.edits.get(item.id);
     return body === undefined ? item : { ...item, body };
   };
   const posts = own.posts.filter((post) => !posted.has(post.url));
@@ -90,8 +90,7 @@ export function stillOwn(own: OwnWrites, loaded: GitHubReview): OwnWrites {
   const posted = new Set(conversation.map((post) => post.url));
   const listed = new Set(reviews.map((entry) => entry.url));
   const bodies = new Map<string, string>();
-  for (const item of [...conversation.filter((post) => post.kind === "review"), ...reviews])
-    bodies.set(item.id, item.body);
+  for (const item of [...conversation, ...reviews]) bodies.set(item.id, item.body);
   return {
     posts: own.posts.filter((post) => !posted.has(post.url)),
     reviews: own.reviews.filter((entry) => !listed.has(entry.url)),

@@ -74,3 +74,22 @@ describe("a review's text changed here", () => {
     expect(stillOwn(own, caughtUp).edits.size).toBe(0);
   });
 });
+
+describe("a comment on the PR changed here", () => {
+  it("shows its new text at once, until a read has it", () => {
+    const comment = {
+      kind: "comment" as const,
+      id: "IC_1",
+      author: { ...viewer, bot: false },
+      body: "Thanks!",
+      createdAt: "2026-12-16T09:00:00Z",
+      url: "https://github.com/acme/shop/pull/1#issuecomment-1",
+      mine: true,
+    };
+    const own: OwnWrites = { ...NO_WRITES, edits: new Map([["IC_1", "Thanks, a lot!"]]) };
+    const fresh: GitHubReview = { ...read, conversation: [comment] };
+    expect(withOwnWrites(fresh, own).conversation?.[0]?.body).toBe("Thanks, a lot!");
+    expect(stillOwn(own, fresh).edits.size).toBe(1);
+    expect(stillOwn(own, { ...fresh, conversation: [{ ...comment, body: "Thanks, a lot!" }] }).edits.size).toBe(0);
+  });
+});

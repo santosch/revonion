@@ -39,6 +39,8 @@ export interface GitHubReviews {
   submit(pr: PrRef, headSha: string, event: ReviewEvent, body: string): Promise<{ id: string; url: string }>;
   /** Changes the text of a review submitted before. */
   editReview(reviewId: string, body: string): Promise<void>;
+  /** Changes the text of a comment on the PR as a whole. */
+  editPrComment(commentId: string, body: string): Promise<void>;
   /** Comments on the PR as a whole, in its conversation: public at once, not part of a review. */
   commentOnPr(pr: PrRef, body: string): Promise<GitHubPost>;
 }
@@ -515,6 +517,15 @@ export function githubReviews(token: string, client?: typeof graphql): GitHubRev
           updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId }
         }`,
         { id: reviewId, body }
+      );
+    },
+
+    async editPrComment(commentId, body) {
+      await github.request(
+        `mutation($id: ID!, $body: String!) {
+          updateIssueComment(input: { id: $id, body: $body }) { clientMutationId }
+        }`,
+        { id: commentId, body }
       );
     },
 

@@ -28,6 +28,7 @@ export { buildReviewDraft, draftToMarkdown, type ReviewDraft, type ReviewComment
 export { buildModel, type ReviewModel } from "./model/review-model";
 export { emptyAnswers, mergeAnswers, progress, type Progress } from "./model/answers";
 export { Avatar } from "./primitives/Avatar";
+export { Collapsible } from "./primitives/Collapsible";
 export { DiffOptionsList } from "./review/DiffOptionsList";
 export { SettingsWindow, type SettingsPane } from "./settings/SettingsWindow";
 export { Account, DiffSettings, Fact, KeyboardSettings, Setting } from "./settings/panes";

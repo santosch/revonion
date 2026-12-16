@@ -1,13 +1,16 @@
 import type { GitHubComment, GitHubThread } from "@revonion/schema";
-import { Check, ChevronRight, ExternalLink, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { Avatar } from "../primitives/Avatar";
 import { FileName } from "./CodeBlock";
 import { CardBody, CardHeader, CardItem, CardList } from "../primitives/Card";
 import { Comment } from "../primitives/Comment";
 import { Button } from "../primitives/Button";
 import { Collapsible } from "../primitives/Collapsible";
+import { GitHubMark } from "../primitives/GitHubMark";
+import { IconAction } from "../primitives/IconAction";
+import { ReplyForm } from "../primitives/ReplyForm";
 import { Markdown } from "../primitives/Markdown";
 import { EASE } from "../primitives/motion";
 import { useReview } from "../state/context";
@@ -45,15 +48,9 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
       tags={comment.pending && <GitHubTag>Pending</GitHubTag>}
       actions={
         onDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label="Delete reply"
-            data-rv-tip="Delete"
-            className="rv:rounded-md rv:p-1 rv:transition-colors rv:hover:bg-needs-soft rv:hover:text-needs-text"
-          >
+          <IconAction label="Delete" onClick={onDelete} reveal danger>
             <Trash2 className="rv:size-3.5" aria-hidden />
-          </button>
+          </IconAction>
         )
       }
     >
@@ -61,86 +58,6 @@ function CommentView({ comment, onDelete }: { comment: GitHubComment; onDelete?:
         {comment.body}
       </Markdown>
     </Comment>
-  );
-}
-
-/**
- * Writing a reply (or another answer on GitHub, or new text for one): Ctrl+Enter sends, Escape
- * closes while nothing is written (or changed).
- */
-export function ReplyForm({
-  onSend,
-  onClose,
-  placeholder = "Reply. It goes into your pending review. Ctrl+Enter sends.",
-  label = "Reply",
-  initial = "",
-}: {
-  onSend: (body: string) => Promise<void>;
-  onClose: () => void;
-  placeholder?: string;
-  label?: string;
-  /** The text it starts with, when it changes one. */
-  initial?: string;
-}) {
-  const [body, setBody] = useState(initial);
-  const changed = body.trim() !== initial.trim();
-  const [state, setState] = useState<{ sending: boolean; error?: string }>({ sending: false });
-  const send = () => {
-    if (!body.trim() || state.sending) return;
-    if (!changed) {
-      onClose();
-      return;
-    }
-    setState({ sending: true });
-    onSend(body.trim()).then(onClose, (error: unknown) =>
-      setState({ sending: false, error: (error as Error).message })
-    );
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      send();
-    } else if (event.key === "Escape" && (!body.trim() || !changed)) {
-      event.preventDefault();
-      onClose();
-    }
-  };
-  return (
-    <form
-      data-own-keys
-      className="rv:space-y-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
-    >
-      <textarea
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the form opens because the reviewer asked to reply
-        autoFocus
-        rows={2}
-        value={body}
-        onChange={(event) => setBody(event.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        aria-label={label}
-        className="rv:block rv:w-full rv:resize-y rv:rounded-lg rv:border rv:border-line-strong rv:bg-surface rv:px-3 rv:py-2 rv:font-sans rv:text-[13.5px] rv:leading-relaxed rv:transition-colors rv:placeholder:text-subtle rv:focus:border-accent rv:focus:outline-none"
-      />
-      <div className="rv:flex rv:items-center rv:justify-end rv:gap-2">
-        {state.error && <span className="rv:mr-auto rv:text-xs rv:text-needs-text">{state.error}</span>}
-        <Button variant="quiet" size="sm" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          type="submit"
-          disabled={!body.trim() || state.sending}
-          shortcut="Ctrl+Enter"
-        >
-          {label}
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -293,20 +210,14 @@ export function OnGitHub({
 }) {
   if (placement === "body") return <GitHubTag>In the review's text</GitHubTag>;
   if (!url) return sending ? <GitHubTag>Sending…</GitHubTag> : null;
+  const where = pending ? "Pending on GitHub: only you see it until the review is submitted" : "On GitHub";
   return (
-    <a
+    <IconAction
       href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="rv:inline-flex rv:items-center rv:gap-1 rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-accent"
-      data-rv-tip={
-        placement === "file" ? "On GitHub, on the file: its lines changed since the reviewed commit" : "On GitHub"
-      }
+      label={placement === "file" ? `${where}. It's on the file: its lines changed since the reviewed commit.` : where}
     >
-      {pending ? "Pending on GitHub" : "On GitHub"}
-      {placement === "file" && " (on the file)"}
-      <ExternalLink className="rv:size-3" aria-hidden />
-    </a>
+      <GitHubMark className="rv:size-3.5" />
+    </IconAction>
   );
 }
 

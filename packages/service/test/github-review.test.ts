@@ -331,6 +331,11 @@ describe("what was said on the PR as a whole", () => {
       url: "https://github.com/review",
     });
     await reviews.editReview("R1", "Looks good, one nit.");
+    await reviews.editPrComment("IC1", "Thanks!");
+    expect(sent.find((s) => s.query.includes("updateIssueComment("))?.variables).toEqual({
+      id: "IC1",
+      body: "Thanks!",
+    });
     expect(sent.find((s) => s.query.includes("updatePullRequestReview("))?.variables).toEqual({
       id: "R1",
       body: "Looks good, one nit.",
@@ -494,6 +499,7 @@ describe("the GitHub review on the local server", () => {
     },
     resolve: async (...args) => void calls.push(["resolve", ...args]),
     editReview: async (...args) => void calls.push(["edit review", ...args]),
+    editPrComment: async (...args) => void calls.push(["edit comment", ...args]),
     commentOnPr: async (...args) => {
       calls.push(["converse", ...args]);
       return {
@@ -542,6 +548,7 @@ describe("the GitHub review on the local server", () => {
     expect((await call("PATCH", "/reviews/PRR_1", { body: "Changed my mind." })).status).toBe(200);
     expect((await call("PATCH", "/reviews/PRR_1", { body: "" })).status).toBe(400);
     expect((await call("POST", "/conversation", { body: "Thanks!" })).status).toBe(201);
+    expect((await call("PATCH", "/conversation/IC_1", { body: "Thanks, again!" })).status).toBe(200);
     expect((await call("POST", "/conversation", { body: "" })).status).toBe(400);
     expect((await call("POST", "/submit", { headSha: REVIEWED, event: "APPROVE", body: "" })).status).toBe(201);
     expect((await call("POST", "/submit", { headSha: REVIEWED, event: "MERGE", body: "" })).status).toBe(400);
@@ -555,10 +562,12 @@ describe("the GitHub review on the local server", () => {
       "resolve",
       "edit review",
       "converse",
+      "edit comment",
       "submit",
     ]);
     expect(calls[6]).toEqual(["edit review", "PRR_1", "Changed my mind."]);
     expect(calls[7]).toEqual(["converse", pr, "Thanks!"]);
-    expect(calls[8]).toEqual(["submit", pr, REVIEWED, "APPROVE", ""]);
+    expect(calls[8]).toEqual(["edit comment", "IC_1", "Thanks, again!"]);
+    expect(calls[9]).toEqual(["submit", pr, REVIEWED, "APPROVE", ""]);
   });
 });

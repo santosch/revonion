@@ -1,6 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { cx } from "../util";
+import { IconAction } from "./IconAction";
 import { ZoomDialog } from "./ZoomDialog";
 
 /**
@@ -44,17 +44,9 @@ export function ZoomableImage({
         title={alt || "Image"}
         actions={
           original && (
-            <a
-              href={original}
-              target="_blank"
-              rel="noreferrer"
-              className={cx(
-                "rv:inline-flex rv:items-center rv:gap-1 rv:rounded-md rv:px-2 rv:py-1 rv:text-[13px] rv:text-muted",
-                "rv:transition-colors rv:hover:bg-sunken rv:hover:text-fg"
-              )}
-            >
-              Original <ExternalLink className="rv:size-3" aria-hidden />
-            </a>
+            <IconAction href={original} label="The original image">
+              <ExternalLink className="rv:size-4" aria-hidden />
+            </IconAction>
           )
         }
       >

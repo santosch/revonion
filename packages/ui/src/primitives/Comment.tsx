@@ -6,7 +6,8 @@ import { Avatar } from "./Avatar";
  * The one comment of the review, wherever one shows (a conversation at its lines, the PR's
  * conversation, the description, the comments that go to the author, your own at their lines):
  * who wrote it, small labels (bot, pending, a verdict), when (a link to it on GitHub), where it
- * belongs or leads (a decision, lines), its actions at the right, then its text, under the name.
+ * belongs or leads (a decision, lines), its actions at the right (edits show on hover), then its
+ * text, under the name.
  */
 export function Comment({
   author,
@@ -37,7 +38,7 @@ export function Comment({
     </span>
   );
   return (
-    <article className="rv:space-y-1.5" {...data}>
+    <article className="rv:group/item rv:space-y-1.5" {...data}>
       <header className="rv:flex rv:min-w-0 rv:flex-wrap rv:items-center rv:gap-x-2 rv:gap-y-1 rv:text-xs rv:text-muted">
         {author ? <Avatar who={author} size={18} /> : <span className="rv:size-[18px] rv:shrink-0" aria-hidden />}
         <span className="rv:font-medium rv:text-fg">{name}</span>
