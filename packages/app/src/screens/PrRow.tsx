@@ -1,5 +1,5 @@
 import type { Generation, PrRef } from "@revonion/schema";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronRight, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { useState } from "react";
 import { rowView, type DashboardRow } from "../dashboard";
 import { button, iconButton } from "../styles";
@@ -33,7 +33,7 @@ function GenerationStatus({
 }) {
   const last = generation.log.at(-1)?.message;
   return (
-    <p className="flex min-w-0 flex-1 items-center gap-1.5">
+    <p className="flex min-w-0 items-center gap-1.5">
       {generation.state === "running" ? (
         <>
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-(--rv-accent)" aria-hidden />
@@ -119,53 +119,75 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
   const draft = listing?.isDraft ?? review?.pr.isDraft;
   const [showLog, setShowLog] = useState(false);
 
-  // Two places, the same in every row: opening the review, then making one (or a new round).
-  const actions = (
-    <div className="grid shrink-0 grid-cols-[4.75rem_6.5rem] items-center gap-2">
-      <span className="flex">
-        {review && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onOpen(pr)}
-            aria-label={`Open the review of ${row.key}`}
-            className={`${button("primary", "sm")} w-full justify-center`}
-          >
-            {opening ? "Opening…" : "Open"}
-          </button>
-        )}
-      </span>
-      <span className="flex">
-        {view.generating && view.generation ? (
-          <button
-            type="button"
-            onClick={() => onCancel(view.generation!)}
-            aria-label={`Cancel generating ${row.key}`}
-            className={`${button("secondary", "sm")} w-full justify-center`}
-          >
-            Cancel
-          </button>
-        ) : (
-          view.generate && (
-            <button
-              type="button"
-              onClick={() => onGenerate(pr, view.generate === "new-round")}
-              aria-label={`${GENERATE[view.generate]}: ${row.key}`}
-              className={`${button("secondary", "sm")} w-full justify-center`}
-            >
-              {GENERATE[view.generate]}
-            </button>
-          )
-        )}
-      </span>
+  // One action at the right. With a review, it's Open; making the next round (or trying it again,
+  // or cancelling it while it runs) hangs on Open as an icon. Without one, Generate or Cancel.
+  const icon = "size-4";
+  const extra = review
+    ? view.generating && view.generation
+      ? {
+          label: "Cancel the new round",
+          run: () => onCancel(view.generation!),
+          icon: <X className={icon} aria-hidden />,
+        }
+      : view.generate === "new-round" || view.generate === "retry"
+        ? {
+            label: view.generate === "new-round" ? "New round: review the commits since" : "Try the new round again",
+            run: () => onGenerate(pr, view.generate === "new-round"),
+            icon: <RefreshCw className={icon} aria-hidden />,
+          }
+        : null
+    : null;
+  const actions = review ? (
+    <div className="flex shrink-0">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onOpen(pr)}
+        aria-label={`Open the review of ${row.key}`}
+        className={`${button("primary", "sm")} justify-center ${extra ? "rounded-r-none" : ""}`}
+      >
+        {opening ? "Opening…" : "Open"}
+      </button>
+      {extra && (
+        <button
+          type="button"
+          onClick={extra.run}
+          aria-label={`${extra.label}: ${row.key}`}
+          data-rv-tip={extra.label}
+          className={`${button("primary", "sm")} rounded-l-none border-l border-(--rv-on-accent)/25 px-2`}
+        >
+          {extra.icon}
+        </button>
+      )}
     </div>
+  ) : view.generating && view.generation ? (
+    <button
+      type="button"
+      onClick={() => onCancel(view.generation!)}
+      aria-label={`Cancel generating ${row.key}`}
+      className={button("secondary", "sm")}
+    >
+      Cancel
+    </button>
+  ) : (
+    view.generate && (
+      <button
+        type="button"
+        onClick={() => onGenerate(pr, view.generate === "new-round")}
+        aria-label={`${GENERATE[view.generate]}: ${row.key}`}
+        className={button("secondary", "sm")}
+      >
+        {GENERATE[view.generate]}
+      </button>
+    )
   );
 
   return (
     <li className="flex items-start gap-3.5 py-4">
       {author ? <Avatar who={author} size={32} /> : <span className="size-8 shrink-0" />}
-      <div className="min-w-0 flex-1 space-y-1.5">
-        {/* Title, its state on GitHub and what to do, centred on one line. */}
+      {/* Three lines on the left (the PR, its numbers, where its review and GitHub stand), its one
+          action at the right, centred on them; the log under it all. */}
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] gap-x-4">
         <div className="flex min-h-8 min-w-0 items-center gap-2">
           <a
             href={url}
@@ -176,11 +198,9 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             {title}
           </a>
           <PrStateTag state={listing?.state} draft={draft} />
-          <span className="ml-auto" />
-          {listing && <PrSignals listing={listing} aligned />}
-          {actions}
         </div>
-        <p className="truncate text-[13px] text-(--rv-muted)">
+        <div className="row-span-3 flex items-center">{actions}</div>
+        <p className="mt-1 truncate text-[13px] text-(--rv-muted)">
           {row.key}
           {author && ` · ${author.login}`}
           {listing && (
@@ -196,23 +216,25 @@ export function PrRow({ row, opening, busy, onOpen, onGenerate, onCancel }: Prop
             </>
           )}
         </p>
-        <div>
-          <div className="flex min-w-0 items-center gap-3 text-[13px]">
-            {/* Screen readers hear where generating stands, not every line of its log. */}
-            <span className="sr-only" aria-live="polite">
-              {view.generation ? STATE_SPOKEN[view.generation.state] : ""}
-            </span>
-            {listing && <Reviewers reviewers={listing.reviewers} />}
-            {view.generation ? (
-              <GenerationStatus
-                generation={view.generation}
-                showLog={showLog}
-                onToggleLog={() => setShowLog((shown) => !shown)}
-              />
-            ) : (
-              <ReviewStatus row={row} />
-            )}
-          </div>
+        <div className="mt-1.5 flex min-w-0 items-center gap-3 text-[13px]">
+          {/* Screen readers hear where generating stands, not every line of its log. */}
+          <span className="sr-only" aria-live="polite">
+            {view.generation ? STATE_SPOKEN[view.generation.state] : ""}
+          </span>
+          {listing && <Reviewers reviewers={listing.reviewers} />}
+          {view.generation ? (
+            <GenerationStatus
+              generation={view.generation}
+              showLog={showLog}
+              onToggleLog={() => setShowLog((shown) => !shown)}
+            />
+          ) : (
+            <ReviewStatus row={row} />
+          )}
+          {/* Where the PR stands on GitHub, last: whether it merges, and CI. */}
+          {listing && <PrSignals listing={listing} />}
+        </div>
+        <div className="col-span-2">
           <Collapsible open={showLog && Boolean(view.generation)} className="pt-1.5">
             {view.generation && <GenerationLog generation={view.generation} />}
           </Collapsible>

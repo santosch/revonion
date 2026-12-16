@@ -51,41 +51,24 @@ const CHECKS = {
   pending: { icon: LoaderCircle, label: "Checks running", tone: "rv:text-routine-text rv:animate-spin" },
 } as const;
 
-/**
- * The PR's state on GitHub at a glance: whether it merges, and CI. `aligned`, in a list, each has
- * its place whether it shows or not, so they line up from row to row.
- */
-export function PrSignals({
-  listing,
-  aligned = false,
-}: {
-  listing: Pick<PrListing, "checks" | "mergeable">;
-  aligned?: boolean;
-}) {
+/** The PR's state on GitHub at a glance: whether it merges, and CI. */
+export function PrSignals({ listing }: { listing: Pick<PrListing, "checks" | "mergeable"> }) {
   const checks = listing.checks ? CHECKS[listing.checks] : null;
-  const conflicts = listing.mergeable === "conflicting";
   return (
     <span className="rv:flex rv:shrink-0 rv:items-center rv:gap-2.5">
-      {(conflicts || aligned) && (
+      {listing.mergeable === "conflicting" && (
         <span
-          className={cx(
-            "rv:inline-flex rv:items-center rv:gap-1 rv:text-[12px] rv:text-needs-text",
-            aligned && "rv:w-[4.75rem] rv:justify-end",
-            !conflicts && "rv:invisible"
-          )}
-          data-rv-tip={conflicts ? "It has merge conflicts" : undefined}
-          aria-hidden={!conflicts}
+          className="rv:inline-flex rv:items-center rv:gap-1 rv:text-[12px] rv:text-needs-text"
+          data-rv-tip="It has merge conflicts"
         >
           <GitMerge className="rv:size-3.5" aria-hidden />
           Conflicts
         </span>
       )}
-      {checks ? (
+      {checks && (
         <span role="img" data-rv-tip={checks.label} aria-label={checks.label} className="rv:flex">
           <checks.icon className={cx("rv:size-4", checks.tone)} aria-hidden />
         </span>
-      ) : (
-        aligned && <span className="rv:size-4" aria-hidden />
       )}
     </span>
   );
