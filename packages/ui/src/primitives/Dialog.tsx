@@ -1,10 +1,12 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "../util";
+import { ScrollMarks } from "./ScrollMarks";
 
 /**
  * A modal dialog on the native <dialog> element: focus trap and Escape for free. "full" fills the
- * window, for content that needs all the room (a whole file, a diagram); "stage" is "full" without
+ * window, for content that needs all the room (a whole file, a diagram), with the marks of what is in
+ * it next to its scrollbar (warnings, comments); "stage" is "full" without
  * scrolling or padding, for content that places itself (pan and zoom).
  */
 export function Dialog({
@@ -26,6 +28,7 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // Closing goes through the dialog itself, whose close event tells the owner once.
   const close = () => ref.current?.close();
@@ -75,15 +78,25 @@ export function Dialog({
               </button>
             </div>
           </div>
-          <div
-            className={cx(
-              "rv:min-h-0 rv:flex-1",
-              size === "stage" ? "rv:relative rv:overflow-hidden" : "rv:[scrollbar-gutter:stable] rv:overflow-auto",
-              size === "small" && "rv:p-6"
-            )}
-          >
-            {children}
-          </div>
+          {size === "full" ? (
+            // What it scrolls, and next to its scrollbar where in it the warnings and comments are.
+            <div className="rv:relative rv:flex rv:min-h-0 rv:flex-1">
+              <div ref={scroller} className="rv:min-w-0 rv:flex-1 rv:[scrollbar-gutter:stable] rv:overflow-auto">
+                {children}
+              </div>
+              <ScrollMarks page={scroller} />
+            </div>
+          ) : (
+            <div
+              className={cx(
+                "rv:min-h-0 rv:flex-1",
+                size === "stage" ? "rv:relative rv:overflow-hidden" : "rv:[scrollbar-gutter:stable] rv:overflow-auto",
+                size === "small" && "rv:p-6"
+              )}
+            >
+              {children}
+            </div>
+          )}
         </div>
       )}
     </dialog>

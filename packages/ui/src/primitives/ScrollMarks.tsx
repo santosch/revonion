@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Avatar } from "../primitives/Avatar";
+import { Avatar } from "./Avatar";
 import { cx } from "../util";
 
-// Next to the page's scrollbar, where on the page there is something to look at: warnings, the
-// conversations on GitHub (with who started them) and the reviewer's own comments, at the height
-// they have on the page. A click scrolls there. What's on the page marks itself (`data-rv-mark`);
-// the marks follow as files open and fold.
+// Next to a scrollbar (the page's, a file shown full screen), where in what it scrolls there is
+// something to look at: warnings, the conversations on GitHub (with who started them) and the
+// reviewer's own comments, at the height they have there. A click scrolls there. What's on show
+// marks itself (`data-rv-mark`); the marks follow as files open and fold. A dialog over the page
+// has its own marks: the page's leave out what is in it.
 
 type Kind = "warning" | "thread" | "mine";
 
@@ -28,11 +29,13 @@ function marksIn(page: HTMLElement): Mark[] {
   // Nothing to find when the page fits.
   if (height <= page.clientHeight + 1) return [];
   const top = page.getBoundingClientRect().top - page.scrollTop;
+  const inDialog = page.closest("dialog");
   // The same warning or comment can be on the page twice (both sides of a split diff): marked once.
   const seen = new Set<string>();
   return [...page.querySelectorAll<HTMLElement>("[data-rv-mark]")].flatMap((element) => {
     const kind = element.dataset.rvMark as Kind;
     if (!(kind in LAYER)) return [];
+    if (element.closest("dialog") !== inDialog) return [];
     const box = element.getBoundingClientRect();
     if (box.height === 0) return [];
     const id = `${kind}:${element.dataset.rvId ?? element.dataset.rvLabel}`;

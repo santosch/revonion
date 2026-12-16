@@ -8,7 +8,7 @@ import { useReview } from "../state/context";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { PathNav } from "./PathNav";
 import { SidebarHandle } from "./SidebarHandle";
-import { ScrollMarks } from "./ScrollMarks";
+import { ScrollMarks } from "../primitives/ScrollMarks";
 import { Toasts } from "../primitives/Toasts";
 import { ReviewSettings } from "../settings/ReviewSettings";
 import { CodeNavigation } from "../code/CodeNavigation";
