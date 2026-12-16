@@ -65,7 +65,7 @@ revonion            # opens Revonion
 revonion install    # optional: adds Revonion to your app menu
 ```
 
-Revonion lists the pull requests that wait for your review and your own open ones. For each, it shows what GitHub knows: size, CI checks, conflicts, the reviewers and where each stands. Press **Generate** and the agents get to work on your machine, in a checkout of their own, so your working copies are never touched. Then open the review. Pasting a PR's link reviews any other one.
+Revonion lists the pull requests that wait for your review and your own open ones. For each, it shows what GitHub knows: size, CI checks, conflicts, the reviewers and where each stands. Press **Generate** and the agents get to work on your machine, in a checkout of their own, so your working copies are never touched. Then open the review. For any other PR, paste its link (or owner/repo#number) into the search: it comes up from GitHub, ready to generate.
 
 ## Reviewing
 

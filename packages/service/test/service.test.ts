@@ -375,6 +375,7 @@ describe("the local server", () => {
       generations,
       prs: {
         lists: async () => ({ viewer: viewerOf, reviewRequested: [listing], mine: [] }),
+        find: async (pr) => (pr.number === 482 ? listing : null),
         viewer: async () => ({ ...viewerOf, name: "Me", url: "https://github.com/me" }),
       },
       about: { token: "gh", storage: "/home/me/.local/share/revonion/reviews", version: "1.2.3" },
@@ -421,6 +422,9 @@ describe("the local server", () => {
         reviewRequested: [listing],
         mine: [],
       });
+      // One PR, pasted into the search: as the lists show it, or that GitHub has none.
+      expect(await (await fetch(`${at}/api/prs/acme/shop/482`)).json()).toEqual(listing);
+      expect((await fetch(`${at}/api/prs/acme/shop/7`)).status).toBe(404);
     } finally {
       withGenerations.close();
     }
@@ -428,6 +432,7 @@ describe("the local server", () => {
     expect(await (await get("/api/profile")).json()).toMatchObject({ github: null, error: "No GitHub access." });
     expect((await get("/api/generations")).status).toBe(503);
     expect((await get("/api/prs")).status).toBe(503);
+    expect((await get("/api/prs/acme/shop/1")).status).toBe(503);
   });
 
   it("says why viewed files aren't available", async () => {
@@ -535,6 +540,33 @@ describe("the PRs to review", () => {
     ]);
     expect(lookups).toEqual([{ o0: "acme", r0: "shop", n0: 5, o1: "gone", r1: "repo", n1: 3 }]);
     expect(lists.others?.map((pr) => [pr.number, pr.state])).toEqual([[5, "merged"]]);
+  });
+
+  it("look up one PR, open or done, and say when GitHub has none", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const call = async (_query: string, variables: Record<string, unknown>) => {
+      asked.push(variables);
+      if (variables.n === 3) {
+        // GitHub answers a repository out of reach with an error, and the viewer still in its data.
+        throw Object.assign(new Error("Could not resolve to a Repository"), {
+          data: { viewer: { login: "me" }, repository: null },
+        });
+      }
+      return { viewer: { login: "me" }, repository: { pullRequest: node(5, { state: "MERGED" }) } };
+    };
+    const fake = Object.assign(call, { defaults: () => fake, endpoint: {} }) as unknown as Parameters<
+      typeof githubPrFinder
+    >[1];
+    const finder = githubPrFinder("token", fake);
+    expect(await finder.find!({ owner: "acme", repo: "shop", number: 5 })).toMatchObject({
+      number: 5,
+      state: "merged",
+    });
+    expect(await finder.find!({ owner: "gone", repo: "repo", number: 3 })).toBeNull();
+    expect(asked).toEqual([
+      { o: "acme", r: "shop", n: 5 },
+      { o: "gone", r: "repo", n: 3 },
+    ]);
   });
 
   it("puts a reviewer asked again after their review back to waiting", () => {

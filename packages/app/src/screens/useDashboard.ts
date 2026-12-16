@@ -1,8 +1,16 @@
-import type { Generation, PrLists, PrRef, ReviewSummary } from "@revonion/schema";
+import type { Generation, PrListing, PrLists, PrRef, ReviewSummary } from "@revonion/schema";
 import { toastError } from "@revonion/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildDashboard } from "../dashboard";
-import { cancelGeneration, listGenerations, listPrs, listReviews, prKey, startGeneration } from "../local-server";
+import {
+  cancelGeneration,
+  findPr,
+  listGenerations,
+  listPrs,
+  listReviews,
+  prKey,
+  startGeneration,
+} from "../local-server";
 import type { GenerationSettings } from "../settings/generation";
 
 /** How often running generations are asked about. */
@@ -35,9 +43,14 @@ function cachePrs(prs: PrLists) {
 /**
  * The dashboard's data, kept fresh: the reviews on this machine, the PRs GitHub lists, and the
  * generations the server runs. All is read when the dashboard shows and when the window comes back
- * into view; generations are polled while one runs.
+ * into view; generations are polled while one runs. A PR pasted into the search is looked up.
  */
-export function useDashboard(initialReviews: ReviewSummary[], settings: GenerationSettings) {
+export function useDashboard(
+  initialReviews: ReviewSummary[],
+  settings: GenerationSettings,
+  /** A PR pasted into the search: looked up on GitHub when it's in neither of its lists. */
+  lookup: PrRef | null = null
+) {
   const [reviews, setReviews] = useState(initialReviews);
   // What GitHub listed last time shows at once; the answer to asking again replaces it in place.
   const [prs, setPrs] = useState<PrLists | null>(cachedPrs);
@@ -149,7 +162,35 @@ export function useDashboard(initialReviews: ReviewSummary[], settings: Generati
     [loadGenerations]
   );
 
-  const dashboard = useMemo(() => buildDashboard(prs, reviews, generations), [prs, reviews, generations]);
+  // The pasted PR, as GitHub lists it: looked up once per PR, unless one of the lists has it.
+  const lookupKey = lookup ? prKey(lookup) : null;
+  const listed =
+    lookupKey !== null && [...(prs?.reviewRequested ?? []), ...(prs?.mine ?? [])].some((l) => prKey(l) === lookupKey);
+  const [found, setFound] = useState<{ key: string; listing: PrListing | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!lookup || listed) return;
+    const key = prKey(lookup);
+    let current = true;
+    findPr(lookup).then(
+      (listing) => current && setFound({ key, listing, error: null }),
+      (error: unknown) => current && setFound({ key, listing: null, error: message(error) })
+    );
+    return () => {
+      current = false;
+    };
+    // The PR is the lookup, by its key.
+  }, [lookupKey, listed]);
+  const lookedUp =
+    lookupKey === null || listed
+      ? null
+      : found?.key === lookupKey
+        ? found
+        : { key: lookupKey, listing: null, error: null };
+
+  const dashboard = useMemo(
+    () => buildDashboard(prs, reviews, generations, lookedUp?.listing ?? null),
+    [prs, reviews, generations, lookedUp?.listing]
+  );
 
   return {
     dashboard,
@@ -160,6 +201,8 @@ export function useDashboard(initialReviews: ReviewSummary[], settings: Generati
     /** GitHub is being asked for the lists right now. */
     prsLoading,
     errors: { prs: prsError, generations: generationsError },
+    /** The pasted PR's lookup: under way (no listing, no error), found, or why not. */
+    lookup: lookedUp,
     generate,
     cancel,
     refresh,

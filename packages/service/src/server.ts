@@ -135,6 +135,23 @@ async function api(options: ServerOptions, request: IncomingMessage, url: URL): 
     return [200, await options.prs.lists(others)];
   }
 
+  // One PR looked up, e.g. pasted into the search: as the lists show it.
+  const lookup = /^\/api\/prs\/([^/]+)\/([^/]+)\/(\d+)$/.exec(url.pathname);
+  if (lookup && request.method === "GET") {
+    if (!options.prs || options.prs instanceof Error || !options.prs.find) {
+      throw new HttpError(503, options.prs instanceof Error ? options.prs.message : "Looking up PRs isn't available.");
+    }
+    const pr = {
+      owner: decodeURIComponent(lookup[1]!),
+      repo: decodeURIComponent(lookup[2]!),
+      number: Number(lookup[3]),
+    };
+    const found = await options.prs.find(pr);
+    if (!found)
+      throw new HttpError(404, `GitHub has no PR ${pr.owner}/${pr.repo}#${pr.number} that this token can see.`);
+    return [200, found];
+  }
+
   if (url.pathname === "/api/profile" && request.method === "GET") return [200, await profile(options)];
   if (url.pathname === "/api/updates" && request.method === "GET") {
     if (!options.updates) throw new HttpError(404, "Updates aren't checked here.");

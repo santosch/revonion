@@ -18,7 +18,7 @@ import type { GenerationSettings } from "../settings/generation";
 import type { SettingsSection } from "../settings/sections";
 import type { Updates } from "../settings/updates";
 import type { Theme } from "../theme";
-import { button, iconButton, textInput } from "../styles";
+import { iconButton, textInput } from "../styles";
 import { UpdateButton } from "../UpdateButton";
 import { PrRow } from "./PrRow";
 import { useDashboard } from "./useDashboard";
@@ -50,7 +50,7 @@ function FilterBar({
           type="search"
           value={filter.text}
           onChange={(event) => onChange({ ...filter, text: event.target.value })}
-          placeholder="Search by title, repository, number or author"
+          placeholder="Search by title, repository, number or author, or paste a PR's link"
           className={`${textInput} w-full pl-9`}
         />
       </label>
@@ -146,6 +146,8 @@ function Section({
   empty?: string;
 }) {
   const shown = rows.filter((row) => matches(row, filter));
+  // Searching for one PR by its link, only where it is shows.
+  if (parsePrLink(filter.text) && shown.length === 0) return null;
   if (rows.length === 0 && !empty) return null;
   const filtered = isFiltering(filter);
   return (
@@ -196,17 +198,17 @@ interface Props {
 
 /** The app on `revonion serve`: your PRs, their reviews, and generating new ones. */
 export function Dashboard({ reviews, error, onLoaded, theme, settings, onSettings, updates }: Props) {
-  const data = useDashboard(reviews, settings);
+  const [filter, setFilter] = useState<PrFilter>(NO_FILTER);
+  // A PR's link (or owner/repo#number) in the search: it shows, from GitHub if no list has it.
+  const pasted = parsePrLink(filter.text);
+  const data = useDashboard(reviews, settings, pasted);
   // The review the app was asked to show and couldn't: said once.
   useEffect(() => {
     if (error) showToast({ tone: "error", title: "The review didn't open", text: error });
   }, [error]);
   const { dashboard, errors } = data;
-  const [filter, setFilter] = useState<PrFilter>(NO_FILTER);
   const [opening, setOpening] = useState<string | null>(null);
 
-  const [link, setLink] = useState("");
-  const [linkError, setLinkError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   // When the dashboard opened: the greeting fits the time of day then.
   const [openedAt] = useState(() => new Date());
@@ -317,6 +319,19 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
 
           {/* Lists read earlier (also on an earlier start) stay while GitHub is asked again, and when a
               refresh fails, so their reviews stay reachable. The first time, rows hold their place. */}
+          {/* The PR pasted into the search, when no list has it: from GitHub, to generate its review. */}
+          {data.lookup &&
+            (dashboard.found.length > 0 ? (
+              <Section title="On GitHub" rows={dashboard.found} filter={NO_FILTER} {...rows} />
+            ) : data.lookup.error ? (
+              <section className="space-y-1">
+                <h2 className="text-sm font-semibold">On GitHub</h2>
+                <p className="py-3 text-[13px] text-(--rv-needs-text)">{data.lookup.error}</p>
+              </section>
+            ) : (
+              !data.lookup.listing && <SkeletonSection title="On GitHub" rows={1} />
+            ))}
+
           {data.prsLoaded ? (
             <>
               <Section
@@ -342,37 +357,6 @@ export function Dashboard({ reviews, error, onLoaded, theme, settings, onSetting
               <SkeletonSection title="Your open PRs" rows={2} />
             </>
           )}
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const pr = parsePrLink(link);
-              setLinkError(pr ? null : "That isn't a GitHub PR link (or owner/repo#number).");
-              if (pr) void data.generate(pr).then((started) => started && setLink(""));
-            }}
-            className="space-y-2"
-          >
-            <h2 className="text-sm font-semibold">Review another PR</h2>
-            <div className="flex gap-2">
-              <input
-                value={link}
-                onChange={(event) => setLink(event.target.value)}
-                placeholder="Paste its link, or owner/repo#number"
-                aria-label="PR link"
-                aria-invalid={linkError !== null}
-                aria-describedby={linkError ? "pr-link-error" : undefined}
-                className={textInput}
-              />
-              <button type="submit" disabled={!link.trim()} className={button("secondary")}>
-                Generate
-              </button>
-            </div>
-            {linkError && (
-              <p id="pr-link-error" className="text-[13px] text-(--rv-needs-text)">
-                {linkError}
-              </p>
-            )}
-          </form>
         </div>
       </main>
       <Toasts />

@@ -3,6 +3,7 @@ import {
   parseBundle,
   type AnalysisSettings,
   type Generation,
+  type PrListing,
   type PrLists,
   type PrRef,
   type Profile,
@@ -222,6 +223,12 @@ export function parsePrLink(text: string): PrRef | null {
   const short = /^([^/\s#]+)\/([^/\s#]+)#(\d+)$/.exec(trimmed);
   const match = link ?? short;
   return match ? { owner: match[1]!, repo: match[2]!, number: Number(match[3]) } : null;
+}
+
+/** One PR as the lists show it, looked up on GitHub (e.g. pasted into the search). */
+export async function findPr(pr: PrRef): Promise<PrListing> {
+  const path = [pr.owner, pr.repo, String(pr.number)].map(encodeURIComponent).join("/");
+  return body<PrListing>(await call(`/api/prs/${path}`));
 }
 
 /** A PR as one string, e.g. to key lists by. */

@@ -217,4 +217,28 @@ describe("a pasted PR", () => {
     expect(parsePrLink(" acme/shop#7 ")).toEqual({ owner: "acme", repo: "shop", number: 7 });
     expect(parsePrLink("not a PR")).toBeNull();
   });
+
+  it("matches that PR only, wherever it is", () => {
+    const { reviewRequested, mine } = buildDashboard(
+      { viewer, reviewRequested: [listing(1, "a", { title: "acme shop 12" })], mine: [listing(12)] },
+      [],
+      []
+    );
+    const rows = [...reviewRequested, ...mine];
+    const shown = (text: string) => rows.filter((row) => matches(row, { ...NO_FILTER, text })).map((r) => r.pr.number);
+    expect(shown("https://github.com/acme/shop/pull/12")).toEqual([12]);
+    expect(shown("acme/shop#1")).toEqual([1]);
+  });
+
+  it("from GitHub is a section of its own, unless a list has it already", () => {
+    const lists = { viewer, reviewRequested: [listing(1)], mine: [] };
+    const found = (pr: PrListing, reviews: ReviewSummary[] = []) => buildDashboard(lists, reviews, [], pr);
+    expect(found(listing(7)).found.map((r) => [r.pr.number, r.listing?.title])).toEqual([[7, "PR 7"]]);
+    // In a list already: shown there only.
+    expect(found(listing(1)).found).toEqual([]);
+    // A review on this machine: its row among the others gets GitHub's listing.
+    const withReview = found(listing(9, "new"), [review(9)]);
+    expect(withReview.found).toEqual([]);
+    expect(withReview.others.map((r) => [r.pr.number, r.listing?.headSha, r.newCommits])).toEqual([[9, "new", true]]);
+  });
 });

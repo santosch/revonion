@@ -8,6 +8,8 @@ import { BATCH, prName } from "./github-graphql.ts";
 export interface PrFinder {
   /** The lists, and the PRs `others` names that are in neither (the PRs of other reviews). */
   lists(others?: PrRef[]): Promise<PrLists>;
+  /** One PR, open or not, as the lists show it; null where GitHub has none (or none in reach). */
+  find?(pr: PrRef): Promise<PrListing | null>;
   /** Who is signed in. */
   viewer?(): Promise<NonNullable<Profile["github"]>>;
 }
@@ -208,6 +210,23 @@ export function githubPrFinder(token: string, request: typeof graphql = graphql)
         mine: mine.found.map((node) => listingOf(node, viewer.login)),
         others: (await byNumber(rest)).map((node) => listingOf(node, viewer.login)),
       };
+    },
+
+    async find(pr) {
+      type Answer = { viewer: { login: string }; repository: { pullRequest: PrNode | null } | null };
+      // A repository that's gone or out of reach answers with nothing for it, not a failure.
+      const result = await gql<Answer>(
+        `query($o: String!, $r: String!, $n: Int!) {
+          viewer { login }
+          repository(owner: $o, name: $r) { pullRequest(number: $n) { ${PR_FIELDS} } }
+        }`,
+        { o: pr.owner, r: pr.repo, n: pr.number }
+      ).catch((error: { data?: Answer }) => {
+        if (error.data?.viewer) return error.data;
+        throw error;
+      });
+      const node = result.repository?.pullRequest;
+      return node ? listingOf(node, result.viewer.login) : null;
     },
 
     async viewer() {
