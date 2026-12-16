@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { isWhitespaceSensitive, type LineComment, type Warning } from "@revonion/schema";
+import { AnimatePresence, motion } from "motion/react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -49,6 +50,7 @@ import { CodeHover } from "./CodeHover";
 import { factFits, useFileFacts, type FileFacts } from "./code-facts";
 import { CodeNavContext, isMac } from "./code-nav";
 import { Kbd } from "../primitives/Kbd";
+import { UNFOLD } from "../primitives/motion";
 import { useTooltips } from "../primitives/useTooltips";
 
 // Code is laid out as one grid: every row shares the same columns, so the two halves of a
@@ -272,10 +274,16 @@ function AddComment({
   );
 }
 
-/** A row under a line for its comments: the content sits in the code column of the line's side. */
+/**
+ * A row under a line for its comments: the content sits in the code column of the line's side. It
+ * folds in and out, inside an AnimatePresence (rows there when the view comes up just show).
+ */
 function CommentRow({ column, warning = false, children }: { column: number; warning?: boolean; children: ReactNode }) {
   return (
-    <div className="rv:col-span-full rv:grid rv:grid-cols-subgrid rv:border-y rv:border-line rv:bg-canvas rv:font-sans">
+    <motion.div
+      {...UNFOLD}
+      className="rv:col-span-full rv:grid rv:grid-cols-subgrid rv:overflow-y-clip rv:border-y rv:border-line rv:bg-canvas rv:font-sans"
+    >
       <div
         className={cx(
           "rv:min-w-0 rv:space-y-3 rv:py-3 rv:pr-[3ch]",
@@ -285,7 +293,7 @@ function CommentRow({ column, warning = false, children }: { column: number; war
       >
         {children}
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -471,11 +479,15 @@ function UsageRow({ line, half }: { line: CodeLine; half?: "left" | "right" | un
   const shared = useShared();
   const usage = usageAt(shared, line, half);
   const open = useStore(shared.view, (s) => (usage ? s.openUsages.has(usage.line) : false));
-  if (!usage || !shared.usages || !open) return null;
+  const shown = usage && shared.usages && open ? { usage, link: shared.usages.link } : null;
   return (
-    <CommentRow column={codeColumn(shared.mode, "new")}>
-      <UsageList usage={usage} link={shared.usages.link} />
-    </CommentRow>
+    <AnimatePresence initial={false}>
+      {shown && (
+        <CommentRow key="usages" column={codeColumn(shared.mode, "new")}>
+          <UsageList usage={shown.usage} link={shown.link} />
+        </CommentRow>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -546,7 +558,7 @@ function PlaceNotes({ side, no }: { side: Side; no: number }) {
     />
   );
   return (
-    <>
+    <AnimatePresence initial={false}>
       {threads?.map((thread) => (
         <CommentRow key={thread.id} column={column}>
           <GitHubThreadView thread={thread} />
@@ -573,7 +585,7 @@ function PlaceNotes({ side, no }: { side: Side; no: number }) {
           {form(writing.startLine, writing.endLine, false)}
         </CommentRow>
       )}
-    </>
+    </AnimatePresence>
   );
 }
 

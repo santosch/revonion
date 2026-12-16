@@ -1,5 +1,6 @@
 import type { Group, Hunk, OutlineEntry, Warning } from "@revonion/schema";
 import { ChevronRight, FileCode } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { FileDiff } from "../code/FileDiff";
 import { CodeWarningsContext, warningsOn } from "../code/warnings";
@@ -8,6 +9,8 @@ import { groupFiles, type GroupFile } from "../model/review-model";
 import { CODE_FRAME, CODE_INSET } from "../primitives/layout";
 import { useReview } from "../state/context";
 import { cx } from "../util";
+import { Collapsible } from "../primitives/Collapsible";
+import { UNFOLD } from "../primitives/motion";
 import { AnchorExcerpt } from "./AnchorExcerpt";
 import { WarningCount } from "./WarningCount";
 
@@ -93,11 +96,9 @@ function OutlineRow({
         <WarningCount warnings={warnings} />
         <span className={cx("rv:ml-auto rv:shrink-0 rv:text-xs", CHANGE_CLASS[entry.change])}>{entry.change}</span>
       </button>
-      {open && (
-        <div className="rv:pb-3">
-          <AnchorExcerpt anchor={entry.anchor} openFile={openFile} />
-        </div>
-      )}
+      <Collapsible open={open} className="rv:pb-3">
+        <AnchorExcerpt anchor={entry.anchor} openFile={openFile} />
+      </Collapsible>
     </li>
   );
 }
@@ -135,61 +136,67 @@ function FileRow({
     if (target?.path === file.path) setOpen(true);
   }
   const stats = countLines(hunks);
-  if (open) {
-    return (
-      <FileDiff
-        file={file}
-        hunks={hunks}
-        mode={diffMode}
-        stats={stats}
-        onCollapse={() => setOpen(false)}
-        describeOther={(hunk) => {
-          const owner = model.groupByHunk.get(hunk.id);
-          return owner ? `Changed lines from “${owner.title}”` : "Changed lines from another group";
-        }}
-      />
-    );
-  }
   const title = file.previousPath ? `${file.previousPath} → ${file.path}` : file.path;
   const slash = title.lastIndexOf("/") + 1;
+  // The folded row and the open code fold into each other.
   return (
-    <div>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-expanded={false}
-        className={cx(
-          "rv:flex rv:h-11 rv:w-full rv:items-center rv:gap-2.5 rv:text-left rv:text-[13px] rv:transition-colors rv:hover:bg-sunken",
-          CODE_INSET
-        )}
-      >
-        <ChevronRight className="rv:size-3.5 rv:shrink-0 rv:text-subtle" aria-hidden />
-        <FileCode className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
-        <span className="rv:min-w-0 rv:truncate rv:font-mono">
-          <span className="rv:text-muted">{title.slice(0, slash)}</span>
-          <span className="rv:font-medium rv:text-fg">{title.slice(slash)}</span>
-        </span>
-        <WarningCount warnings={fileWarnings} />
-        {STATUS[file.status] && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{STATUS[file.status]}</span>}
-        {aside && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{aside}</span>}
-        <span className="rv:ml-auto rv:shrink-0 rv:font-mono rv:text-xs rv:tabular-nums">
-          <span className="rv:text-add">+{stats.additions}</span>{" "}
-          <span className="rv:text-del">−{stats.deletions}</span>
-        </span>
-      </button>
-      {outline.length > 0 && (
-        <ul className="rv:pb-2">
-          {outline.map((entry) => (
-            <OutlineRow
-              key={`${entry.anchor.startLine}:${entry.kind}:${entry.name}`}
-              entry={entry}
-              warnings={warningsOn(fileWarnings, file.path, entry.anchor)}
-              openFile={() => setOpen(true)}
-            />
-          ))}
-        </ul>
+    <AnimatePresence initial={false}>
+      {open ? (
+        <motion.div key="code" {...UNFOLD} className="rv:overflow-y-clip">
+          <FileDiff
+            file={file}
+            hunks={hunks}
+            mode={diffMode}
+            stats={stats}
+            onCollapse={() => setOpen(false)}
+            describeOther={(hunk) => {
+              const owner = model.groupByHunk.get(hunk.id);
+              return owner ? `Changed lines from “${owner.title}”` : "Changed lines from another group";
+            }}
+          />
+        </motion.div>
+      ) : (
+        <motion.div key="folded" {...UNFOLD} className="rv:overflow-y-clip">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-expanded={false}
+            className={cx(
+              "rv:flex rv:h-11 rv:w-full rv:items-center rv:gap-2.5 rv:text-left rv:text-[13px] rv:transition-colors rv:hover:bg-sunken",
+              CODE_INSET
+            )}
+          >
+            <ChevronRight className="rv:size-3.5 rv:shrink-0 rv:text-subtle" aria-hidden />
+            <FileCode className="rv:size-4 rv:shrink-0 rv:text-muted" aria-hidden />
+            <span className="rv:min-w-0 rv:truncate rv:font-mono">
+              <span className="rv:text-muted">{title.slice(0, slash)}</span>
+              <span className="rv:font-medium rv:text-fg">{title.slice(slash)}</span>
+            </span>
+            <WarningCount warnings={fileWarnings} />
+            {STATUS[file.status] && (
+              <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{STATUS[file.status]}</span>
+            )}
+            {aside && <span className="rv:shrink-0 rv:text-xs rv:text-subtle">{aside}</span>}
+            <span className="rv:ml-auto rv:shrink-0 rv:font-mono rv:text-xs rv:tabular-nums">
+              <span className="rv:text-add">+{stats.additions}</span>{" "}
+              <span className="rv:text-del">−{stats.deletions}</span>
+            </span>
+          </button>
+          {outline.length > 0 && (
+            <ul className="rv:pb-2">
+              {outline.map((entry) => (
+                <OutlineRow
+                  key={`${entry.anchor.startLine}:${entry.kind}:${entry.name}`}
+                  entry={entry}
+                  warnings={warningsOn(fileWarnings, file.path, entry.anchor)}
+                  openFile={() => setOpen(true)}
+                />
+              ))}
+            </ul>
+          )}
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 }
 

@@ -26,6 +26,7 @@ import { Lead, PageHeader, SectionTitle } from "../primitives/Typography";
 import { TriageDot } from "../review/tags";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
+import { Collapsible } from "../primitives/Collapsible";
 import { RowButton, RowList } from "../primitives/RowList";
 
 function Stat({ label, value, total }: { label: string; value: number; total: number }) {
@@ -261,20 +262,22 @@ function CopyAsComment({ markdown }: { markdown: string }) {
             ? "Couldn't copy, see the preview"
             : "Copy as one comment"}
       </Button>
-      <button
-        type="button"
-        onClick={() => setPreview((p) => !p)}
-        aria-expanded={preview}
-        className="rv:flex rv:items-center rv:gap-1.5 rv:text-[13px] rv:text-muted rv:transition-colors rv:hover:text-fg"
-      >
-        <ChevronRight className={cx("rv:size-4 rv:transition-transform", preview && "rv:rotate-90")} aria-hidden />
-        Preview the comment
-      </button>
-      {preview && (
-        <pre className="rv:max-h-[60vh] rv:overflow-auto rv:rounded-lg rv:bg-sunken rv:p-4 rv:font-mono rv:text-[12px] rv:whitespace-pre-wrap">
-          {markdown}
-        </pre>
-      )}
+      <div>
+        <button
+          type="button"
+          onClick={() => setPreview((p) => !p)}
+          aria-expanded={preview}
+          className="rv:flex rv:items-center rv:gap-1.5 rv:text-[13px] rv:text-muted rv:transition-colors rv:hover:text-fg"
+        >
+          <ChevronRight className={cx("rv:size-4 rv:transition-transform", preview && "rv:rotate-90")} aria-hidden />
+          Preview the comment
+        </button>
+        <Collapsible open={preview} className="rv:pt-4">
+          <pre className="rv:max-h-[60vh] rv:overflow-auto rv:rounded-lg rv:bg-sunken rv:p-4 rv:font-mono rv:text-[12px] rv:whitespace-pre-wrap">
+            {markdown}
+          </pre>
+        </Collapsible>
+      </div>
     </section>
   );
 }

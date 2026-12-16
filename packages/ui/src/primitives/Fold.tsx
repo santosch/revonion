@@ -1,9 +1,8 @@
 import { ChevronDown } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { cx } from "../util";
 import { CARD } from "./layout";
-import { EASE } from "./motion";
+import { Collapsible } from "./Collapsible";
 
 /**
  * A card that sums up what would crowd the page, e.g. a long list, in one row: a click on it slides
@@ -41,19 +40,9 @@ export function Fold({
           aria-hidden
         />
       </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={EASE}
-            className="rv:overflow-hidden"
-          >
-            <div className="rv:border-t rv:border-line">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Collapsible open={open} className="rv:border-t rv:border-line">
+        {children}
+      </Collapsible>
     </div>
   );
 }

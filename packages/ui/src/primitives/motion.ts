@@ -15,3 +15,16 @@ export const slide: Variants = {
 
 /** The map's selection highlight glides to its new place. */
 export const GLIDE: Transition = { type: "spring", stiffness: 500, damping: 40, mass: 0.8 };
+
+/**
+ * What folds open and shut (a list in a card, a conversation, a comment under its line): its height
+ * grows from nothing as it fades in, and shrinks away as it fades out. Use it inside AnimatePresence,
+ * clipped vertically (`rv:overflow-y-clip`: unlike hidden, it leaves sticky headers and scrollbars
+ * inside working, and what is wider than it as it was).
+ */
+export const UNFOLD = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: "auto", opacity: 1 },
+  exit: { height: 0, opacity: 0 },
+  transition: EASE,
+} as const;

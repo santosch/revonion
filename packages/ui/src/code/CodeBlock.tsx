@@ -1,4 +1,4 @@
-import { ChevronDown, FileCode } from "lucide-react";
+import { ChevronRight, FileCode } from "lucide-react";
 import type { ReactNode } from "react";
 import { CODE_FRAME, CODE_INSET } from "../primitives/layout";
 import { cx } from "../util";
@@ -60,7 +60,7 @@ export function CodeBlock({
             aria-expanded
             className="rv:flex rv:min-w-0 rv:flex-1 rv:items-center rv:gap-2.5 rv:self-stretch rv:text-left rv:transition-colors rv:hover:text-accent"
           >
-            <ChevronDown className="rv:size-3.5 rv:shrink-0 rv:text-subtle" aria-hidden />
+            <ChevronRight className="rv:size-3.5 rv:shrink-0 rv:rotate-90 rv:text-subtle" aria-hidden />
             {heading}
           </button>
         ) : (

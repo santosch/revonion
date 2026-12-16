@@ -1,12 +1,15 @@
 import type { GitHubComment, GitHubThread } from "@revonion/schema";
 import { Check, ChevronRight, ExternalLink, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState, type KeyboardEvent } from "react";
 import { Avatar } from "../primitives/Avatar";
 import { FileName } from "./CodeBlock";
 import { CardBody, CardHeader, CardItem, CardList } from "../primitives/Card";
 import { Comment } from "../primitives/Comment";
 import { Button } from "../primitives/Button";
+import { Collapsible } from "../primitives/Collapsible";
 import { Markdown } from "../primitives/Markdown";
+import { EASE } from "../primitives/motion";
 import { useReview } from "../state/context";
 import type { GitHubStatus } from "../state/useGitHubReview";
 import { cx, plural } from "../util";
@@ -191,8 +194,6 @@ function Comments({
   );
 }
 
-/** A conversation on GitHub at its lines; a resolved one folds into one line until it's opened. */
-/** Where a conversation is, for the marks next to the scrollbar: who started it, and how. */
 const threadMark = (first: GitHubComment, resolved: boolean) => ({
   "data-rv-mark": "thread",
   "data-rv-id": first.id,
@@ -201,46 +202,56 @@ const threadMark = (first: GitHubComment, resolved: boolean) => ({
   "data-rv-avatar": first.author.avatarUrl,
   ...(resolved ? { "data-rv-resolved": "" } : {}),
 });
-
+/**
+ * A conversation on GitHub at its lines. A resolved one folds into one line until it's opened: the
+ * same line folds it again, its chevron turned, and the conversation slides open and shut.
+ */
 export function GitHubThreadView({ thread }: { thread: GitHubThread }) {
   const github = useReview((s) => s.github);
   const [open, setOpen] = useState(!thread.resolved);
   const first = thread.comments[0];
   if (!first) return null;
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        {...threadMark(first, true)}
-        className="rv:flex rv:w-full rv:min-w-0 rv:items-center rv:gap-2 rv:text-left rv:text-xs rv:text-muted rv:transition-colors rv:hover:text-fg"
-      >
-        <ChevronRight className="rv:size-3.5 rv:shrink-0" aria-hidden />
-        <span className="rv:shrink-0">Resolved conversation</span>
-        <Avatar who={first.author} size={16} />
-        <span className="rv:min-w-0 rv:truncate">{first.body.replace(/\s+/g, " ").slice(0, 160)}</span>
-        <span className="rv:shrink-0">· {plural(thread.comments.length, "comment")}</span>
-      </button>
-    );
-  }
+  const header = thread.resolved || thread.outdated;
   return (
-    <section
-      className="rv:space-y-3"
-      aria-label={`Conversation started by ${first.author.login}`}
-      {...threadMark(first, thread.resolved)}
-    >
-      {(thread.resolved || thread.outdated) && (
-        <p className="rv:flex rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
+    <section aria-label={`Conversation started by ${first.author.login}`} {...threadMark(first, thread.resolved)}>
+      {header && (
+        <div className="rv:flex rv:min-w-0 rv:items-center rv:gap-2 rv:text-xs rv:text-muted">
           {thread.resolved && (
-            <button type="button" onClick={() => setOpen(false)} className="rv:hover:text-fg">
-              Resolved · fold
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((o) => !o)}
+              className="rv:flex rv:min-w-0 rv:flex-1 rv:items-center rv:gap-2 rv:text-left rv:transition-colors rv:hover:text-fg"
+            >
+              <ChevronRight
+                className={cx("rv:size-3.5 rv:shrink-0 rv:transition-transform", open && "rv:rotate-90")}
+                aria-hidden
+              />
+              <span className="rv:shrink-0">Resolved conversation</span>
+              <AnimatePresence initial={false}>
+                {!open && (
+                  <motion.span
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={EASE}
+                    className="rv:flex rv:min-w-0 rv:items-center rv:gap-2"
+                  >
+                    <Avatar who={first.author} size={16} />
+                    <span className="rv:min-w-0 rv:truncate">{first.body.replace(/\s+/g, " ").slice(0, 160)}</span>
+                    <span className="rv:shrink-0">· {plural(thread.comments.length, "comment")}</span>
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </button>
           )}
           {thread.outdated && <GitHubTag>Outdated</GitHubTag>}
-        </p>
+        </div>
       )}
-      <Comments thread={thread} comments={thread.comments} github={github} />
-      <ThreadActions thread={thread} github={github} />
+      <Collapsible open={open} className={cx("rv:space-y-3", header && "rv:pt-3")}>
+        <Comments thread={thread} comments={thread.comments} github={github} />
+        <ThreadActions thread={thread} github={github} />
+      </Collapsible>
     </section>
   );
 }

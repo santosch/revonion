@@ -13,6 +13,7 @@ import { VerdictTag } from "../review/tags";
 import { Visuals } from "../review/Visuals";
 import { useReview } from "../state/context";
 import { cx, plural } from "../util";
+import { Collapsible } from "../primitives/Collapsible";
 
 const MISMATCH_LABEL: Record<Mismatch["kind"], string> = {
   unstated: "Not in the description",
@@ -31,7 +32,7 @@ function ChecksLine({ evidence }: { evidence: Evidence[] }) {
     count("neutral") > 0 && `${count("neutral")} without result`,
   ].filter(Boolean);
   return (
-    <section className="rv:space-y-3">
+    <section>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -45,7 +46,9 @@ function ChecksLine({ evidence }: { evidence: Evidence[] }) {
         <span className="rv:font-medium">{plural(evidence.length, "check")}:</span>
         <span className={count("fail") > 0 ? "rv:text-needs-text" : "rv:text-muted"}>{parts.join(", ")}</span>
       </button>
-      {open && <EvidenceList evidence={evidence} />}
+      <Collapsible open={open} className="rv:pt-3">
+        <EvidenceList evidence={evidence} />
+      </Collapsible>
     </section>
   );
 }
