@@ -27,7 +27,7 @@ const USAGE = `How alike Revonion's reviews of the same PR are, run after run.
   pnpm eval stats <bundle.json>... [--pages]
       What a reviewer reads in a review: pages, words, minutes, and how much is said twice.
 
-Evaluations go to <dir>, by default Revonion's storage under eval/. Cases are in packages/eval/cases/.`;
+Evaluations go to <dir>, by default Revonion's storage under eval/. A case is a JSON file of your own (see docs/evaluation.md).`;
 
 const PR = /^([\w.-]+)\/([\w.-]+)#(\d+)$/;
 
