@@ -9,6 +9,7 @@ import {
   listPrs,
   listReviews,
   prKey,
+  samePr,
   startGeneration,
 } from "../local-server";
 import type { GenerationSettings } from "../settings/generation";
@@ -165,15 +166,20 @@ export function useDashboard(
   // The pasted PR, as GitHub lists it: looked up once per PR, unless one of the lists has it.
   const lookupKey = lookup ? prKey(lookup) : null;
   const listed =
-    lookupKey !== null && [...(prs?.reviewRequested ?? []), ...(prs?.mine ?? [])].some((l) => prKey(l) === lookupKey);
-  const [found, setFound] = useState<{ key: string; listing: PrListing | null; error: string | null } | null>(null);
+    lookup !== null && [...(prs?.reviewRequested ?? []), ...(prs?.mine ?? [])].some((l) => samePr(l, lookup));
+  const [found, setFound] = useState<{
+    key: string;
+    pasted: PrRef;
+    listing: PrListing | null;
+    error: string | null;
+  } | null>(null);
   useEffect(() => {
     if (!lookup || listed) return;
     const key = prKey(lookup);
     let current = true;
     findPr(lookup).then(
-      (listing) => current && setFound({ key, listing, error: null }),
-      (error: unknown) => current && setFound({ key, listing: null, error: message(error) })
+      (listing) => current && setFound({ key, pasted: lookup, listing, error: null }),
+      (error: unknown) => current && setFound({ key, pasted: lookup, listing: null, error: message(error) })
     );
     return () => {
       current = false;
@@ -181,15 +187,17 @@ export function useDashboard(
     // The PR is the lookup, by its key.
   }, [lookupKey, listed]);
   const lookedUp =
-    lookupKey === null || listed
+    lookup === null || listed
       ? null
       : found?.key === lookupKey
         ? found
-        : { key: lookupKey, listing: null, error: null };
+        : { key: prKey(lookup), pasted: lookup, listing: null, error: null };
 
+  // Found, it's the state itself: the same object until the next answer.
+  const result = lookedUp?.listing ? lookedUp : null;
   const dashboard = useMemo(
-    () => buildDashboard(prs, reviews, generations, lookedUp?.listing ?? null),
-    [prs, reviews, generations, lookedUp?.listing]
+    () => buildDashboard(prs, reviews, generations, result),
+    [prs, reviews, generations, result]
   );
 
   return {

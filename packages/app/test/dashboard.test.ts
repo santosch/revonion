@@ -1,4 +1,4 @@
-import type { Generation, PrListing, ReviewSummary } from "@revonion/schema";
+import type { Generation, PrListing, PrRef, ReviewSummary } from "@revonion/schema";
 import { describe, expect, it } from "vitest";
 import {
   authorsOf,
@@ -228,11 +228,19 @@ describe("a pasted PR", () => {
     const shown = (text: string) => rows.filter((row) => matches(row, { ...NO_FILTER, text })).map((r) => r.pr.number);
     expect(shown("https://github.com/acme/shop/pull/12")).toEqual([12]);
     expect(shown("acme/shop#1")).toEqual([1]);
+    // GitHub ignores the case of owner and repository.
+    expect(shown("Acme/Shop#12")).toEqual([12]);
+    // A link shows its PR whatever the author and draft filters say.
+    const linked = (filter: Partial<typeof NO_FILTER>) =>
+      rows.filter((row) => matches(row, { ...NO_FILTER, text: "acme/shop#1", ...filter })).map((r) => r.pr.number);
+    expect(linked({ author: "nobody" })).toEqual([1]);
+    expect(linked({ drafts: "drafts" })).toEqual([1]);
   });
 
   it("from GitHub is a section of its own, unless a list has it already", () => {
     const lists = { viewer, reviewRequested: [listing(1)], mine: [] };
-    const found = (pr: PrListing, reviews: ReviewSummary[] = []) => buildDashboard(lists, reviews, [], pr);
+    const found = (pr: PrListing, reviews: ReviewSummary[] = [], pasted: PrRef = pr) =>
+      buildDashboard(lists, reviews, [], { pasted, listing: pr });
     expect(found(listing(7)).found.map((r) => [r.pr.number, r.listing?.title])).toEqual([[7, "PR 7"]]);
     // In a list already: shown there only.
     expect(found(listing(1)).found).toEqual([]);
@@ -240,5 +248,12 @@ describe("a pasted PR", () => {
     const withReview = found(listing(9, "new"), [review(9)]);
     expect(withReview.found).toEqual([]);
     expect(withReview.others.map((r) => [r.pr.number, r.listing?.headSha, r.newCommits])).toEqual([[9, "new", true]]);
+    // Pasted in another case: still the listed one.
+    expect(found(listing(1), [], { owner: "ACME", repo: "Shop", number: 1 }).found).toEqual([]);
+    // Pasted by the repository's old name: GitHub answers with the new one, shown here (no section
+    // shows it by the old name).
+    expect(found(listing(1), [], { owner: "acme", repo: "old-shop", number: 1 }).found.map((r) => r.key)).toEqual([
+      "acme/shop#1",
+    ]);
   });
 });

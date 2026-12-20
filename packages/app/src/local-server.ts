@@ -234,6 +234,9 @@ export async function findPr(pr: PrRef): Promise<PrListing> {
 /** A PR as one string, e.g. to key lists by. */
 export const prKey = (pr: PrRef) => `${pr.owner}/${pr.repo}#${pr.number}`;
 
+/** The same PR, however its owner and repository are capitalized (GitHub ignores the case). */
+export const samePr = (a: PrRef, b: PrRef) => prKey(a).toLowerCase() === prKey(b).toLowerCase();
+
 /** A PR as it appears in the address: owner/repo/number. */
 export const prParam = (pr: PrRef) => `${pr.owner}/${pr.repo}/${pr.number}`;
 

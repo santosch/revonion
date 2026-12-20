@@ -1,5 +1,5 @@
 import type { Generation, Person, PrListing, PrLists, PrRef, ReviewSummary } from "@revonion/schema";
-import { parsePrLink, prKey } from "./local-server";
+import { parsePrLink, prKey, samePr } from "./local-server";
 
 // The dashboard's rows: every PR worth showing, with its review on this machine and its latest
 // generation, in three sections. PRs that ask for your review and your own come from GitHub's
@@ -31,8 +31,8 @@ export function buildDashboard(
   prs: PrLists | null,
   reviews: readonly ReviewSummary[],
   generations: readonly Generation[],
-  /** A PR looked up for the search. */
-  lookedUp: PrListing | null = null
+  /** A PR pasted into the search, as pasted and as GitHub found it. */
+  lookedUp: { pasted: PrRef; listing: PrListing | null } | null = null
 ): Dashboard {
   const reviewOf = new Map(reviews.map((r) => [prKey(r.pr), r]));
   // Generations come newest first: the first one per PR is its latest.
@@ -84,13 +84,17 @@ export function buildDashboard(
     otherKeys.add(key);
     others.push(row(pr, otherListing.get(key)));
   }
-  // The looked-up PR: GitHub's listing for its row among the others, else a row of its own.
+  // The looked-up PR: GitHub's listing for its row among the others, else a row of its own. The
+  // search shows a PR in its section by the name pasted; one GitHub knows by another name (its
+  // repository renamed since) shows here, the one place the search doesn't filter.
   const found: DashboardRow[] = [];
-  if (lookedUp) {
-    const key = prKey(lookedUp);
-    const other = others.findIndex((r) => r.key === key);
-    if (other >= 0) others[other] = row(lookedUp, others[other]!.listing ?? lookedUp);
-    else if (!listed.has(key)) found.push(row(lookedUp, lookedUp));
+  const listing = lookedUp?.listing;
+  if (lookedUp && listing) {
+    const byName = samePr(listing, lookedUp.pasted);
+    const other = byName ? others.findIndex((r) => samePr(r.pr, listing)) : -1;
+    if (other >= 0) others[other] = row(listing, others[other]!.listing ?? listing);
+    else if (!byName || ![...listed].some((key) => key.toLowerCase() === prKey(listing).toLowerCase()))
+      found.push(row(listing, listing));
   }
   return { reviewRequested, mine, others, found };
 }
@@ -134,15 +138,18 @@ export const NO_FILTER: PrFilter = { text: "", author: null, drafts: "all" };
 export const isFiltering = (filter: PrFilter) =>
   filter.text.trim() !== "" || filter.author !== null || filter.drafts !== "all";
 
-/** A PR's link (or owner/repo#number) matches that PR only; words match title, place and author. */
+/**
+ * A PR's link (or owner/repo#number) matches that PR only, whatever the author and draft filters
+ * say; words match title, place and author.
+ */
 export function matches(row: DashboardRow, filter: PrFilter): boolean {
+  const linked = parsePrLink(filter.text);
+  if (linked) return samePr(row.pr, linked);
   const author = row.listing?.author.login ?? row.review?.pr.author;
   const draft = row.listing?.isDraft ?? row.review?.pr.isDraft ?? false;
   if (filter.author !== null && author !== filter.author) return false;
   if (filter.drafts === "ready" && draft) return false;
   if (filter.drafts === "drafts" && !draft) return false;
-  const linked = parsePrLink(filter.text);
-  if (linked) return row.key === prKey(linked);
   const haystack = [row.listing?.title ?? row.review?.pr.title ?? "", row.key, author ?? ""].join(" ").toLowerCase();
   return filter.text
     .toLowerCase()
