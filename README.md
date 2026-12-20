@@ -83,7 +83,7 @@ Revonion lists the pull requests that wait for your review and your own open one
 The cog at the top of the dashboard opens the settings (and the cog in a review the parts that matter there: the profile, the diff view, the keyboard): your GitHub profile (the account of `gh auth login`, or `GITHUB_TOKEN`), how reviews are made, the theme, the diff view (split or unified, and switches for hiding whitespace changes, folding formatting, showing moved code as moved, counting usages and showing inferred types inline), the keyboard shortcuts, and updates. Revonion checks every few hours whether a newer version is out (a checkout of this repository against GitHub, the npm package against npm) and shows an arrow at the top while one is, with the commands that update it.
 
 - **Agent:** Claude Code (the default) or Codex. Each bills what it's signed in with: your subscription or an API key. Claude Code only gets to read the PR's checkout; Codex's sandbox can read your other files too.
-- **Where reviews are made:** on your machine, or in GitHub Actions (see below).
+- **Where reviews are made:** on your machine, or in GitHub Actions (untested, see below).
 - **Writing style:** Simplified Technical English (short sentences, the default), detailed prose, or as short as it gets.
 - **Cost:** each review reports its estimated cost and stops at a limit, by default $5 per 1,000 changed lines (at least $2). Codex reports tokens instead, so it has no limit.
 - **Old reviews:** once a PR has been merged or closed for 7 days, its review is removed from your machine. `REVONION_KEEP_DAYS` sets the days; `never` keeps everything.
@@ -101,6 +101,8 @@ revonion generate --agent codex --style detailed
 The review is saved in Revonion's storage, outside the repository: `~/.local/share/revonion/` (Application Support on macOS, `%APPDATA%` on Windows, or `REVONION_HOME`), where the app finds it. `--json` prints it for other tools. `revonion html <review.json>` turns a review into a single HTML file that opens anywhere, to send around or keep with CI. `revonion --help` lists everything.
 
 ## Generating in GitHub Actions
+
+> **Untested.** Generating in GitHub Actions is built and tested against a faked GitHub, but hasn't run on a real repository yet. Expect rough edges, and tell us what breaks.
 
 The agents then run on GitHub, billed to an API key there, and Revonion picks up the review when it's done. For a repository:
 

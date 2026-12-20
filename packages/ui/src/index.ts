@@ -34,6 +34,7 @@ export { SettingsWindow, type SettingsPane } from "./settings/SettingsWindow";
 export { Account, DiffSettings, Fact, KeyboardSettings, Setting } from "./settings/panes";
 export { REVIEW_PANES, type ReviewPane } from "./settings/review-panes";
 export { PrSignals, PrStateTag, Reviewers } from "./primitives/PrSignals";
+export { Tag, type Tone } from "./primitives/Tag";
 export { ago, when } from "./time";
 export { Toasts } from "./primitives/Toasts";
 export { Tips } from "./primitives/Tips";

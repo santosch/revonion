@@ -177,7 +177,7 @@ The review's state (the model, the answers, GitHub's state, the actions) is a zu
 
 ### Front ends on one service
 
-> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions, syncs the review with GitHub, behind `revonion serve` and the app.
+> Status: the service keeps reviews and answers, syncs viewed files, lists the user's PRs and generates reviews on this machine or in GitHub Actions (untested on a real repository), syncs the review with GitHub, behind `revonion serve` and the app.
 
 The CLI, the standalone app and hosts that embed Revonion are front ends to the same `@revonion/service`, so generation, answers, viewed sync and submitting behave the same everywhere. The GitHub token stays on the server side (the local server, or the weltmaschine backend), never in the browser.
 

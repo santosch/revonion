@@ -12,6 +12,7 @@ import {
   type DiffMode,
   type DiffOptions,
   type SettingsPane,
+  Tag,
 } from "@revonion/ui";
 import {
   Check,
@@ -52,6 +53,8 @@ interface Choice<T> {
   value: T;
   label: string;
   text: string;
+  /** A small label next to the name, e.g. for what hasn't been tried on a real repository yet. */
+  tag?: { label: string; tip: string };
 }
 
 const RUNNERS: Choice<Runner>[] = [
@@ -64,6 +67,7 @@ const RUNNERS: Choice<Runner>[] = [
     value: "github-actions",
     label: "GitHub Actions",
     text: "The repository's revonion workflow runs it, on the repository's API key. Needs the workflow and its secret in the repository.",
+    tag: { label: "Untested", tip: "Built and tested against a faked GitHub, not yet run on a real repository" },
   },
 ];
 
@@ -122,7 +126,14 @@ function Choices<T extends string>({
             className="mt-0.5 size-4 shrink-0 accent-(--rv-accent)"
           />
           <span className="space-y-0.5">
-            <span className="block text-[13.5px] font-medium">{choice.label}</span>
+            <span className="flex items-center gap-2 text-[13.5px] font-medium">
+              {choice.label}
+              {choice.tag && (
+                <Tag tone="neutral" title={choice.tag.tip}>
+                  {choice.tag.label}
+                </Tag>
+              )}
+            </span>
             <span className="block text-[12.5px] leading-snug text-(--rv-muted)">{choice.text}</span>
           </span>
         </label>
