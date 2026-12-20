@@ -19,7 +19,7 @@ function fakeFetch(answers: [string, () => Response][]) {
 
 const commit = (sha: string, title: string, date: string) => ({
   sha,
-  html_url: `https://github.com/santosch/onion-review/commit/${sha}`,
+  html_url: `https://github.com/santosch/revonion/commit/${sha}`,
   commit: { message: `${title}\n\nmore`, committer: { date } },
 });
 

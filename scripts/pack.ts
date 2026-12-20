@@ -127,7 +127,7 @@ writeFileSync(
         "A team of AI agents reads the whole pull request; you make the calls that need a human. Review large, AI-written PRs without going insane.",
       keywords: ["code-review", "pull-request", "github", "ai", "agents", "claude-code", "codex", "review"],
       license: "AGPL-3.0-only",
-      repository: { type: "git", url: "git+https://github.com/santosch/onion-review.git" },
+      repository: { type: "git", url: "git+https://github.com/santosch/revonion.git" },
       type: "module",
       bin: { revonion: "./dist/bin.js" },
       exports: {

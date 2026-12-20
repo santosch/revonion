@@ -5,5 +5,5 @@ export const VERSION: string = "0.0.0";
 export const UNRELEASED: string = "0.0.0";
 
 /** Revonion's repository on GitHub, and its package on npm: where updates come from. */
-export const REPOSITORY = { owner: "santosch", repo: "onion-review", branch: "main" } as const;
+export const REPOSITORY = { owner: "santosch", repo: "revonion", branch: "main" } as const;
 export const PACKAGE = "revonion";
